@@ -1,0 +1,71 @@
+<main #resultsRoot class="results" data-analytical-scroll data-testid="analytical-hulls-results" aria-label="Analytical Hulls workspace">
+  <app-analytical-hull-inspector (focusNetwork)="focusNetwork($event)" (taskChanged)="onTaskChanged($event)">
+  @if (activeTask === 'results') {
+  <header class="results-header">
+    <div><h3>Results</h3><p class="scope">Plots and tables use the applied configuration and current analytical filters.</p></div>
+    <div class="actions"><button type="button" class="btn btn-light btn-sm" (click)="openSettings()"><i class="flaticon-settings primary" aria-hidden="true"></i> Analysis settings</button>
+      <button type="button" class="btn btn-light btn-sm" [disabled]="ranking || !!rankingError || !summary && !catalog.rows.length" (click)="exportResults()">Download displayed results (JSON)</button></div>
+  </header>
+  @if (!hulls.context?.nodes.length) { <p class="empty" role="status">Load data to see Analytical Hulls plots and tables.</p> }
+  @else {
+    <section aria-label="Group results collection" class="catalog">
+      <div class="filters"><div><label for="hull-results-scope">Groups to show</label><select id="hull-results-scope" class="form-control form-control-sm" [(ngModel)]="scope" (ngModelChange)="filter()"><option value="all">All current groups and cohorts</option><option value="comparison">Comparison groups</option></select></div>
+        <div><label for="hull-results-search">Find groups</label><input id="hull-results-search" type="search" class="form-control form-control-sm" [(ngModel)]="search" (ngModelChange)="filter()"></div>
+        <div><label for="hull-results-sort">Sort by</label><select id="hull-results-sort" class="form-control form-control-sm" [(ngModel)]="sortBy" (ngModelChange)="changeSort()"><option value="name">Group name</option>@for (column of overviewColumns; track column.key) {<option [value]="column.key">{{ column.label }}{{ column.key === 'growthDated' ? ' (current window)' : '' }}</option>}</select></div>
+        <div class="sort-direction"><label for="hull-results-order">Order</label><select id="hull-results-order" class="form-control form-control-sm" [(ngModel)]="sortDirection" (ngModelChange)="filter()"><option value="asc">{{ sortBy === 'name' ? 'A–Z' : 'Smallest first' }}</option><option value="desc">{{ sortBy === 'name' ? 'Z–A' : 'Largest first' }}</option></select></div>
+        <button type="button" class="btn btn-link btn-sm" (click)="openSettings('groups')">Manage groups</button>
+        <button type="button" class="btn btn-link btn-sm" (click)="openSettings('cohorts')">Manage cohorts</button>
+        @if (group) { <button type="button" class="btn btn-link btn-sm" (click)="focusDetails()">Jump to group plots</button> }
+      </div>
+      @if (ranking) {
+        <div class="ranking-status" role="status" data-testid="hull-overview-progress"><span>Sorting all matching groups · {{ rankedCount }}/{{ rankingTotal }} assessed</span><button type="button" class="btn btn-light btn-sm" (click)="cancelRanking()">Cancel sorting</button></div>
+      } @else if (rankingError) {
+        <div class="alert alert-warning" role="alert">{{ rankingError }} <button type="button" class="btn btn-link btn-sm" (click)="filter()">Retry sorting</button><button type="button" class="btn btn-link btn-sm" (click)="cancelRanking()">Show by name</button></div>
+      } @else {
+      <app-analytical-hull-result-plot [plot]="catalog" [metadata]="catalogMetadata" [showTable]="false" (rowAction)="inspect($event)">
+        <div class="table-wrap overview-table"><table class="table table-sm" data-testid="hull-results-overview">
+          <caption class="sr-only">Group overview with results, assessment coverage and limitations. Dated growth is the current-window count.</caption>
+          <thead><tr><th scope="col" [attr.aria-sort]="sortState('name')"><button type="button" class="btn btn-link btn-sm sort-button" (click)="sortColumn('name')">Group{{ sortBy === 'name' ? sortDirection === 'asc' ? ' ↑' : ' ↓' : '' }}</button></th>
+            @for (column of overviewColumns; track column.key) {<th scope="col" [attr.aria-sort]="sortState(column.key)"><button type="button" class="btn btn-link btn-sm sort-button" [attr.data-overview-sort]="column.key" (click)="sortColumn(column.key)">{{ column.label }}{{ sortBy === column.key ? sortDirection === 'asc' ? ' ↑' : ' ↓' : '' }}</button>@if (column.note) {<span class="column-note">{{ column.note }}</span>}</th>}
+            <th scope="col">Action</th></tr></thead>
+          <tbody>@for (row of catalog.rows; track $index) {
+            <tr [attr.data-group-id]="row.id" [class.inspected-group]="row.id === selectedGroupId">
+              <th scope="row"><span class="group-label">{{ row.label }}</span><span class="column-note">{{ row.detail }}</span>@if (row.pendingAssessments) {<span class="column-note">Shared assessments pending</span>}</th>
+              @for (column of overviewColumns; track column.key) {
+                <td>@if (row.overview?.[column.key]; as metric) {
+                  <span class="overview-value">{{ metric.value === null ? '—' : value(metric) }}</span><span class="column-note">{{ metric.unit }}</span>
+                  <span class="metric-status" [class.partial]="metric.status === 'partial'" [class.unavailable]="metric.value === null">{{ status(metric) }}</span>
+                  @if (metric.eligible !== undefined) {<span class="column-note">{{ metric.assessed || 0 }}/{{ metric.eligible }} {{ metric.populationUnit || 'eligible' }} assessed</span>}
+                  @if (metric.comparison) {<span class="column-note">{{ metric.comparison }}</span>}
+                  @if (metric.reason) {<details class="metric-details"><summary>Details</summary><p>{{ metric.reason }}</p></details>}
+                } @else {<span class="metric-status unavailable">Unavailable</span>}</td>
+              }
+              <td><button type="button" class="btn btn-link btn-sm" [disabled]="!row.id" (click)="inspect(row)" [attr.aria-label]="'Inspect ' + row.label">Inspect</button></td>
+            </tr>
+          }</tbody>
+        </table></div><h4 class="overview-plot-heading">Group sizes</h4>
+      </app-analytical-hull-result-plot>
+      @if (lastPage) { <nav class="pages" aria-label="Result group pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!page" (click)="changePage(-1)">Previous groups</button><span>Page {{ page + 1 }} of {{ lastPage + 1 }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="page >= lastPage" (click)="changePage(1)">Next groups</button></nav> }
+      }
+    </section>
+    @if (group; as group) {
+      <section class="group-results" aria-label="Selected group results">
+        <div class="selected-header"><div><h2 #detailHeading tabindex="-1">{{ group.label }}</h2><p class="scope">{{ group.source }} · {{ group.includedIds.length }} included original records · {{ group.unresolvedIds.length }} unresolved references</p></div>
+          <div class="actions"><button type="button" class="btn btn-primary btn-sm" (click)="hulls.select(group, false, false)">Select included records</button><button type="button" class="btn btn-light btn-sm" [attr.aria-pressed]="hulls.state.compared.includes(group.id)" (click)="hulls.toggleCompare(group.id)">{{ hulls.state.compared.includes(group.id) ? 'Remove from comparison' : 'Add to comparison' }}</button><button type="button" class="btn btn-link btn-sm" (click)="resultsRoot.scrollTo({top: 0})">Back to group sizes</button></div>
+        </div>
+        @if (summary; as summary) {
+          @if (hulls.pendingProviders.has(group.id)) { <p role="status">Shared assessments are being calculated…</p> }
+          <div class="plots">@for (plot of plots; track plot.id) {
+            <app-analytical-hull-result-plot [class.full-width]="plot.kind === 'table'" [plot]="plot" [metadata]="metadata" [feedback]="selectionPlotId === plot.id ? selectionMessage : ''" (configure)="openSettings($event)" (rowAction)="selectAssessment(plot.id, $event)"></app-analytical-hull-result-plot>
+          }</div>
+          <details class="summary-table"><summary>Full summary table · coverage and limitations</summary><div class="table-wrap"><table class="table table-sm" data-testid="hull-results-summary"><caption class="sr-only">{{ group.label }} summary results</caption><thead><tr><th scope="col">Measure</th><th scope="col">Result</th><th scope="col">Unit / coverage</th><th scope="col">Status and limitations</th></tr></thead>
+            <tbody>@for (entry of metrics; track entry[0]) { @if (summary.metrics[entry[0]]; as metric) {
+              <tr><th scope="row">{{ entry[1] }}</th><td class="metric-value">{{ value(metric) }}</td><td>{{ metric.unit }}@if (metric.eligible !== undefined) {<br>{{ metric.assessed || 0 }}/{{ metric.eligible }} assessed}</td><td>{{ status(metric) }}@if (metric.reason) {<br>{{ metric.reason }}}</td></tr>
+            } }</tbody></table></div></details>
+        }
+      </section>
+    }
+  }
+  }
+  </app-analytical-hull-inspector>
+</main>

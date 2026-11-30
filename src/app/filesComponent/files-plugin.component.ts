@@ -77,6 +77,7 @@ export class FilesComponent extends BaseComponentDirective implements OnInit {
   SelectedDefaultDistanceThresholdVariable: any = 16;
   SelectedDefaultViewVariable: string = "2D Network";
   readonly DefaultViewOptions: string[] = [
+    'Analytical Hulls',
     '2D Network',
     'Transmission Chain Explorer',
     'Epi Curve',
@@ -1465,7 +1466,9 @@ export class FilesComponent extends BaseComponentDirective implements OnInit {
    * or resets all settings when requested by the Files tab reset update action.
    * Calls creatLaunchSequences to process the data files loaded.
    */
-  launchClick(options: { resetSettings?: boolean; smartThreshold?: boolean; embedHandoff?: boolean } = {}) {
+  async launchClick(options: { resetSettings?: boolean; smartThreshold?: boolean; embedHandoff?: boolean } = {}) {
+    if (this.commonService.session.files.some(file => file.format === 'auspice')
+      && !await this.commonService.analyticalDrafts.request('replace')) return;
 
     this.smartLaunchRequested = this.smartLaunchEnabled && options.smartThreshold === true;
 
@@ -2692,7 +2695,7 @@ export class FilesComponent extends BaseComponentDirective implements OnInit {
 
   private applySerializedSession(payload: any, extension: string) {
     Promise.resolve(this.commonService.processJSON(payload, extension))
-      .then(() => this.populateTable())
+      .then(applied => { if (applied !== false) this.populateTable(); })
       .catch(error => console.error('Unable to load MicrobeTrace session file.', error));
   }
 
@@ -2764,8 +2767,8 @@ export class FilesComponent extends BaseComponentDirective implements OnInit {
         reader.onerror = () => reject(reader.error);
         reader.onloadend = out => {
           Promise.resolve(this.commonService.processJSON(out.target, extension))
-            .then(() => {
-              this.populateTable();
+            .then(applied => {
+              if (applied !== false) this.populateTable();
               this.refreshTemplateState();
               resolve();
             })

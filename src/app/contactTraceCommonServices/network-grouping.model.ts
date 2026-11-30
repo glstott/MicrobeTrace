@@ -86,6 +86,54 @@ export interface NetworkGroupingOptions {
   normalizeValue?: (value: unknown) => string | null;
 }
 
+/**
+ * Projects explicit memberships (including cohorts). Callers must reject
+ * overlapping collapsed memberships rather than silently assigning ownership.
+ * Relationships retain provenance, direction and source-layer distinctions.
+ */
+export function projectExplicitNetworkGroups(
+  entityIds: string[],
+  relationships: NetworkRelationshipInput[],
+  groups: Array<{ id: string; memberIds: string[] }>,
+): NetworkGroupingGraphProjection {
+  const projection = new Map(entityIds.map(id => [id, id]));
+  const claimed = new Set<string>();
+  const nodes: NetworkGroupingProjectionNode[] = [];
+  const internal = new Map<string, string[]>();
+  groups.forEach(group => {
+    const members = group.memberIds.filter(id => projection.has(id));
+    members.forEach(id => {
+      if (claimed.has(id)) throw new Error('Collapsed groups overlap at original member ' + id);
+      claimed.add(id);
+      projection.set(id, group.id);
+    });
+    if (members.length) nodes.push({ id: group.id, kind: 'aggregate-group', memberEntityIds: members });
+    internal.set(group.id, []);
+  });
+  entityIds.filter(id => !claimed.has(id)).forEach(id =>
+    nodes.push({ id, kind: 'entity', memberEntityIds: [id] }));
+  const links = new Map<string, NetworkGroupingProjectionLink>();
+  relationships.forEach(r => {
+    const source = projection.get(r.source), target = projection.get(r.target);
+    if (!source || !target) return;
+    if (source === target && internal.has(source)) { internal.get(source)!.push(r.id); return; }
+    const directed = r.directed === true;
+    const ends = directed || source <= target ? [source, target] : [target, source];
+    const origins = r.values?.['_originAll'] ?? r.values?.['origin'] ?? [];
+    const key = JSON.stringify([ends, directed, origins, r.values?.['distanceMetric'] ?? r.values?.['_investigationDistanceMetric'] ?? null]);
+    let link = links.get(key);
+    if (!link) {
+      link = { id: 'hull-edge:' + encodeURIComponent(key), source: ends[0], target: ends[1],
+        directed, memberRelationshipIds: [], relationshipCount: 0 };
+      links.set(key, link);
+    }
+    link.memberRelationshipIds.push(r.id);
+    link.relationshipCount++;
+  });
+  return { nodes, links: [...links.values()], entityProjectionIdByEntityId: projection,
+    internalRelationshipIdsByAggregateGroupId: internal };
+}
+
 function defaultNormalizeValue(value: unknown): string | null {
   const values = (Array.isArray(value) ? value : [value])
     .filter(candidate => candidate !== undefined && candidate !== null)

@@ -70,6 +70,7 @@
           <button data-testid="app-view-menu-2d-network" mat-menu-item (click)="Viewclick('2D Network')">2D Network</button>
           <button data-testid="app-view-menu-aggregate" mat-menu-item (click)="Viewclick('Aggregate')">Aggregate</button>
           <button data-testid="app-view-menu-alignment" mat-menu-item (click)="Viewclick('Alignment View')">Alignment View</button>
+          <button data-testid="app-view-menu-analytical-hulls-results" mat-menu-item (click)="Viewclick('Analytical Hulls')">Analytical Hulls</button>
           <button data-testid="app-view-menu-bubble" mat-menu-item (click)="Viewclick('Bubble')">Bubble</button>
           <button data-testid="app-view-menu-crosstab" mat-menu-item (click)="Viewclick('Crosstab')">CrossTab</button>
           <button data-testid="app-view-menu-epi-curve" mat-menu-item (click)="Viewclick('Epi Curve')">Epi Curve</button>
@@ -1457,6 +1458,11 @@
         @if (localSessionLinkError) {
           <p class="text-danger" role="alert">{{ localSessionLinkError }}</p>
         }
+        @if (selectedSaveFileType !== 'style' && analyticalDrafts.hasChanges) {
+          <p class="alert alert-warning py-2" role="status">You have {{ analyticalDrafts.description }}.
+            This save includes applied settings and saved cohort and baseline definitions. Unapplied edits and import previews are excluded.</p>
+          <button type="button" class="btn btn-light btn-sm" (click)="analyticalDrafts.review()">Review unapplied changes</button>
+        }
       </div>
       <div class="modal-footer">
         <button type="button" class="btn btn-error" (click)="DisplayStashDialog('Cancel')" [disabled]="localSessionLinkSaving">{{ localSessionLinkUrl ? 'Done' : 'Cancel' }}</button>
@@ -1467,6 +1473,27 @@
     </div><!-- /.modal-content -->
   </div><!-- /.modal-dialog -->
 </p-dialog><!-- /.modal -->
+
+<p-dialog id="analytical-draft-warning" header="Unsaved Analytical Hulls changes" [visible]="!!analyticalDrafts.pending"
+  (visibleChange)="!$event && analyticalDrafts.decide('cancel')" [modal]="true" [baseZIndex]="4000"
+  [style]="{ width: '480px', maxWidth: '90vw' }">
+  <p>You have {{ analyticalDrafts.description }}.</p>
+  @if (analyticalDrafts.pending?.action === 'save') {
+    <p>Saving includes applied settings and saved cohort and baseline definitions. Unapplied changes and import previews will stay open and will not be included in the saved session.</p>
+  } @else {
+    <p>{{ analyticalDrafts.pending?.action === 'reload' ? 'Reloading' : 'Replacing the session' }} will discard these changes.
+      Review them first, discard them and continue, or cancel to keep working.</p>
+  }
+  <ng-template #footer>
+    <button type="button" class="btn btn-light btn-sm" (click)="analyticalDrafts.decide('cancel')">Cancel</button>
+    <button type="button" class="btn btn-primary btn-sm" (click)="analyticalDrafts.decide('review')">Review changes</button>
+    @if (analyticalDrafts.pending?.action === 'save') {
+      <button type="button" class="btn btn-light btn-sm" (click)="analyticalDrafts.decide('save')">Save applied changes</button>
+    } @else {
+      <button type="button" class="btn btn-danger btn-sm" (click)="analyticalDrafts.decide('discard')">Discard and continue</button>
+    }
+  </ng-template>
+</p-dialog>
 
 <p-dialog id="local-session-unavailable-dialog" header="Local session unavailable" [visible]="!!localSessionLinkLoadError" [closable]="false" [modal]="true" [baseZIndex]="1400" [style]="{ width: '440px', maxWidth: '90vw' }">
   <p role="alert">{{ localSessionLinkLoadError }}</p>

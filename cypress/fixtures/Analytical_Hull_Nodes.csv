@@ -1,0 +1,5 @@
+id,Case ID,Category,Date,Location,Exposure
+A,C1,G,2026-01-01,X,false
+B,C1,G,2026-01-10,X,0
+C,C2,G,,Y,
+D,C2,G,2026-01,Y,

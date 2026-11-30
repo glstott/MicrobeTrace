@@ -4,6 +4,7 @@ This folder contains performance-specific planning notes, baseline strategy, and
 
 ## Documents
 
+- `analytical-hulls-performance-validation.md`: opt-in 5k/10k hull inspection, comparison and export measurements, usability ceilings, and repeated fresh-browser sampling.
 - `performance-baseline-plan.md`: performance harness design, dataset tiers, measurement model, interaction probes, budget workflow, and run commands.
 - `performance-dataset-strategy-for-bioinformaticians.md`: bioinformatics-facing explanation of why we use both synthetic and real datasets.
 - `synthetic-performance-dataset-generation.md`: exact generation recipes and review notes for synthetic graph, FASTA, and Newick performance fixtures.

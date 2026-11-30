@@ -19,7 +19,7 @@ describe('Journey Flow - Table uploaded columns', () => {
 
   it('shows and hides visible columns through the Table multiselect and exports the same current-column subset', () => {
     const csvFileBase = `cypress_table_columns_current_${Date.now()}`;
-    const csvPath = `cypress/downloads/${csvFileBase}.csv`;
+    const csvPath = `${Cypress.config('downloadsFolder')}/${csvFileBase}.csv`;
 
     launchProfileToTwoD(profile);
     assertAfterLaunchCounts(profile);

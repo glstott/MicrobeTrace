@@ -257,7 +257,7 @@ describe('Epi Curve / Timeline View', () => {
         cy.contains('#global-settings-modal .nav-link', 'Styling').click();
         cy.get('#node-color-variable').click()
         cy.get('li[role="option"]').contains('None').click()
-        cy.get('#node-color').invoke('val', '#ff0000').trigger('input');
+        cy.get('#node-color').invoke('val', '#ff0000').trigger('input').trigger('change');
 
         cy.get('#epiCurveSVG .epiCurve-epi-curve rect')
           .then(($rects) => {
@@ -354,7 +354,7 @@ describe('Epi Curve / Timeline View', () => {
         cy.get('@exportDialog').contains('button', 'Export').click();
         cy.wait(1500);
 
-        cy.readFile(`cypress/downloads/${exportFileBase}.png`).should('exist');
+        cy.readFile(`${Cypress.config('downloadsFolder')}/${exportFileBase}.png`).should('exist');
       })
 
       it('exports view as an svg', () => {
@@ -369,7 +369,7 @@ describe('Epi Curve / Timeline View', () => {
         cy.get('@exportDialog').contains('button', 'Export').click();
         cy.wait(1500);
 
-        cy.readFile(`cypress/downloads/${exportFileBase}.svg`).should('exist');
+        cy.readFile(`${Cypress.config('downloadsFolder')}/${exportFileBase}.svg`).should('exist');
       })
     })
 

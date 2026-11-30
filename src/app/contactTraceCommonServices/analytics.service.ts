@@ -21,6 +21,7 @@ const IGNORED_VIEWS = new Set([
 ]);
 
 const VIRTUAL_PAGES: Record<string, VirtualPageDefinition> = {
+    'Analytical Hulls': { path: 'analytical-hulls', title: 'Analytical Hulls' },
     'Files': { path: 'files', title: 'Files View' },
     '2D Network': { path: '2d_network', title: '2D Network View' },
     'Transmission Chain Explorer': { path: 'transmission_chain', title: 'Transmission Chain Explorer' },

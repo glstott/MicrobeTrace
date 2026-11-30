@@ -78,7 +78,7 @@ describe('Phylogenetic Tree View', () => {
       cy.get('#node-color-variable').click()
       cy.get('li[role="option"]').contains('None').click()
       cy.wait(100);
-      cy.get('#node-color').invoke('val', '#00ff00').trigger('input');
+      cy.get('#node-color').invoke('val', '#00ff00').trigger('input').trigger('change');
 
       cy.wait(100);
       cy.get(selectors.treeSvg).find('g.tidytree-node-leaf circle').first().should('have.css', 'fill', 'rgb(0, 255, 0)');
@@ -232,7 +232,7 @@ describe('Phylogenetic Tree View', () => {
 
       cy.get('#export-tree').click();
       cy.wait(5000);
-      cy.readFile('cypress/downloads/cypress_tree_test.png').should('exist')
+      cy.readFile(`${Cypress.config('downloadsFolder')}/cypress_tree_test.png`).should('exist')
     })
 
     it('should change name and export the image (as svg)', () => {
@@ -245,7 +245,7 @@ describe('Phylogenetic Tree View', () => {
       cy.window().its('commonService.visuals.phylogenetic.SelectedNetworkExportFileTypeListVariable').should('equal', 'svg');
       cy.get('#export-tree').click();
       cy.wait(1000);
-      cy.readFile('cypress/downloads/cypress_tree_test.svg').should('exist')
+      cy.readFile(`${Cypress.config('downloadsFolder')}/cypress_tree_test.svg`).should('exist')
     })
 
     it('should change name and export newick string', () => {
@@ -256,7 +256,7 @@ describe('Phylogenetic Tree View', () => {
       cy.get('#export-newick').click();
       cy.wait(1000);
       cy.window().its('commonService.session.data.newickString').then(expectedString => {
-        cy.readFile('cypress/downloads/cypress_tree_test_nwk.txt').should('equal', expectedString);
+        cy.readFile(`${Cypress.config('downloadsFolder')}/cypress_tree_test_nwk.txt`).should('equal', expectedString);
       });
     })
   })

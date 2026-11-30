@@ -14,6 +14,7 @@ import { MicrobeTraceNextVisuals } from '../microbe-trace-next-plugin-visuals';
 import { HttpClient } from '@angular/common/http';
 import { GraphData } from '@app/visualizationComponents/TwoDComponent/data';
 import { CommonStoreService } from './common-store.services';
+import { AnalyticalDraftsService } from './analytical-drafts.service';
 import { LayoutConfig } from 'golden-layout';
 import { REFERENCE, HBX2, WATERMARK } from '@app/constants/longStrings.constants';
 import {
@@ -144,6 +145,7 @@ export class CommonService extends AppComponentBase implements OnInit {
     pendingDashboardRestore: DashboardRestoreState | null = null;
 
     private readonly restorableDashboardViews = new Set<string>([
+        'Analytical Hulls',
         '2D Network',
         'Transmission Chain Explorer',
         'Map',
@@ -177,6 +179,8 @@ export class CommonService extends AppComponentBase implements OnInit {
     ]);
 
     private readonly legacyViewNameMap: { [key: string]: string } = {
+        'analytical_hulls': 'Analytical Hulls',
+        'analytical_hulls_results': 'Analytical Hulls',
         '2d_network': '2D Network',
         '2dnetwork': '2D Network',
         'network': '2D Network',
@@ -1487,7 +1491,8 @@ export class CommonService extends AppComponentBase implements OnInit {
         private http: HttpClient,
         private store: CommonStoreService,
         private colorMappingService: ColorMappingService,
-        private workerComputeService: WorkerComputeService
+        private workerComputeService: WorkerComputeService,
+        public analyticalDrafts: AnalyticalDraftsService
         // private srv: GoldenLayoutService
     ) {
 
@@ -2337,6 +2342,13 @@ export class CommonService extends AppComponentBase implements OnInit {
         );
     }
 
+    /** Unpruned distance inputs for renderer-independent member-pair summaries. */
+    getAnalyticalHullDistanceLinks(): any[] {
+        const subset = this.resolveNetworkSubsetFilter();
+        return this.session.data.links.filter((link, index) =>
+            link.hasDistance === true && this.linkPassesNetworkSubset(link, index, subset));
+    }
+
     private getLinkAllOrigins(link: any): string[] {
         const canonicalOrigins = this.normalizeLinkOrigins(link?._originAll);
 
@@ -3000,7 +3012,7 @@ export class CommonService extends AppComponentBase implements OnInit {
      * @param json 
      * @param {string} extension file extension such as json, hivtrace, or microbetrace
      */
-    processJSON(json: any, extension: string) {
+    async processJSON(json: any, extension: string) {
         if(this.debugMode) {
             console.log("Trying to process JSON file");
         }
@@ -3020,14 +3032,13 @@ export class CommonService extends AppComponentBase implements OnInit {
             return;
         }
         if (extension == 'microbetrace') {
-            this.session = this.sessionSkeleton();
-
-            return this.applySession(data);
+            return this.applySession(data, true);
         } else {
             if (data.meta && data.tree) {
               // this.applyAuspice(data);
             } else {
               if (data.version) {
+                  if (!await this.analyticalDrafts.request('replace')) return false;
                   this.applyGHOST(data);
               } else {
                 console.log("Trying to load HIVTrace file");
@@ -3041,7 +3052,12 @@ export class CommonService extends AppComponentBase implements OnInit {
     /**
      * Updates commonService.session with information from stashObject. Variables updated include data, files, state, style, and layout.
      */
-    async applySession(stashObject: StashObjects) {
+    async applySession(stashObject: StashObjects, resetBeforeApply = false) {
+        const incoming = stashObject?.session || stashObject;
+        if (!incoming?.data || !Array.isArray(incoming.data.nodes) || !Array.isArray(incoming.data.links) || !incoming.style?.widgets)
+            throw new Error('This file does not contain a usable MicrobeTrace session.');
+        if (!await this.analyticalDrafts.request('replace')) return false;
+        if (resetBeforeApply) this.session = this.sessionSkeleton();
         //If anything here seems eccentric, assume it's to maintain compatibility with
         //session files from older versions of MicrobeTrace.
         this.beginDataLoad();

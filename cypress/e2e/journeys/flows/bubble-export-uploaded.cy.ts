@@ -158,7 +158,7 @@ describe('Journey Flow - Bubble export on uploaded data', () => {
 
   it('exports collapsed uploaded Bubble pie charts as vector SVG paths', () => {
     const exportFileBase = `cypress_bubble_export_${Date.now()}`;
-    const exportPath = `cypress/downloads/${exportFileBase}.svg`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.svg`;
     let expectedPie: ExpectedBubblePieExport | undefined;
 
     launchProfileToTwoD(profile);
@@ -285,7 +285,7 @@ describe('Journey Flow - Bubble export on uploaded data', () => {
 
   it('exports the uploaded Bubble view as a PNG file after changing the advanced scale', () => {
     const exportFileBase = `cypress_bubble_export_png_${Date.now()}`;
-    const exportPath = `cypress/downloads/${exportFileBase}.png`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.png`;
     const exportScale = '1.5';
     let initialDimensions = '';
 

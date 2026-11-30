@@ -10,7 +10,7 @@ import { ComponentContainer } from 'golden-layout';
 import type cytoscape from 'cytoscape';
 import type { Core } from 'cytoscape';
 import { ExportService, ExportOptions } from '@app/contactTraceCommonServices/export.service';
-import { Subject, Subscription, takeUntil } from 'rxjs';
+import { Subject, takeUntil } from 'rxjs';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { getMixedNodeShapeDataUri } from '@app/contactTraceCommonServices/node-shapes';
 import { buildEvenMixedPieChartRingSegments, buildPieChartPatternDef, buildPieChartSliceSeparatorPaths, buildPieChartSlicesWithSegmentedFills, buildPieChartSvgDataUri, getCollapsedAggregateBorderWidth, getCollapsedAggregateMinimumRenderedSize, getMixedAggregateRingInnerRadius, MIXED_AGGREGATE_HOLLOW_FILL, MIXED_AGGREGATE_HOLLOW_FILL_OPACITY, PIE_CHART_SLICE_SEPARATOR_WIDTH_PX, PieChartSlice } from '@app/contactTraceCommonServices/pie-chart-utils';
@@ -106,6 +106,23 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
 
   private suppressCySelectionEvents: boolean = false;
   private cytoscapeFactoryPromise: Promise<typeof cytoscape> | null = null;
+  private isDestroyed = false;
+  private resizeTimer: ReturnType<typeof setTimeout> | null = null;
+  private showTimer: ReturnType<typeof setTimeout> | null = null;
+  private renderedTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly handleContainerResize = () => this.goldenLayoutComponentResize();
+  private readonly handleContainerHide = () => {
+    if (this.isDestroyed) return;
+    this.viewActive = false;
+    this.clearResizeTimers();
+    this.cdref.detectChanges();
+  };
+  private readonly handleContainerShow = () => {
+    if (this.isDestroyed) return;
+    this.viewActive = true;
+    this.syncFromSessionState();
+    this.scheduleResize();
+  };
 
   private destroy$ = new Subject<void>();
 
@@ -160,19 +177,9 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
     this.getData();
     this.onNodeSizeChange();
 
-    this.container.on('resize', () => { this.goldenLayoutComponentResize()})
-    this.container.on('hide', () => { 
-      this.viewActive = false; 
-      this.cdref.detectChanges();
-    })
-    this.container.on('show', () => { 
-        this.viewActive = true; 
-        this.syncFromSessionState();
-        setTimeout(() => {
-          this.goldenLayoutComponentResize();
-        }, 5)
-
-    })
+    this.container.on('resize', this.handleContainerResize);
+    this.container.on('hide', this.handleContainerHide);
+    this.container.on('show', this.handleContainerShow);
     
     let that = this;
     $(document).off('.bubbleView');
@@ -206,6 +213,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
     });
 
     $(document).on('node-visibility.bubbleView', function() {
+      if (that.isDestroyed) return;
       //console.log('node visi event')
       that.updateVisibleNodes()
       if (!that.SelectedNodeCollapsingTypeVariable) {
@@ -216,6 +224,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
 
   async ngAfterViewInit(): Promise<void> {
     await this.generateCytoscape();
+    if (this.isDestroyed || !this.cy || this.cy.destroyed()) return;
     if (this.SelectedNodeCollapsingTypeVariable) {
       this.refreshCollapsedData();
     }
@@ -223,6 +232,15 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
   }
 
   ngOnDestroy(): void {
+    if (this.isDestroyed) return;
+    this.isDestroyed = true;
+    this.viewActive = false;
+    this.clearResizeTimers();
+    if (this.renderedTimer !== null) clearTimeout(this.renderedTimer);
+    this.renderedTimer = null;
+    this.container.off('resize', this.handleContainerResize);
+    this.container.off('hide', this.handleContainerHide);
+    this.container.off('show', this.handleContainerShow);
     this.destroy$.next();
     this.destroy$.complete();
     $(document).off('.bubbleView');
@@ -262,13 +280,16 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
   }
 
   private markBubbleRendered(): void {
-    if (!this.viewActive) {
+    if (this.isDestroyed || !this.viewActive) {
       return;
     }
 
     // Bubble can be the first launched view, so it must explicitly release
     // the shared processing modal after its first Cytoscape draw completes.
-    window.setTimeout(() => {
+    if (this.renderedTimer !== null) clearTimeout(this.renderedTimer);
+    this.renderedTimer = setTimeout(() => {
+      this.renderedTimer = null;
+      if (this.isDestroyed || !this.viewActive || !this.cy || this.cy.destroyed()) return;
       this.store.setNetworkRendered(true);
     }, 0);
   }
@@ -296,6 +317,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
   }
 
   private syncFromSessionState() {
+    if (this.isDestroyed) return;
     this.visuals.bubble = this;
     this.widgets = this.commonService.session.style.widgets;
     this.rebuildSelectedFieldList();
@@ -550,8 +572,9 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
   }
 
   async generateCytoscape(): Promise<void> {
+    if (this.isDestroyed) return;
     const cytoscapeFactory = await this.loadCytoscapeRenderer();
-    if (!this.cyContainer?.nativeElement) return;
+    if (this.isDestroyed || !this.cyContainer?.nativeElement) return;
     this.cy = cytoscapeFactory({
       container: this.cyContainer.nativeElement,
       elements: this.mapDataToCytoscapElements(this.visibleData),
@@ -1147,13 +1170,34 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
     }
   }
 
-  goldenLayoutComponentResize() {    
+  private clearResizeTimers(): void {
+    if (this.resizeTimer !== null) clearTimeout(this.resizeTimer);
+    if (this.showTimer !== null) clearTimeout(this.showTimer);
+    this.resizeTimer = null;
+    this.showTimer = null;
+  }
+
+  private scheduleResize(): void {
+    if (this.isDestroyed || !this.viewActive) return;
+    if (this.showTimer !== null) clearTimeout(this.showTimer);
+    this.showTimer = setTimeout(() => {
+      this.showTimer = null;
+      if (!this.isDestroyed && this.viewActive) this.goldenLayoutComponentResize();
+    }, 5);
+  }
+
+  goldenLayoutComponentResize() {
+    if (this.isDestroyed) return;
     this.viewHeight = this.container.height - 73;
     this.viewWidth = this.container.width - 42;
-    this.cdref.detectChanges()
-    setTimeout(() => {
-      this.cy.fit(this.cy.nodes(), 30);
-      this.onLabelSizeChange()
+    this.cdref.detectChanges();
+    if (this.resizeTimer !== null) clearTimeout(this.resizeTimer);
+    this.resizeTimer = setTimeout(() => {
+      this.resizeTimer = null;
+      const cy = this.cy;
+      if (this.isDestroyed || !this.viewActive || !cy || cy.destroyed()) return;
+      cy.fit(cy.nodes(), 30);
+      this.onLabelSizeChange();
     }, 200);
   }
 
@@ -1429,6 +1473,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
     this.syncFromSessionState();
   }
   onFilterDataChange() {
+    if (this.isDestroyed) return;
     this.widgets = this.commonService.session.style.widgets;
     this.updateAxisValues('X');
     this.updateAxisValues('Y');
@@ -1441,11 +1486,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
 
     this.setSelectedNodes(this);
 
-    if (this.viewActive) {
-      setTimeout(() => {
-        this.goldenLayoutComponentResize();
-      }, 5);
-    }
+    this.scheduleResize();
   }
 
   /**

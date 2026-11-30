@@ -1,0 +1,50 @@
+// Use the same Bootstrap controls and PrimeNG tokens as neighboring settings.
+@mixin settings {
+  :host { display: block; min-width: 0; color: var(--p-text-color); }
+  h2 { font-size: 1.125rem; }
+  h3 { font-size: 1rem; }
+  h4, h5 { font-size: .875rem; }
+  h2, h3, h4, h5 { font-weight: 600; margin: 1rem 0 .5rem; }
+  p { margin-bottom: .75rem; }
+  .actions { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; margin: .75rem 0; }
+  .panel-heading, .section-heading { display: flex; align-items: center; gap: .5rem; margin-bottom: .75rem; }
+  .panel-heading h2 { margin: 0; font-size: 1rem; }
+  .panel-heading .scope { margin-left: auto; }
+  app-analytical-help { margin-left: .25rem; }
+  .panel-heading app-analytical-help, .section-heading app-analytical-help { margin-left: 0; }
+  p-accordion { display: block; margin-bottom: 1rem; }
+  .form-group { margin-bottom: 1rem; }
+  .form-group > div.col-5 { display: flex; align-items: center; gap: .25rem; }
+  .form-group > div.col-5 label { flex: 1; min-width: 0; }
+  .form-group > div.col-5 app-analytical-help { flex-shrink: 0; margin-left: 0; }
+  .form-control, .form-control-file { min-width: 0; max-width: 100%; }
+  [hidden] { display: none !important; }
+  .section-heading { flex-wrap: wrap; }
+  .draft-banner { border-left: 3px solid var(--p-primary-color); padding: .5rem .75rem; font-size: .875rem; }
+  .action-menu { position: relative; }
+  .action-menu summary { list-style: none; display: inline-flex; align-items: center; gap: .35rem; }
+  .action-menu summary::-webkit-details-marker { display: none; }
+  .action-menu-content { position: absolute; right: 0; top: 100%; z-index: 8; display: flex; flex-direction: column; gap: .25rem; min-width: 190px; max-width: min(280px, 80vw); padding: .5rem; background: var(--p-content-background); border: 1px solid var(--p-content-border-color); border-radius: var(--p-border-radius-sm); box-shadow: 0 3px 10px #0002; }
+  .action-menu-content .btn { text-align: left; white-space: normal; }
+  .action-menu-content strong { font-size: .875rem; border-top: 1px solid var(--p-content-border-color); padding-top: .5rem; }
+  .advanced-fields { margin-bottom: 1rem; }
+  .advanced-fields > summary { cursor: pointer; color: var(--p-primary-color); margin-bottom: .75rem; }
+  textarea { resize: vertical; font-family: var(--font-family-monospace); }
+  .reference, .hint, .scope, .coverage, .limitation, small { color: var(--p-text-muted-color); font-size: .875em; }
+  .reference, .alert, pre { overflow-wrap: anywhere; }
+  .message:empty, .error:empty, .validation-error:empty { display: none; }
+  .preview, .configuration-preview, fieldset {
+    border: 0;
+    border-top: 1px solid var(--p-content-border-color);
+    padding: .75rem 0 0;
+    margin: .75rem 0;
+  }
+  .preview > :first-child, .configuration-preview > :first-child { margin-top: 0; }
+  legend { font-size: .875rem; font-weight: 600; width: auto; }
+  pre { max-height: 10rem; overflow: auto; white-space: pre-wrap; font-size: .875em; color: inherit; }
+  .btn[aria-pressed='true'] {
+    color: var(--p-highlight-color);
+    background: var(--p-highlight-background);
+    border-color: var(--p-primary-color);
+  }
+}

@@ -1,0 +1,15 @@
+@use './analytical-settings' as analytical;
+@include analytical.settings;
+
+article { border-top: 1px solid var(--p-content-border-color); padding-top: .5rem; }
+.section-heading h3 { margin: 0; }
+.cohort-library { width: 100%; table-layout: fixed; }
+.cohort-library th, .cohort-library td { padding: .65rem .35rem; border-bottom: 1px solid var(--p-content-border-color); vertical-align: top; overflow-wrap: anywhere; }
+.cohort-library th:first-child { width: 40%; }
+.cohort-library th:nth-child(2) { width: 16%; }
+.cohort-library th:last-child { width: 16%; }
+.cohort-reference { display: block; font-size: .75rem; }
+.library-pages { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; margin: 1rem 0; }
+.back-to-cohorts { margin-bottom: .75rem; }
+.empty-state { padding: 1rem 0; color: var(--p-text-muted-color); }
+@media (max-width: 480px) { .cohort-library { font-size: .875rem; } .cohort-library .btn { padding: .25rem; } }
