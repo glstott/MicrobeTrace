@@ -10,6 +10,10 @@
     max-width: 100%;
     box-sizing: border-box;
   }
+  :host.cohort-scoped {display:flex;flex-direction:column}
+  :host.cohort-scoped app-cohort-view-scope {margin-top:50px;flex-shrink:0}
+  :host.cohort-scoped #epiCurve {padding-top:0;flex:1;min-height:0}
+  .cohort-date-prompt {padding:.5rem;margin:0}
   #epiCurve .axis--grid .domain {
     fill: #ddd;
     stroke: none;

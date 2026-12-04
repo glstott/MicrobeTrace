@@ -1,0 +1,543 @@
+@if (hulls.state) {
+<section #workspace class="analytical-groups-panel" aria-label="Analytical Hulls" data-testid="hull-inspector" (click)="closeActionMenus($event)" (keydown.escape)="closeActionMenus($event)">
+  <header #workspaceHeader class="workspace-header">
+    <h2 class="sr-only">Analytical Hulls</h2>
+    <div class="workspace-toolbar">
+      <div class="workspace-tools" role="group" aria-label="Analytical Hulls controls">
+        <button type="button" class="btn btn-sm btn-clean btn-icon btn-icon-md" title="Analysis settings" aria-label="Analysis settings" (click)="configureSection('identity')"><i class="flaticon-settings primary" aria-hidden="true"></i></button>
+        <ng-content select="[hullToolbarActions]"></ng-content>
+      </div>
+    @if (hulls.context; as context) {
+      <section class="scope-summary" aria-label="Current analytical scope" data-testid="hull-scope">
+        <div class="scope-bar"><span><strong>{{ context.includedIds.size }} included / {{ context.nodes.length }} loaded records</strong><span class="scope-shared">Shared across views</span></span><button type="button" class="btn btn-link btn-sm" [attr.aria-expanded]="scopeOpen" aria-controls="hull-scope-details" (click)="scopeOpen = !scopeOpen; onSectionChange()">Scope details</button></div>
+
+      </section>
+    }
+      <app-analytical-help label="Analytical Hulls" text="Configuration, cohorts, summaries and selection are shared across views and retained when this view closes. Plots and tables use the applied configuration and current analytical filters. Collapse, layout locks and focus affect 2D Network. Hull boundaries show membership, not geographic extent, transmission direction or epidemiological relatedness."></app-analytical-help>
+    </div>
+    <div class="task-tabs nav nav-tabs" role="tablist" aria-label="Analytical Hulls tasks">
+      @for (task of tasks; track task[0]; let index = $index) {
+        <button type="button" role="tab" class="nav-link" [class.active]="activeTask === task[0]" [id]="'hull-task-' + task[0]" [attr.aria-label]="task[1]" [attr.aria-controls]="'hull-view-' + task[0]" [attr.aria-selected]="activeTask === task[0]" [attr.aria-describedby]="task[0] === 'configuration' && configurationDirty ? 'hull-config-task-status' : task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.hasNewCohort) ? 'hull-cohort-task-status' : null" [attr.tabindex]="activeTask === task[0] ? 0 : -1" (click)="setTask(task[0])" (keydown)="onTaskKeydown($event, index)">{{ task[1] }}@if (task[0] === 'configuration' && configurationDirty) { <span aria-hidden="true"> •</span> }@if (task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.hasNewCohort)) { <span aria-hidden="true"> •</span> }</button>
+      }
+    </div>
+    <span id="hull-config-task-status" class="sr-only">Unapplied configuration changes</span>
+    <span id="hull-cohort-task-status" class="sr-only">Unsaved cohort drafts</span>
+    @if (exportJob; as job) {
+      <section class="export-status" [class.failed]="job.status === 'failed'" aria-label="Export status" data-testid="hull-export-status" [attr.aria-busy]="exporting">
+        <div class="export-headline">
+          <span [attr.role]="job.status === 'failed' ? 'alert' : 'status'">{{ exporting ? job.phase === 'preparing' ? 'Preparing download…' : job.label || 'Exporting ' + (job.scope === 'all' ? 'all groups' : job.scope === 'comparison' ? 'comparison groups' : 'inspected group') : job.message }}</span>
+          <button #exportControl type="button" class="btn btn-light btn-sm" (click)="exporting ? cancelExport() : dismissExport()">{{ exporting ? 'Cancel export' : 'Dismiss' }}</button>
+        </div>
+        @if (exporting) {
+          <div class="export-count">{{ job.completedGroups }}/{{ job.totalGroups }} {{ job.progressUnit }} collected@if (job.format === 'members') { · {{ job.memberRows }} member rows }</div>
+          <progress [attr.aria-label]="job.progressUnit === 'rows' ? 'Export row progress' : 'Export group progress'" [max]="job.totalGroups || 1" [attr.value]="job.phase === 'collecting' ? job.completedGroups : null"></progress>
+        }
+      </section>
+    }
+  </header>
+@if (hulls.context; as context) {
+        <section id="hull-scope-details" class="scope-expanded" data-testid="hull-scope-details" [hidden]="!scopeOpen"><h3>Current scope</h3><p>{{ context.includedIds.size }} included / {{ context.nodes.length }} loaded records</p>      <dl class="scope-grid">
+        <div><dt>Threshold</dt><dd>{{ scopeValue(context.scope.threshold) }} · {{ thresholdUnit() }}</dd></div>
+        <div><dt>Relationship sources</dt><dd>{{ enabledLayers }}</dd></div>
+        <div><dt>Active filters</dt><dd>{{ activeFilters }}</dd></div>
+        <div><dt>Summary date field</dt><dd>{{ hulls.state.config.dateField || 'Not configured' }}
+          @if (configurationDirty && draftConfig?.dateField !== hulls.state.config.dateField) { <small> · Draft selection: {{ draftConfig?.dateField || 'Not configured' }}</small> }
+        </dd></div>
+        <div><dt>Timeline filter</dt><dd>@if (context.scope.timelineField && context.scope.timelineField !== 'None') {
+          {{ context.scope.timelineField }}: {{ timelineBound(context.scope.timelineStart, 'Open start') }} — {{ timelineBound(context.scope.timelineEnd, 'Open end') }}
+        } @else { No active timeline date filter }</dd></div>
+        <div><dt>Growth window</dt><dd>{{ hulls.state.config.lookbackDays }} calendar days; reference: {{ scopeValue(hulls.state.config.referenceDate) }}</dd></div>
+        <div><dt>Surveillance baseline</dt><dd [title]="hulls.state.config.baselineId">{{ appliedBaselineDescription }}</dd></div>
+      </dl>
+</section>
+}
+  @if (hulls.state.recovery?.length) {
+    <section class="alert alert-warning" role="status" aria-label="Saved settings recovery" data-testid="hull-recovery">
+      <h3>Saved settings need review</h3>
+      <p>Some saved Analytical Hulls data could not be applied. Its original values are preserved with this session.</p>
+      @if (unsupportedSavedState) { <p>Saved data from an unsupported version has not been applied to the current analysis.</p> }
+      @else { <p>Valid settings and cohorts were kept. Unreadable or duplicate cohort definitions are excluded from analysis.</p> }
+      <button class="btn btn-light btn-sm" type="button" (click)="downloadRecovery()">Download recovery data (JSON)</button>
+    </section>
+  }
+
+  <p class="message alert alert-info py-2" role="status" [hidden]="activeTask === 'cohorts'">{{ hulls.message }}</p>
+  @if (configurationDirty && activeTask !== 'configuration') { <p class="draft-banner" role="status">Unapplied configuration. Results use the applied settings. <button class="btn btn-link btn-sm" type="button" (click)="configureSection('identity')">Review changes</button></p> }
+  <section id="hull-view-results" role="tabpanel" aria-labelledby="hull-task-results" [hidden]="activeTask !== 'results'"><ng-content></ng-content></section>
+  <section id="hull-view-groups" role="tabpanel" aria-labelledby="hull-task-groups" [hidden]="activeTask !== 'groups'">
+    <div [hidden]="groupMode !== 'browse'">
+      <div class="section-heading"><h3>Groups</h3><button class="btn btn-light btn-sm" type="button" [disabled]="!hulls.state.compared.length" (click)="showComparison()">Compare ({{ hulls.state.compared.length }})</button><ng-container *ngTemplateOutlet="exportActions; context: {scope: 'all', label: 'Export all groups'}"></ng-container></div>
+  <p-accordion data-testid="hull-grouping" [(value)]="groupingPanels" [multiple]="true" (valueChange)="onSectionChange()">
+    <p-accordion-panel value="group-by">
+      <p-accordion-header>Group by</p-accordion-header>
+      <p-accordion-content>
+        <div class="form-group row">
+              <label class="col-5" for="hull-group-by">Group by</label>
+              <div class="col-7"><select class="form-control form-control-sm" id="hull-group-by" [ngModel]="hulls.common.session.style.widgets['polygons-foci']" (ngModelChange)="hulls.setGrouping($event)">
+          <option value="None">No metadata groups</option><option value="cluster">Current clusters</option>
+          @for (field of hulls.fields; track field) { @if (field !== 'cluster') { <option [value]="field">{{ field }}</option> } }
+        </select></div>
+            </div>
+        <div class="form-group row">
+              <label class="col-5" for="hull-group-search">Find groups</label>
+              <div class="col-7"><input class="form-control form-control-sm" id="hull-group-search" data-testid="hull-search" type="search" [(ngModel)]="search" (ngModelChange)="filter()"></div>
+            </div>
+        <p>{{ visibleGroups.length }} groups; {{ hulls.state.compared.length }} in comparison</p>
+        <cdk-virtual-scroll-viewport class="groups" itemSize="44" tabindex="0" aria-label="Group list">
+          <div class="group-row" *cdkVirtualFor="let group of visibleGroups">
+            <button class="btn btn-light btn-sm" type="button" [attr.aria-pressed]="hulls.inspectedId === group.id" (click)="inspectGroup(group)" [title]="group.label + ' (' + group.source + ')'">
+              <span class="swatch" [style.background]="group.color"></span>{{ group.label }} <small>{{ group.source }} {{ group.sourceId }}</small>
+            </button>
+            <input type="checkbox" [attr.aria-label]="'Compare ' + group.label + ' (' + group.source + ' ' + (group.sourceId || '') + ')'"
+              [checked]="hulls.state.compared.includes(group.id)" (change)="hulls.toggleCompare(group.id)">
+          </div>
+        </cdk-virtual-scroll-viewport>
+        @if (!visibleGroups.length) { <p>No matching groups. Choose another Group by field or manage cohorts in the Cohorts view.</p> }
+        @if (hulls.inspected; as group) {
+          <section class="details" aria-label="Group details" data-testid="hull-details">
+            <h3>{{ group.label }} <small>{{ group.source }} · {{ group.field }}</small></h3>
+            @if (hulls.projectionNotes.get(group.id); as note) { <p class="message alert alert-info py-2">{{ note }}</p> }
+            <p>@if (group.source !== 'cluster') { {{ hulls.counts(group, false, true).count ?? 'Unavailable' }} loaded; }
+              {{ hulls.counts(group).count ?? 'Unavailable' }} included; {{ hulls.counts(group, true).count ?? 'Unavailable' }}
+              {{ hulls.state.config.unit === 'records' ? 'selected records' : 'represented ' + hulls.state.config.unit + ' with selected records' }}.</p>
+            <p>@if (group.source !== 'cluster') { {{ group.loadedIds.length }} loaded original records; } {{ group.includedIds.length }} included records.
+              {{ group.unresolvedIds.length }} unresolved references.</p>
+
+            <div class="actions group-actions">
+              @if (group.source === 'cohort') { <app-cohort-view-actions [groupId]="group.id" [label]="group.label"></app-cohort-view-actions> }
+              <button class="btn btn-primary btn-sm" type="button" (click)="hulls.select(group, false, false)">Select included</button>
+              <button class="btn btn-light btn-sm" type="button" (click)="compareInspected(group)">Compare</button>
+              <details class="action-menu"><summary class="btn btn-light btn-sm">More actions <i class="pi pi-angle-down" aria-hidden="true"></i></summary>
+                <div class="action-menu-content">
+                  <button class="btn btn-light btn-sm" type="button" (click)="hulls.select(group, true, false)">Add included</button>
+                  <button class="btn btn-light btn-sm" type="button" (click)="hulls.select(group, false, true)">Select all loaded</button>
+                  <button class="btn btn-light btn-sm" type="button" (click)="hulls.select(group, true, true)">Add all loaded</button>
+                  <strong>2D Network actions</strong>
+                  <button class="btn btn-light btn-sm" type="button" [disabled]="!group.includedIds.length && !hulls.state.collapsed.includes(group.id)" (click)="hulls.toggleCollapse(group)">{{ hulls.state.collapsed.includes(group.id) ? 'Expand' : 'Collapse' }}</button>
+                  <button class="btn btn-light btn-sm" type="button" [attr.aria-pressed]="hulls.state.locked.includes(group.id)" (click)="hulls.toggleLock(group)">{{ hulls.state.locked.includes(group.id) ? 'Unlock layout' : 'Lock layout' }}</button>
+                  <button class="btn btn-light btn-sm" type="button" [disabled]="!group.includedIds.length || !hulls.hasRenderer" (click)="focus(group)">Focus members</button>
+                </div>
+              </details>
+              <ng-container *ngTemplateOutlet="exportActions; context: {scope: 'inspected', label: 'Export group'}"></ng-container>
+            </div>
+            @if (hulls.summary(group.id); as summary) {
+              @for (issue of summary.issues; track $index) { <p class="message alert alert-info py-2">{{ issue }}</p> }
+              @if (hulls.pendingProviders.has(group.id)) { <p role="status">Shared assessment pending…</p> }
+              <div class="overview" aria-label="Group overview" data-testid="hull-overview">
+                @for (entry of overviewKeys; track entry[0]) {
+                  @if (summary.metrics[entry[0]]; as metric) {
+                    <article><h4>{{ entry[1] }} <app-analytical-help [label]="entry[1]" [text]="metric.definition"></app-analytical-help></h4>
+                      @if (entry[0] === 'missingness' && metric.value) {
+                        @for (rate of metric.value; track rate.field) {
+                          <div data-testid="hull-missingness-result">
+                            <p>{{ rate.field }}: {{ rate.missing }}/{{ rate.eligible }} missing
+                              ({{ rate.rate === null ? 'No eligible records' : (rate.rate | percent:'1.0-2') }})</p>
+                            <button class="btn btn-link btn-sm" type="button" [disabled]="!rate.missing"
+                              [attr.aria-label]="'Show missing records for ' + rate.field"
+                              (click)="showAffected(rate, 'Missing ' + rate.field)">Show missing records</button>
+                          </div>
+                        }
+                      } @else { <p>{{ metricText(metric) }}</p> }
+                      <small>{{ metric.unit }}@if (metric.status !== 'available') { · {{ metricStatus(metric) }} }</small>
+                      @if (metric.eligible !== undefined) { <p class="coverage">{{ metric.assessed ?? 0 }}/{{ metric.eligible }} {{ metric.populationUnit || 'inputs' }} assessed</p> }
+                      @if (metric.reason) { <p class="limitation">{{ metric.reason }}</p> }
+                      @if (entry[0] === 'dates' && !hulls.state.config.dateField) { <button class="btn btn-link btn-sm" type="button" (click)="configureSection('dates', 'hull-date-field')">Choose a date field</button> }
+                      @if (entry[0] === 'missingness' && !hulls.state.config.missingFields.length) { <button class="btn btn-link btn-sm" type="button" (click)="configureSection('missingness')">Choose fields to assess</button> }
+                    </article>
+                  }
+                }
+              </div>
+              <p-accordion data-testid="hull-all-summaries" [multiple]="true" (valueChange)="onSectionChange()"><p-accordion-panel value="all-summaries"><p-accordion-header>All summaries and definitions</p-accordion-header>
+          <p-accordion-content>
+              <dl>
+                @for (entry of metricKeys; track entry[0]) {
+                  @if (summary.metrics[entry[0]]; as metric) {
+                    <dt>{{ entry[1] }} <app-analytical-help [label]="entry[1] + ' definition'" [text]="metric.definition"></app-analytical-help> <small>{{ metricStatus(metric) }}</small></dt>
+                    <dd>
+                      @if (entry[0] === 'missingness' && metric.value) {
+                        @for (rate of metric.value; track rate.field) {
+                          <div>{{ rate.field }}: {{ rate.missing }}/{{ rate.eligible }}
+                            ({{ rate.rate === null ? 'Unavailable: no eligible records' : (rate.rate | percent:'1.0-2') }})
+                            <button class="btn btn-light btn-sm" type="button" [disabled]="!rate.missing"
+                              (click)="showAffected(rate, 'Missing ' + rate.field)">Affected records</button></div>
+                        }
+                      } @else if (entry[0] === 'locations' && metric.value) {
+                        @for (location of metric.value.counts | keyvalue; track location.key) { <div>{{ location.key }}: {{ location.value }}</div> }
+                        <div>Unknown: {{ metric.value.unknown }}</div>
+                      } @else {
+                        <span class="metric-value">{{ metricText(metric) }}</span> <small>{{ metric.unit }}</small>
+                      }
+                      @if (metric.eligible !== undefined) { <div class="coverage">{{ metric.assessed ?? 0 }}/{{ metric.eligible }} {{ metric.populationUnit || 'inputs' }} assessed</div> }
+                      @if (metric.reason) { <p class="limitation">{{ metric.reason }}</p> }
+                      @if (metric.affectedIds) { <button class="btn btn-light btn-sm" type="button" (click)="showAffected(metric)">Affected records</button> }
+                    </dd>
+                  }
+                }
+              </dl>
+        </p-accordion-content></p-accordion-panel></p-accordion>
+      }
+      <h4 id="hull-members-heading" tabindex="-1">Included original members</h4>
+      @if (warningMembers) {
+        <p role="status" data-testid="hull-member-filter">{{ memberFilterLabel }} · {{ members.length }} included records shown.</p>
+        <button class="btn btn-light btn-sm" type="button" (click)="warningMembers = null">Show all included members</button>
+      }
+      <div class="form-group row">
+        <label class="col-5" for="hull-member-search">Find member ID</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-member-search" type="search" [(ngModel)]="memberSearch"></div>
+      </div>
+      <cdk-virtual-scroll-viewport class="members" itemSize="28" tabindex="0" aria-label="Original member IDs">
+        <div *cdkVirtualFor="let id of members">{{ id }}</div>
+      </cdk-virtual-scroll-viewport>
+      @if (group.unresolvedIds.length) { <p-accordion [multiple]="true" (valueChange)="onSectionChange()"><p-accordion-panel value="unresolved-members"><p-accordion-header>Unresolved original IDs</p-accordion-header>
+    <p-accordion-content><pre>{{ pretty(group.unresolvedIds) }}</pre></p-accordion-content></p-accordion-panel></p-accordion> }
+    </section>
+  }
+      </p-accordion-content>
+    </p-accordion-panel>
+  </p-accordion>
+
+    </div>
+
+  <section aria-label="Group comparison" [hidden]="groupMode !== 'compare'">
+    <div class="section-heading"><h3 id="hull-comparison-heading" tabindex="-1">Comparison</h3><app-analytical-help label="group comparison" text="All columns use the same scope and configuration. Groups may share records, so totals are nonexclusive. Metrics align across each page of groups."></app-analytical-help></div>
+    <div class="actions">
+      <button class="btn btn-light btn-sm" type="button" (click)="showGroups()">Back to groups</button>
+      <ng-container *ngTemplateOutlet="exportActions; context: {scope: 'comparison', label: 'Export comparison'}"></ng-container>
+    </div>
+      @if (replacementId) {
+        <section class="comparison-replacement" aria-label="Replace unresolved comparison" data-testid="hull-comparison-replacement">
+          <h4>Replace comparison: {{ hulls.comparisonLabel(replacementId) }}</h4>
+          <p>Choose a current group to take this comparison's place. Names and cluster numbers do not establish the same membership.</p>
+          <div class="form-group row">
+            <label class="col-5" for="hull-replacement-search">Find replacement</label>
+            <div class="col-7"><input #replacementSearchInput class="form-control form-control-sm" type="search" id="hull-replacement-search"
+              [(ngModel)]="replacementSearch" (ngModelChange)="filterReplacements()" aria-describedby="hull-replacement-results"></div>
+          </div>
+          <p id="hull-replacement-results" role="status">{{ replacementCount }} matching groups not already in comparison.
+            @if (replacementCount > 100) { Showing the first 100. Narrow your search to find another group. }</p>
+          <div class="form-group row">
+            <label class="col-5" for="hull-replacement-group">Replacement group</label>
+            <div class="col-7"><select class="form-control form-control-sm" id="hull-replacement-group" [(ngModel)]="replacementChoice">
+              <option value="">Choose a group</option>
+              @for (group of replacementGroups; track group.id) {
+                <option [value]="group.id">{{ group.label }} · {{ group.source }} · {{ group.field }} {{ group.sourceId }}</option>
+              }
+            </select></div>
+          </div>
+          @if (replacementGroup; as group) {
+            <p data-testid="hull-replacement-preview"><strong>{{ group.label }}</strong> · {{ group.source }} · {{ group.field }} {{ group.sourceId }}<br>
+              {{ group.includedIds.length }} included / {{ group.loadedIds.length }} loaded original records;
+              {{ group.unresolvedIds.length }} unresolved member references.</p>
+          }
+          @if (!replacementCount) { <p>Try a different search or Group by setting, import a cohort, or remove the unresolved comparison.</p> }
+          <div class="actions">
+            <button class="btn btn-primary btn-sm" type="button" [disabled]="!replacementGroup" (click)="applyReplacement()">Replace comparison</button>
+            <button class="btn btn-light btn-sm" type="button" (click)="cancelReplacement(true)">Cancel replacement</button>
+          </div>
+        </section>
+      }
+
+    @if (hulls.state.compared.length && activeTask === 'groups' && groupMode === 'compare') {
+      <nav class="comparison-pages" aria-label="Comparison pages">
+        <button class="btn btn-light btn-sm" type="button" title="First groups" aria-label="First groups" [disabled]="comparisonFirst <= 1" (click)="changeComparisonPage(0)">«</button>
+        <button class="btn btn-light btn-sm" type="button" title="Previous groups" aria-label="Previous groups" [disabled]="comparisonFirst <= 1" (click)="changeComparisonPage(comparisonPage - 1)">‹</button>
+        <span role="status">{{ comparisonFirst }}–{{ comparisonFirst + comparisonIds.length - 1 }} of {{ hulls.state.compared.length }} groups</span>
+        <button class="btn btn-light btn-sm" type="button" title="Next groups" aria-label="Next groups" [disabled]="comparisonFirst + comparisonIds.length > hulls.state.compared.length" (click)="changeComparisonPage(comparisonPage + 1)">›</button>
+        <button class="btn btn-light btn-sm" type="button" title="Last groups" aria-label="Last groups" [disabled]="comparisonPage >= comparisonLastPage" (click)="changeComparisonPage(comparisonLastPage)">»</button>
+      </nav>
+      <div #comparisonViewport class="comparison" tabindex="0" aria-label="Comparison columns">
+        <table class="comparison-table" aria-label="Group comparison metrics">
+          <colgroup><col class="metric-column">@for (id of comparisonIds; track id) { <col> }</colgroup>
+          <thead><tr><th scope="col">Metric</th>
+            @for (id of comparisonIds; track id) {
+              <th scope="col"><article class="compare-column">
+                <h4>{{ hulls.comparisonLabel(id) }}</h4><small class="comparison-identity" [title]="comparisonIdentity(id)">{{ comparisonIdentity(id) }}</small>
+                @if (hulls.pendingProviders.has(id)) { <p role="status" class="hint">Shared assessment pending…</p> }
+                <button class="btn btn-light btn-sm" type="button" (click)="hulls.toggleCompare(id)" [attr.aria-label]="'Remove comparison group ' + hulls.comparisonLabel(id)">Remove</button>
+                @if (!hulls.byId.has(id)) {
+                  <p class="limitation"><strong>Unresolved group</strong></p>
+                  <p>This group definition is no longer available. Choose a current replacement or remove this comparison.</p>
+                  @if (!hulls.state.comparisonLabels?.[id]) { <p>The previous group label was not saved in this session.</p> }
+                  <button class="btn btn-primary btn-sm" type="button" (click)="beginReplacement(id)">Choose replacement</button>
+                }
+              </article></th>
+            }
+          </tr></thead>
+          <tbody>
+            @for (entry of metricKeys; track entry[0]) {
+              <tr><th scope="row">{{ entry[1] }}</th>
+                @for (id of comparisonIds; track id) {
+                  <td>@if (hulls.summary(id); as summary) {
+                    @if (summary.metrics[entry[0]]; as metric) {
+                      <div class="metric-value">{{ metricText(metric) }}</div>
+                      <small>{{ metric.unit }}@if (metric.status !== 'available') { · {{ metricStatus(metric) }} }</small>
+                      @if (metric.eligible !== undefined) { <p class="coverage">{{ metric.assessed ?? 0 }}/{{ metric.eligible }} {{ metric.populationUnit || 'inputs' }} assessed</p> }
+                      @if (metric.reason) { <p class="limitation">{{ metric.reason }}</p> }
+                    }
+                  } @else { <span class="limitation">Unavailable: unresolved group</span> }</td>
+                }
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    } @else { <p>No groups selected. Return to the group list and select groups to compare.</p> }
+  </section>
+
+  </section>
+  <section id="hull-view-cohorts" role="tabpanel" aria-labelledby="hull-task-cohorts" [hidden]="activeTask !== 'cohorts'">
+    <app-analytical-cohort-manager [active]="activeTask === 'cohorts'"></app-analytical-cohort-manager>
+  </section>
+  <section id="hull-view-configuration" role="tabpanel" aria-labelledby="hull-task-configuration" [hidden]="activeTask !== 'configuration'">
+    <h3 class="sr-only">Configuration</h3>
+    <section class="setup-status" data-testid="hull-setup-status" [attr.aria-label]="configurationDirty ? 'Draft setup' : 'Applied setup'">
+      <h4 role="status">{{ configurationDirty ? 'Draft setup · not applied' : 'Applied setup' }}</h4>
+      <div><span>Dates: {{ draftConfig?.dateField || 'No date field chosen' }}</span><button class="btn btn-link btn-sm" type="button" [attr.aria-label]="draftConfig?.dateField ? 'Review date field' : 'Choose date field'" (click)="configureSection('dates', 'hull-date-field')">{{ draftConfig?.dateField ? 'Review' : 'Choose date field' }}</button></div>
+      <div><span>Geography: {{ draftConfig?.locationField || 'No location field chosen' }}</span><button class="btn btn-link btn-sm" type="button" [attr.aria-label]="draftConfig?.locationField ? 'Review location field' : 'Choose location field'" (click)="configureSection('geography', 'hull-location-field')">{{ draftConfig?.locationField ? 'Review' : 'Choose location field' }}</button></div>
+      <div><span>Distance metric: {{ draftConfig?.distanceMetric || 'Not configured' }}</span><button class="btn btn-link btn-sm" type="button" (click)="configureSection('distance', 'hull-distance-metric')">Review metric and source</button></div>
+      <div><span>Missingness: {{ draftConfig?.missingFields?.length || 0 }} fields selected</span><button class="btn btn-link btn-sm" type="button" (click)="configureSection('missingness')">{{ draftConfig?.missingFields?.length ? 'Review missingness' : 'Choose missingness fields' }}</button></div>
+      @if (configurationDirty) { <p class="hint">Choose Apply to all views to update results. Summaries, comparisons and exports still use the applied settings.</p> }
+    </section>
+  <p-accordion [multiple]="true" (valueChange)="onSectionChange()"><p-accordion-panel value="display-options"><p-accordion-header>Display options</p-accordion-header>
+    <p-accordion-content>
+    <label class="check"><input type="checkbox" [ngModel]="hulls.common.session.style.widgets['polygons-show']"
+      (ngModelChange)="hulls.setGroupVisibility($event)"> Draw Group By hulls</label>
+    <label class="check"><input type="checkbox" [(ngModel)]="hulls.common.session.style.widgets['polygons-label-show']"
+      (ngModelChange)="configure()"> Show group labels</label>
+    <label class="check"><input type="checkbox" [(ngModel)]="hulls.state.showCohorts" (ngModelChange)="configure()"> Draw cohort hulls alongside Group By hulls</label>
+  </p-accordion-content></p-accordion-panel></p-accordion>
+<section data-testid="hull-configuration"><h4>Summary configuration</h4>
+    <div class="section-heading"><span class="scope">Applies to all views</span><app-analytical-help label="summary configuration" text="Preview choices against currently included original records, then apply them to all views. Built-in growth, surveillance and data-quality checks use these saved inputs. Missing inputs and partial coverage stay visible."></app-analytical-help></div>
+    @if (draftConfig; as config) {
+<p-accordion [(value)]="configurationSections" [multiple]="true" (valueChange)="onSectionChange()">
+<p-accordion-panel value="identity"><p-accordion-header>Counting and identity</p-accordion-header><p-accordion-content>
+      <div class="form-group row">
+        <div class="col-5"><label for="hull-counting-unit">Counting unit</label><app-analytical-help label="counting unit" text="Choose records, sequences, specimens or cases. Units other than records need a usable ID field or typed parent hierarchy. Selection and cohort membership always use original record IDs."></app-analytical-help></div>
+        <div class="col-7"><select class="form-control form-control-sm" id="hull-counting-unit" [(ngModel)]="config.unit" (ngModelChange)="updatePreview()">
+        <option>records</option><option>sequences</option><option>specimens</option><option>cases</option></select></div>
+      </div>
+      @if (config.mapping === 'fields' && config.unit !== 'records') {
+        <div class="form-group row">
+        <label class="col-5" for="hull-entity-id-field">{{ config.unit }} ID field</label>
+        <div class="col-7"><app-analytical-field-select inputId="hull-entity-id-field" [label]="config.unit + ' ID field'" [fields]="hulls.fields" [purpose]="config.unit" clearLabel="Choose a field" [(value)]="config.idFields[config.unit]" (valueChange)="updatePreview()"></app-analytical-field-select></div>
+      </div>
+      }
+<details class="advanced-fields" [open]="config.mapping === 'hierarchy'"><summary>Advanced identity mapping</summary>
+      <div class="form-group row">
+        <label class="col-5" for="hull-entity-mapping">Entity mapping</label>
+        <div class="col-7"><select class="form-control form-control-sm" id="hull-entity-mapping" [(ngModel)]="config.mapping" (ngModelChange)="updatePreview()"><option value="fields">ID fields</option><option value="hierarchy">Typed parent hierarchy</option></select></div>
+      </div>
+      <div class="form-group row">
+        <label class="col-5" for="hull-record-type-field">Record-type field</label>
+        <div class="col-7"><app-analytical-field-select inputId="hull-record-type-field" label="Record-type field" [fields]="hulls.fields" purpose="kind" [(value)]="config.kindField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
+      </div>
+      @if (config.mapping === 'hierarchy') {
+        <div class="form-group row">
+        <label class="col-5" for="hull-parent-id-field">Parent record ID field</label>
+        <div class="col-7"><app-analytical-field-select inputId="hull-parent-id-field" label="Parent record ID field" [fields]="hulls.fields" purpose="parent" clearLabel="Choose a field" [(value)]="config.parentField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
+      </div>
+        <div class="form-group row">
+        <label class="col-5" for="hull-case-type">Case type value</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-case-type" [(ngModel)]="config.kindValues.cases" (change)="updatePreview()"></div>
+      </div>
+        <div class="form-group row">
+        <label class="col-5" for="hull-specimen-type">Specimen type value</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-specimen-type" [(ngModel)]="config.kindValues.specimens" (change)="updatePreview()"></div>
+      </div>
+        <div class="form-group row">
+        <label class="col-5" for="hull-sequence-type">Sequence type value</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-sequence-type" [(ngModel)]="config.kindValues.sequences" (change)="updatePreview()"></div>
+      </div>
+      }
+</details>
+
+</p-accordion-content></p-accordion-panel>
+<p-accordion-panel value="dates"><p-accordion-header>Dates</p-accordion-header><p-accordion-content>
+      <div class="form-group row">
+        <div class="col-5"><label for="hull-date-field">Date field</label><app-analytical-help data-testid="hull-date-policy" label="date interpretation" text="Recognizes full ISO/year-first dates, month/day/year slash dates (for example, 7/12/2021), and English month names. Calendar dates keep their day. Timestamp offsets are honored; timestamps without a timezone use UTC automatically. Partial dates are not treated as exact."></app-analytical-help></div>
+        <div class="col-7"><app-analytical-field-select inputId="hull-date-field" label="Date field" [fields]="hulls.fields" purpose="date" [(value)]="config.dateField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
+      </div>
+
+</p-accordion-content></p-accordion-panel>
+<p-accordion-panel value="geography"><p-accordion-header>Geography</p-accordion-header><p-accordion-content>
+      <div class="form-group row">
+        <label class="col-5" for="hull-location-field">Location field</label>
+        <div class="col-7"><app-analytical-field-select inputId="hull-location-field" label="Location field" [fields]="hulls.fields" purpose="location" [(value)]="config.locationField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
+      </div>
+      <div class="form-group row">
+        <label class="col-5" for="hull-location-level">Geographic level</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-location-level" placeholder="For example: state, county, facility" [(ngModel)]="config.locationLevel" (change)="updatePreview()"></div>
+      </div>
+
+</p-accordion-content></p-accordion-panel>
+<p-accordion-panel value="distance"><p-accordion-header>Genetic distances</p-accordion-header><p-accordion-content>
+      <div class="form-group row">
+        <label class="col-5" for="hull-distance-field">Genetic distance field</label>
+        <div class="col-7"><app-analytical-field-select inputId="hull-distance-field" label="Genetic distance field" [fields]="hulls.common.session.data.linkFields" purpose="distance" clearLabel="Choose a field" [(value)]="config.distanceField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
+      </div>
+      <div class="form-group row">
+        <div class="col-5"><label for="hull-distance-metric">Genetic metric</label><app-analytical-help label="genetic metric" text="Metric names match source annotations, ignoring case. SNP/SNPs and allelic/alleles are equivalent. Custom names must otherwise match exactly. Units label values and do not convert them."></app-analytical-help></div>
+        <div class="col-7"><select class="form-control form-control-sm" id="hull-distance-metric" [ngModel]="metricChoice" (ngModelChange)="setMetric($event)">
+        <option value="">Not configured</option><option value="TN93">TN93</option><option value="SNP">SNP</option>
+        <option value="allelic">Allelic</option><option value="custom">Custom metric</option></select></div>
+      </div>
+      @if (metricChoice === 'custom') {
+        <div class="form-group row">
+        <label class="col-5" for="hull-custom-metric">Exact metric name</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-custom-metric" [(ngModel)]="config.distanceMetric" (change)="updatePreview()"></div>
+      </div>
+        <div class="form-group row">
+        <label class="col-5" for="hull-custom-units">Custom distance units</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-custom-units" [(ngModel)]="config.distanceUnits" (change)="updatePreview()" placeholder="For example: differences per site"></div>
+      </div>
+      } @else { <p>Distance units: {{ distanceUnit(config) }}</p> }
+      <p class="hint">Values without a source metric use the selected metric and units. Source annotations take precedence.</p>
+<details class="advanced-fields"><summary>Advanced eligibility rules</summary>
+      <div class="form-group row">
+        <div class="col-5"><label for="hull-distance-types">Distance-eligible types</label><app-analytical-help label="distance-eligible types" text="Separate record types with commas. Leave blank to include all records."></app-analytical-help></div>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-distance-types" [ngModel]="config.distanceKinds.join(',')" (change)="config.distanceKinds = csv($any($event.target).value); updatePreview()"></div>
+      </div>
+
+</details>
+</p-accordion-content></p-accordion-panel>
+<p-accordion-panel value="missingness"><p-accordion-header>Missingness</p-accordion-header><p-accordion-content>
+<p class="hint">Choose fields to see missing counts below, then apply to update group summaries and comparisons. This does not filter records.</p>
+      <app-analytical-field-select inputId="hull-missing-field-search" label="Missingness fields" [fields]="hulls.fields" [multiple]="true" [selectedFields]="missingnessSelection" [suggestedFields]="missingnessSuggestions" (fieldToggle)="addField($event.field, $event.checked)"></app-analytical-field-select>
+      @if (configurationPreview?.missingness.value; as rates) {
+        <section aria-label="Missingness preview" data-testid="hull-missingness-preview" aria-live="polite">
+          <h4>Preview · all included records</h4>
+          @for (rate of rates; track rate.field) {
+            <p><strong>{{ rate.field }}</strong>: {{ rate.missing }}/{{ rate.eligible }} missing
+              ({{ rate.rate === null ? 'No eligible records' : (rate.rate | percent:'1.0-2') }})</p>
+          }
+          <p class="hint">Blank and null values count as missing. Zero and false are valid. Add other missing values in advanced rules.</p>
+          <button class="btn btn-primary btn-sm" type="button" [disabled]="!configurationDirty || !!configurationPreview.errors.length"
+            (click)="applyConfiguration()">Apply missingness and other changes</button>
+        </section>
+      } @else { <p role="status">No fields selected for missingness.</p> }
+      @for (field of config.missingFields; track field.field) {
+        <fieldset><legend>{{ field.field }}</legend><details class="advanced-fields"><summary>Advanced missingness rules</summary>
+          <div class="form-group row">
+        <div class="col-5"><label [attr.for]="'hull-missing-types-' + $index">Eligible types</label><app-analytical-help label="missingness eligible types" text="Separate record types with commas. Leave blank to assess all record types for this field."></app-analytical-help></div>
+        <div class="col-7"><input class="form-control form-control-sm" [id]="'hull-missing-types-' + $index" [ngModel]="field.kinds.join(',')" (change)="field.kinds = csv($any($event.target).value); updatePreview()"></div>
+      </div>
+          <div class="form-group row">
+        <div class="col-5"><label [attr.for]="'hull-missing-tokens-' + $index">Missing tokens</label><app-analytical-help label="additional missing tokens" text="Enter additional values to treat as missing for this field. Separate tokens with commas; values must match exactly."></app-analytical-help></div>
+        <div class="col-7"><input class="form-control form-control-sm" [id]="'hull-missing-tokens-' + $index" [ngModel]="field.missingTokens.join(',')" (change)="field.missingTokens = csv($any($event.target).value); updatePreview()"></div>
+      </div>
+        </details></fieldset>
+      }
+
+</p-accordion-content></p-accordion-panel>
+<p-accordion-panel value="shared"><p-accordion-header>Growth and surveillance</p-accordion-header><p-accordion-content>
+<p class="hint">Dated growth counts each entity once, using its first known exact date across loaded records. The preceding equal-length window provides context. Missing or uninterpreted dates remain visible in coverage.</p>
+@if (!config.dateField) { <button class="btn btn-link btn-sm" type="button" (click)="configureSection('dates', 'hull-date-field')">Choose a date field for growth</button> }
+      <div class="form-group row">
+        <div class="col-5"><label for="hull-reference-date">Growth reference date</label><app-analytical-help label="growth window" text="The window ends at the end of this UTC calendar day. The reference date and lookback are saved explicitly and do not depend on today. First known dates use all loaded observations of each included entity."></app-analytical-help></div>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-reference-date" type="date" [(ngModel)]="config.referenceDate" (change)="updatePreview()"></div>
+      </div>
+      @if (latestDate()) { <button class="btn btn-light btn-sm" type="button" (click)="config.referenceDate = latestDate(); updatePreview()">Use latest exact loaded date: {{ latestDate() }}</button> }
+      <div class="form-group row">
+        <label class="col-5" for="hull-lookback-days">Lookback (calendar days)</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-lookback-days" type="number" min="1" max="36500" [(ngModel)]="config.lookbackDays" (change)="updatePreview()"></div>
+      </div>
+      <div class="form-group row">
+        <div class="col-5"><label for="hull-baseline-id">Surveillance baseline</label><app-analytical-help label="surveillance baseline" text="A saved snapshot of all loaded original record IDs. Newly observed means absent from that snapshot, even when the collection date is old. IDs must stay consistent between datasets. Filters and regrouping do not make known IDs new."></app-analytical-help></div>
+        <div class="col-7"><select class="form-control form-control-sm" id="hull-baseline-id" aria-describedby="hull-baseline-status" [(ngModel)]="config.baselineId" (ngModelChange)="updatePreview()">
+          <option value="">No baseline selected{{ !hulls.state.config.baselineId ? ' · Applied' : '' }}</option>
+          @if (config.baselineId && !selectedBaseline) { <option [value]="config.baselineId">Missing saved baseline: {{ config.baselineId }}{{ config.baselineId === hulls.state.config.baselineId ? ' · Applied' : '' }}</option> }
+          @for (baseline of baselineChoices; track baseline.id) { <option [value]="baseline.id">{{ baseline.label }}</option> }
+        </select></div>
+      </div>
+      <div id="hull-baseline-status" class="baseline-status" role="status" data-testid="hull-baseline-status">
+        <p><strong>Applied baseline:</strong> {{ appliedBaselineDescription }}</p>
+        @if (config.baselineId !== hulls.state.config.baselineId) { <p class="hint">Draft choice · not applied. Choose Apply to all views to update the baseline used by results.</p> }
+      </div>
+      <div class="form-group row"><label class="col-5" for="hull-baseline-name">New baseline name</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="hull-baseline-name" [(ngModel)]="hulls.drafts.newBaselineName" placeholder="For example: Investigation start"></div>
+      </div>
+      <div class="actions"><button class="btn btn-light btn-sm" type="button" [disabled]="!hulls.nodes.size || !hulls.drafts.newBaselineName.trim()" (click)="captureBaseline()">Capture all loaded records</button></div>
+      @if (selectedBaseline; as baseline) {
+        <p class="hint baseline-reference">Selected baseline reference ID: <code>{{ baseline.id }}</code></p>
+        <div class="actions"><button class="btn btn-light btn-sm" type="button" (click)="downloadBaseline()">Download baseline JSON</button>
+          <button class="btn btn-light btn-sm" type="button" (click)="hulls.deleteBaseline(baseline.id); updatePreview()">Delete baseline</button></div>
+      }
+      @if (hulls.canUndoBaselineDelete) { <button class="btn btn-link btn-sm" type="button" (click)="hulls.undoBaselineDelete(); updatePreview()">Undo baseline deletion</button> }
+      <details class="advanced-fields"><summary>Import a baseline from earlier data</summary>
+        <p class="hint">Import the baseline JSON saved with the earlier dataset. Matching uses exact original record IDs, including spaces and case.</p>
+        <label for="hull-baseline-file">Baseline JSON</label><input id="hull-baseline-file" type="file" accept=".json,application/json" (change)="readBaseline($event)">
+      </details>
+      @if (hulls.drafts.baselineImport; as incoming) {
+        <section data-testid="hull-baseline-import-preview" aria-label="Baseline import preview">
+          <h4>{{ incoming.name }}</h4>
+          <p>{{ incoming.recordIds.length }} baseline IDs · {{ baselineImportMatches }} match currently loaded records · {{ hulls.nodes.size - baselineImportMatches }} currently loaded records were absent from this baseline.</p>
+          <p class="hint">Captured {{ incoming.capturedAt }}. Records absent from current filters still count as known if their IDs occur in the baseline. Importing does not load or remove records.</p>
+          @if (baselineImportConflict) { <p role="status">A different baseline already uses this ID. Import as a new copy to retain both.</p> }
+          <div class="actions"><button id="hull-baseline-import-apply" class="btn btn-primary btn-sm" type="button" [disabled]="baselineImportConflict" (click)="applyBaselineImport()">Import baseline</button>
+            @if (baselineImportConflict) { <button class="btn btn-light btn-sm" type="button" (click)="applyBaselineImport(true)">Import as a new copy</button> }
+            <button class="btn btn-light btn-sm" type="button" (click)="discardBaselineImport()">Cancel import</button></div>
+        </section>
+      }
+
+</p-accordion-content></p-accordion-panel>
+<p-accordion-panel value="quality"><p-accordion-header>Data quality</p-accordion-header><p-accordion-content>
+  <p class="hint">Built-in checks use the configured dates, locations, missingness and distance inputs. Results lists each check, its findings and affected records. Missing inputs are not assessed.</p>
+  <div class="form-group row">
+    <label class="col-5" for="hull-qc-sequence-field">Sequence field</label>
+    <div class="col-7"><app-analytical-field-select inputId="hull-qc-sequence-field" label="Sequence field" [fields]="hulls.fields" purpose="sequence" clearLabel="Do not assess sequences" [(value)]="config.quality.sequenceField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
+  </div>
+  @if (config.quality.sequenceField) {
+    <div class="form-group row"><label class="col-5" for="hull-qc-sequence-types">Sequence record types</label>
+      <div class="col-7"><input class="form-control form-control-sm" id="hull-qc-sequence-types" [ngModel]="config.quality.sequenceKinds.join(',')" (change)="config.quality.sequenceKinds = csv($any($event.target).value); updatePreview()" placeholder="All records, or comma-separated types"></div>
+    </div>
+    <div class="form-group row"><label class="col-5" for="hull-qc-minimum-length">Minimum sequence length</label>
+      <div class="col-7"><input class="form-control form-control-sm" id="hull-qc-minimum-length" type="number" min="0" step="1" [ngModel]="config.quality.minimumSequenceLength" (ngModelChange)="config.quality.minimumSequenceLength = $event ?? 0; updatePreview()"></div>
+    </div>
+    <div class="form-group row"><label class="col-5" for="hull-qc-ambiguity">Maximum ambiguous bases (%)</label>
+      <div class="col-7"><input class="form-control form-control-sm" id="hull-qc-ambiguity" type="number" min="0" max="100" [(ngModel)]="config.quality.maximumAmbiguityPercent" (ngModelChange)="updatePreview()" placeholder="No cutoff"></div>
+    </div>
+    <p class="hint">Length zero disables that check; a blank ambiguity limit disables that cutoff. Ambiguity includes IUPAC ambiguity, gaps and uncalled symbols. These checks do not establish laboratory quality.</p>
+  }
+</p-accordion-content></p-accordion-panel>
+</p-accordion>
+      @if (configurationPreview; as preview) {
+        <section class="configuration-preview" aria-label="Configuration preview" data-testid="hull-configuration-preview" aria-live="polite">
+          <h4>Preview · {{ preview.total }} included records</h4>
+          <p>{{ preview.mapped }}/{{ preview.total }} records have a usable {{ config.unit }} mapping;
+            {{ preview.entities === null ? 'count unavailable' : preview.entities + ' distinct ' + config.unit }}.</p>
+          <p>Dates: @if (config.dateField) { {{ preview.dates.exact }}/{{ preview.total }} exact; {{ preview.dates.missing }} missing; {{ preview.dates.uninterpreted }} uninterpreted. }
+            @else { Not configured. }</p>
+          @if (preview.dates.assumedUtc) { <p>{{ preview.dates.assumedUtc }} {{ preview.dates.assumedUtc === 1 ? 'timestamp' : 'timestamps' }}
+            without a timezone {{ preview.dates.assumedUtc === 1 ? 'uses' : 'use' }} UTC automatically.
+            The date summary identifies this assumption.</p> }
+          <p>Locations: @if (config.locationField) { {{ preview.locations.usable }}/{{ preview.total }} usable; {{ preview.locations.unknown }} unknown. }
+            @else { Not configured. }</p>
+          <p>Distances: {{ preview.distance.assessed ?? 0 }}/{{ preview.distance.eligible ?? 0 }} comparable pairs; {{ preview.distance.unit }}.
+            Complete-pair median: {{ metricText(preview.distance) }}.</p>
+          @if (preview.distance.metricVerification; as verification) {
+            <p>{{ verification.annotatedPairs }} pairs have source metric annotations; {{ verification.configuredPairs }} use the selected metric.</p>
+          }
+          @for (error of preview.errors; track $index) { <p class="validation-error alert alert-danger py-2">{{ error }}</p> }
+          @for (warning of preview.warnings; track $index) { <p class="message alert alert-info py-2">{{ warning }}</p> }
+        </section>
+        <div class="actions">
+          <button class="btn btn-primary btn-sm" type="button" data-testid="hull-apply-configuration" [disabled]="!configurationDirty || !!preview.errors.length" (click)="applyConfiguration()">Apply to all views</button>
+          <button class="btn btn-light btn-sm" type="button" [disabled]="!configurationDirty" (click)="resetConfiguration()">Discard changes</button>
+        </div>
+        @if (configurationDirty) { <p role="status">Unapplied changes. The overview, comparisons and exports still use the applied configuration.</p> }
+      }
+    }
+</section>
+
+  </section>
+  <ng-template #exportActions let-scope="scope" let-label="label">
+    <details class="action-menu"><summary class="btn btn-light btn-sm">{{ label }} <i class="pi pi-angle-down" aria-hidden="true"></i></summary>
+      <div class="action-menu-content" [attr.aria-label]="label">
+        <button class="btn btn-light btn-sm" type="button" [disabled]="exporting" (click)="exportContext(scope, 'csv')">Export CSV</button>
+        <button class="btn btn-light btn-sm" type="button" [disabled]="exporting" (click)="exportContext(scope, 'json')">Export JSON</button>
+        <button class="btn btn-light btn-sm" type="button" [disabled]="exporting" (click)="exportContext(scope, 'members')">Export member CSV</button>
+      </div>
+    </details>
+  </ng-template>
+</section>
+}

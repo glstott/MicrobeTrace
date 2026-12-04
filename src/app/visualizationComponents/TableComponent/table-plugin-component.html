@@ -1,4 +1,6 @@
-<div class="table-wrapper">
+<app-analytical-selection-context-menu #cohortSelectionMenu></app-analytical-selection-context-menu>
+<div class="table-wrapper" (contextmenu)="TableType === 'node' ? cohortSelectionMenu.show($event) : undefined" (keydown)="TableType === 'node' ? cohortSelectionMenu.onContextKeydown($event) : undefined">
+  <app-cohort-view-scope view="Table"></app-cohort-view-scope>
   <div id="tool-btn-container" class="m-portlet" style="width: calc(100% - 20px); gap: 15px;">
     <span style="flex-grow: 0; min-width: 84px">
       <span class="tool-btn" style="overflow: visible; position: relative; display: inline;">
@@ -86,7 +88,9 @@
               <tr class="ui-selectable-row" [pSelectableRow]="datarow">
                 @for (col of SelectedTableData.tableColumns; track col) {
                   <td style="width: 150px" >
-                    {{formatCellValue(col.field, datarow[col.field])}}
+                    @if (TableType === 'node' && col.derived === 'analytical-cohorts') {
+                      <app-cohort-memberships [memberships]="cohortsForRow(datarow)"></app-cohort-memberships>
+                    } @else { {{formatCellValue(col.field, datarow[col.field])}} }
                   </td>
                 }
               </tr>

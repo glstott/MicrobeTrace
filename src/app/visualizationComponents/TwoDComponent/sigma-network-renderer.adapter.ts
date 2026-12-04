@@ -1,4 +1,5 @@
 import Graph from 'graphology';
+import type { HullRendererGroup } from '@app/contactTraceCommonServices/analytical-hulls.model';
 import Sigma from 'sigma';
 import { extremityArrow, layerFill, layerPlain, pathLine, pathLoop } from 'sigma/rendering';
 import type { EdgePrimitives } from 'sigma/primitives';
@@ -201,6 +202,7 @@ export interface SigmaPocLink {
 }
 
 export interface SigmaPocGraphData {
+  groups?: HullRendererGroup[];
   nodes: SigmaPocNode[];
   links: SigmaPocLink[];
   showGroupHulls: boolean;
@@ -248,6 +250,7 @@ export interface NetworkThresholdSensitivityOverlay {
 }
 
 export interface SigmaPocCallbacks {
+  onGroupInspect?: (groupId: string) => void;
   onNodeSelectionChange?: (
     selectedNodeIds: ReadonlySet<string>,
     changedNodeIds: ReadonlySet<string>,
@@ -308,6 +311,7 @@ interface SigmaEdgeAttributes extends Record<string, unknown> {
 }
 
 interface SigmaGroupHull {
+  id?: string;
   label: string;
   color: string;
   opacity: number;
@@ -317,6 +321,9 @@ interface SigmaGroupHull {
 }
 
 interface SigmaHullDragState {
+  groupId?: string;
+  viewportStart?: { x: number; y: number };
+  moved?: boolean;
   nodeIds: string[];
   startPointer: { x: number; y: number };
   startPositions: Map<string, { x: number; y: number }>;
@@ -635,7 +642,8 @@ function markBackboneEdges(links: SigmaPocLink[], neighborsPerNode = 1): Set<str
   return selected;
 }
 
-function convexHull(points: Array<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+export function convexHull(points: Array<{ x: number; y: number }>): Array<{ x: number; y: number }> {
+  points = [...new Map(points.map(p => [JSON.stringify([p.x, p.y]), p])).values()];
   if (points.length <= 2) return points;
   const sorted = [...points].sort((a, b) => a.x - b.x || a.y - b.y);
   const cross = (origin: { x: number; y: number }, a: { x: number; y: number }, b: { x: number; y: number }) =>
@@ -661,7 +669,7 @@ function convexHull(points: Array<{ x: number; y: number }>): Array<{ x: number;
   return lower.concat(upper);
 }
 
-function pointInPolygon(
+export function pointInPolygon(
   point: SigmaViewportPoint,
   polygon: SigmaViewportPoint[],
 ): boolean {
@@ -676,7 +684,7 @@ function pointInPolygon(
   return inside;
 }
 
-function polygonArea(points: SigmaViewportPoint[]): number {
+export function polygonArea(points: SigmaViewportPoint[]): number {
   let twiceArea = 0;
   for (let index = 0; index < points.length; index++) {
     const current = points[index];
@@ -715,6 +723,7 @@ export class SigmaNetworkRendererAdapter {
   private baseEdgeStride = 1;
   private effectiveEdgeStride = 1;
   private showGroupHulls = false;
+  private analyticalGroups: HullRendererGroup[] | null = null;
   private showGroupLabels = true;
   private nodeLabelDensity = 0.55;
   private nodeLabelGridCellSize = 140;
@@ -898,6 +907,7 @@ export class SigmaNetworkRendererAdapter {
     }
     this.rebuildActiveNeighborhood();
     this.showGroupHulls = data.showGroupHulls;
+    this.analyticalGroups = data.groups || null;
     this.showGroupLabels = data.showGroupLabels !== false;
     this.nodeLabelDensity = Math.max(0, Number(data.nodeLabelDensity ?? 0.55));
     this.nodeLabelGridCellSize = Math.max(20, Number(data.nodeLabelGridCellSize ?? 140));
@@ -1222,6 +1232,9 @@ export class SigmaNetworkRendererAdapter {
   private createRenderer(): void {
     const rendererOptions = {
       settings: {
+        // Dashboard tabs can be hidden while shared selection and settings
+        // still update their graph. Sigma must tolerate that zero-size state.
+        allowInvalidContainer: true,
         autoRescaleContent: 'nodes' as const,
         enableNodeDrag: this.nodeDraggingEnabled,
         // Sigma v4's drag manager retains the graph supplied at construction.
@@ -1711,7 +1724,8 @@ export class SigmaNetworkRendererAdapter {
     const matches = this.groupHulls
       .map(group => ({ group, polygon: this.viewportHullPolygon(group) }))
       .filter(candidate => pointInPolygon(point, candidate.polygon))
-      .sort((left, right) => polygonArea(left.polygon) - polygonArea(right.polygon));
+      .sort((left, right) => polygonArea(left.polygon) - polygonArea(right.polygon)
+        || String(left.group.id || left.group.label).localeCompare(String(right.group.id || right.group.label)));
     return matches[0]?.group || null;
   }
 
@@ -1740,9 +1754,6 @@ export class SigmaNetworkRendererAdapter {
     // This only runs for downStage. A pointer over a node produces downNode,
     // allowing Sigma's node selection and drag behavior to take precedence.
     payload.preventSigmaDefault();
-    const previousSelection = new Set(this.selectedNodeIds);
-    this.selectedNodeIds.clear();
-    this.syncSelectionAttributes(previousSelection);
 
     const startPositions = new Map<string, { x: number; y: number }>();
     group.nodeIds.forEach(nodeId => {
@@ -1753,6 +1764,9 @@ export class SigmaNetworkRendererAdapter {
       });
     });
     this.hullDragState = {
+      groupId: group.id || group.label,
+      viewportStart: { x: payload.event.x, y: payload.event.y },
+      moved: false,
       nodeIds: [...startPositions.keys()],
       startPointer: this.renderer.viewportToGraph(payload.event),
       startPositions,
@@ -1766,6 +1780,10 @@ export class SigmaNetworkRendererAdapter {
   }): void {
     if (!this.renderer || !this.hullDragState) return;
     payload.preventSigmaDefault();
+    if (!this.nodeDraggingEnabled) return;
+    const viewportStart = this.hullDragState.viewportStart;
+    if (!this.hullDragState.moved && viewportStart && Math.hypot(payload.event.x - viewportStart.x, payload.event.y - viewportStart.y) < 4) return;
+    this.hullDragState.moved = true;
     const currentPointer = this.renderer.viewportToGraph(payload.event);
     const deltaX = currentPointer.x - this.hullDragState.startPointer.x;
     const deltaY = currentPointer.y - this.hullDragState.startPointer.y;
@@ -1788,6 +1806,7 @@ export class SigmaNetworkRendererAdapter {
     payload.preventSigmaDefault();
     this.moveHullDrag(payload);
     const nodeIds = this.hullDragState.nodeIds;
+    if (!this.hullDragState.moved && this.hullDragState.groupId) this.callbacks.onGroupInspect?.(this.hullDragState.groupId);
     this.hullDragState = null;
     this.syncDraggedNodePositions(nodeIds, true);
     this.rebuildGroupHulls();
@@ -1848,6 +1867,11 @@ export class SigmaNetworkRendererAdapter {
   }
 
   private handleNodeClick(nodeId: string, event: MouseEvent | TouchEvent): void {
+    const aggregate = this.graph.getNodeAttribute(nodeId, 'raw')?.raw;
+    if (aggregate?.rendererGroupAggregate && aggregate?.rendererGroupId) {
+      this.callbacks.onGroupInspect?.(aggregate.rendererGroupId);
+      return;
+    }
     const mouseEvent = event instanceof MouseEvent ? event : null;
     const additive = Boolean(mouseEvent?.ctrlKey || mouseEvent?.metaKey || mouseEvent?.shiftKey);
     const wasSelected = this.selectedNodeIds.has(nodeId);
@@ -2136,6 +2160,17 @@ export class SigmaNetworkRendererAdapter {
   private rebuildGroupHulls(): void {
     if (!this.showGroupHulls) {
       this.groupHulls = [];
+      return;
+    }
+    if (this.analyticalGroups) {
+      this.groupHulls = this.analyticalGroups.map(group => {
+        const nodeIds = group.nodeIds.filter(id => this.graph.hasNode(id));
+        const points = convexHull(nodeIds.map(id => ({
+          x: Number(this.graph.getNodeAttribute(id, 'x')), y: Number(this.graph.getNodeAttribute(id, 'y')),
+        })));
+        const center = points.reduce((p, q) => ({ x: p.x + q.x / points.length, y: p.y + q.y / points.length }), { x: 0, y: 0 });
+        return { id: group.id, label: group.label, color: group.color, opacity: group.opacity, nodeIds, points, center };
+      }).filter(g => g.points.length);
       return;
     }
     const groups = new Map<string, {

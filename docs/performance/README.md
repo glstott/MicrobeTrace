@@ -4,6 +4,7 @@ This folder contains performance-specific planning notes, baseline strategy, and
 
 ## Documents
 
+- `analytical-hulls-performance-validation.md`: opt-in 5k/10k hull inspection, comparison and export measurements, usability ceilings, and repeated fresh-browser sampling.
 - `performance-baseline-plan.md`: performance harness design, dataset tiers, measurement model, interaction probes, budget workflow, and run commands.
 - `sigma-layout-performance.md`: repeated local Sigma layout and threshold-increase benchmarks, including the frozen Nextstrain session.
 - `performance-dataset-strategy-for-bioinformaticians.md`: bioinformatics-facing explanation of why we use both synthetic and real datasets.

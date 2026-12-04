@@ -18,7 +18,7 @@ describe('Journey Flow - Map export on uploaded data', () => {
 
   it('exports the uploaded Map view as a PNG file', () => {
     const exportFileBase = `cypress_map_export_${Date.now()}`;
-    const exportPath = `cypress/downloads/${exportFileBase}.png`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.png`;
 
     launchProfileToTwoD(profile);
     assertAfterLaunchCounts(profile);

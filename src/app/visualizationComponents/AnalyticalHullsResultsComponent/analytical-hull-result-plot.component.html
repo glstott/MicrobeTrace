@@ -1,0 +1,67 @@
+<article class="result-card" [attr.data-testid]="'hull-result-' + plot.id" [attr.aria-label]="plot.title">
+  <header><h3 #plotHeading tabindex="-1">{{ plot.title }}</h3><div class="actions">
+    @if (plot.rows.length) {
+      @if (plot.kind !== 'table') { <button type="button" class="btn btn-light btn-sm" (click)="downloadSvg()" [title]="'Downloads the displayed plot' + (showTable ? ': ' + rowRange.toLowerCase() : '')" [attr.aria-label]="'Download ' + plot.title + ' plot as SVG'">Plot SVG</button> }
+      <button type="button" class="btn btn-light btn-sm" [disabled]="exporting" (click)="downloadCsv()" [title]="'Downloads all ' + plot.rows.length + ' table rows'" [attr.aria-label]="'Download ' + plot.title + ' table as CSV'">Table CSV</button>
+    }
+  </div></header>
+  <p class="note">{{ plot.note }}</p>
+  @if (plot.rows.length) {
+    <ng-content></ng-content>
+    @if (showTable) { <p #rangeStatus class="note page-range" [id]="rangeId" tabindex="-1" role="status" aria-atomic="true">{{ rowRange }}@if (lastPage) { · {{ pageLabel }} }</p> }
+    @if (interactive) {
+      <p class="note plot-action-hint">{{ actionHint }}</p>
+    }
+    @if (interactive || chartPaging) { <p class="sr-only" [id]="keyboardHintId">Tab to the plot. @if (interactive) { Use arrow keys, Home or End to move between available bars on this page. Press Enter or Space to {{ plot.action === 'inspect' ? 'inspect the group' : 'apply the result selection action' }}. The same actions are available in the table. } @if (chartPaging) { Use Page Up or Page Down to change the chart and table page. }</p> }
+    @if (plot.kind !== 'table') { <svg #figure [id]="chartId" [attr.tabindex]="chartPaging && !interactive ? 0 : null" (keydown)="pageKeydown($event)" [attr.viewBox]="'0 0 640 ' + height" [attr.role]="interactive ? 'group' : 'img'" [attr.aria-describedby]="chartDescription || null" [attr.aria-label]="plot.title + '. Values are listed in the data table.'" font-family="Arial, sans-serif" font-size="18">
+      <rect width="640" [attr.height]="height" fill="white"></rect>
+      <text x="10" y="17" fill="#45556c">{{ plot.kind === 'percent' ? 'Missing (%)' : plot.unit }}</text>
+      @if (plot.kind === 'histogram') {
+        @for (tickValue of ticks; track tickValue) {
+          <line x1="60" x2="610" [attr.y1]="195 - tickValue / maximum * 165" [attr.y2]="195 - tickValue / maximum * 165" stroke="#d1d9e5"></line>
+          <text x="53" [attr.y]="199 - tickValue / maximum * 165" text-anchor="end" fill="#45556c">{{ tick(tickValue) }}</text>
+        }
+        @for (row of chartRows; track $index; let i = $index) {
+          <g class="plot-row" [class.actionable]="canActivate(row)" [attr.data-plot-bar]="i" [attr.role]="canActivate(row) ? 'button' : null" [attr.tabindex]="canActivate(row) ? activeBar === i ? 0 : -1 : null" [attr.aria-label]="canActivate(row) ? barLabel(row) : null" (focus)="focusBar(i)" (click)="activate(row)" (keydown)="barKeydown($event, row, i)">
+            @if (canActivate(row)) {<rect data-plot-hit class="bar-hit" [attr.x]="61 + i * step" y="28" [attr.width]="step - 2" height="170" fill="transparent"></rect>}
+            <rect class="bar-value" [attr.x]="61 + i * step" [attr.y]="195 - barHeight(row)" [attr.width]="step - 2" [attr.height]="barHeight(row)" fill="#007baf"><title>{{ row.label }}: {{ value(row) }} {{ plot.unit }}. {{ row.detail }}</title></rect>
+            @if (canActivate(row)) {<rect data-plot-focus class="bar-focus" [attr.x]="61 + i * step" y="28" [attr.width]="step - 2" height="170" fill="none"></rect>}
+          </g>
+          @if (i % labelStep === 0) {
+            <text [attr.x]="60 + (i + .5) * step" y="219" text-anchor="middle" fill="#45556c" font-size="15">{{ axisLabel(row) }}</text>
+          }
+        }
+        <text x="335" y="244" text-anchor="middle" fill="#45556c" font-size="16">{{ plot.xLabel }}</text>
+      } @else {
+        @for (row of chartRows; track $index; let i = $index) {
+          <g class="plot-row" [class.actionable]="canActivate(row)" [attr.data-plot-bar]="i" [attr.role]="canActivate(row) ? 'button' : null" [attr.tabindex]="canActivate(row) ? activeBar === i ? 0 : -1 : null" [attr.aria-label]="canActivate(row) ? barLabel(row) : null" (focus)="focusBar(i)" (click)="activate(row)" (keydown)="barKeydown($event, row, i)">
+          @if (canActivate(row)) {<rect data-plot-hit class="bar-hit" x="2" [attr.y]="24 + i * 32" width="636" height="30" fill="transparent"></rect>}
+          <text class="row-label" x="180" [attr.y]="42 + i * 32" text-anchor="end" fill="#45556c"><title>{{ row.label }}</title>{{ label(row) }}</text>
+          @if (row.value !== null) {
+            <rect x="190" [attr.y]="27 + i * 32" width="365" height="21" fill="#e7eef5"></rect>
+            <rect class="bar-value" x="190" [attr.y]="27 + i * 32" [attr.width]="width(row)" height="21" [attr.fill]="plot.kind === 'percent' ? '#c75050' : '#007baf'"><title>{{ row.label }}: {{ value(row) }}. {{ row.detail }}</title></rect>
+          }
+          <text x="565" [attr.y]="42 + i * 32" fill="#45556c">{{ plot.kind === 'percent' && row.value !== null ? (100 * row.value / row.total! | number:'1.0-2') + '%' : value(row) }}</text>
+          @if (canActivate(row)) {<rect data-plot-focus class="bar-focus" x="2" [attr.y]="24 + i * 32" width="636" height="30" fill="none"></rect>}
+          </g>
+        }
+      }
+    </svg> }
+    @if (showTable) {
+    <details open><summary>Data table · {{ rowRange }}</summary>
+      <div class="table-wrap"><table class="table table-sm" [id]="tableId">
+        <caption class="sr-only">{{ plot.title }} data · {{ rowRange }}</caption>
+        <thead><tr><th scope="col">{{ plot.kind === 'histogram' ? 'Interval' : plot.kind === 'table' ? 'Check' : plot.id === 'sizes' ? 'Group' : plot.id === 'locations' ? 'Location' : plot.id === 'growth' ? 'Window' : plot.id === 'surveillance' ? 'Baseline status' : 'Field' }}</th><th scope="col">{{ plot.kind === 'percent' ? 'Missing (%)' : plot.kind === 'table' ? 'Findings' : 'Count' }}</th><th scope="col">Details</th>@if (plot.action) { <th scope="col">Action</th> }</tr></thead>
+        <tbody>@for (row of tableRows; track $index) {
+          <tr><th scope="row">{{ row.label }}</th><td [class.text-danger]="plot.kind === 'table' && row.value !== null && row.value > 0">{{ row.value !== null && plot.kind === 'percent' ? (100 * row.value / row.total! | number:'1.0-2') + '%' : value(row) }}</td><td>{{ row.detail }}</td>
+            @if (plot.action) { <td><button type="button" class="btn btn-link btn-sm" [disabled]="!canActivate(row)" (click)="activate(row)" [attr.aria-label]="rowActionLabel(row)">{{ tableActionText }}</button></td> }
+          </tr>
+        }</tbody>
+      </table></div>
+    </details>
+    @if (lastPage) { <nav class="pages" [attr.aria-label]="plot.title + ' pages'"><button type="button" class="btn btn-light btn-sm" [disabled]="!page" (click)="changePage(-1, $event.detail === 0)" [attr.aria-controls]="plot.kind === 'table' ? tableId : chartId + ' ' + tableId" [attr.aria-label]="'Previous ' + plot.title + ' rows'">Previous</button><span>{{ rowRange }} · {{ pageLabel }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="page >= lastPage" (click)="changePage(1, $event.detail === 0)" [attr.aria-controls]="plot.kind === 'table' ? tableId : chartId + ' ' + tableId" [attr.aria-label]="'Next ' + plot.title + ' rows'">Next</button></nav> }
+    }
+  } @else { <p class="empty" role="status">{{ plot.empty }}</p> }
+  @if (feedback) { <p class="feedback" role="status">{{ feedback }}</p> }
+  @if (plot.configure) { <button type="button" class="btn btn-link btn-sm" (click)="configure.emit(plot.configure)">Configure {{ plot.title.toLowerCase() }}</button> }
+</article>

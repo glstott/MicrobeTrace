@@ -174,7 +174,7 @@ describe('Bubble View', () => {
       cy.get('li[role="option"]').contains('None').click()
 
       cy.wait(250);
-      cy.get('#node-color').invoke('val', '#ff0000').trigger('input');
+      cy.get('#node-color').invoke('val', '#ff0000').trigger('input').trigger('change');
 
       cy.window().its('commonService.session.style.widgets.node-color', { timeout: 5000 }).should('equal', '#ff0000');
       cy.closeGlobalSettings();

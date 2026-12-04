@@ -1,0 +1,213 @@
+@if (active) {
+<section aria-label="Cohort management" data-testid="cohort-manager">
+  <div class="section-heading"><h3>Cohorts</h3><app-analytical-help label="cohorts" text="Cohorts store original record IDs. Local cohorts are saved in this session; shared cohorts are read-only and can be copied from Groups. Names may repeat; the reference ID identifies each cohort."></app-analytical-help></div>
+  @if (unsavedDraftCount) { <p class="draft-banner" role="status" data-testid="cohort-draft-status">{{ unsavedDraftCount }} unsaved cohort {{ unsavedDraftCount === 1 ? 'draft' : 'drafts' }} retained.</p> }
+  @if (hulls.drafts.hasNewCohort && mode !== 'create') { <p class="draft-banner" role="status">An uncreated cohort is retained. <button class="btn btn-link btn-sm" type="button" (click)="continueCreating()">Continue creating</button></p> }
+  <p class="message alert alert-info py-2" role="status">{{ notice }}</p>
+  <p class="error alert alert-danger py-2" role="alert">{{ error }}</p>
+  <div [hidden]="mode !== 'library'">
+    <div class="actions">
+      <button class="btn btn-primary btn-sm" type="button" (click)="startCreate()">Create cohort</button>
+      <button class="btn btn-light btn-sm" type="button" (click)="chooseCreationMethod('import')">Import cohorts</button>
+      @if (hulls.cohortUndoLabel) { <button class="btn btn-light btn-sm" type="button" (click)="undo()" [title]="hulls.cohortUndoLabel">Undo last cohort change</button> }
+    </div>
+    <h4>Saved cohorts <span class="hint">({{ localCohorts.length }})</span></h4>
+    <div class="form-group row"><label class="col-5" for="cohort-library-search">Find cohorts</label><div class="col-7"><input class="form-control form-control-sm" type="search" id="cohort-library-search" [(ngModel)]="librarySearch" (ngModelChange)="libraryPage = 0"></div></div>
+    @if (libraryCount) {
+      <table class="table table-sm cohort-library" aria-label="Saved cohorts">
+        <thead><tr><th scope="col">Name</th><th scope="col">Members</th><th scope="col">Status</th><th scope="col"><span class="sr-only">Actions</span></th></tr></thead>
+        <tbody>@for (cohort of libraryRows; track cohort.id) {
+          <tr [attr.data-cohort-id]="cohort.id"><td><strong>{{ cohort.name }}</strong><small class="cohort-reference" [title]="cohort.id">{{ shortReference(cohort.id) }}</small></td>
+            <td>{{ cohort.nodeIds.length }}</td><td>{{ isRemoved(cohort.id) ? 'Removed · draft retained' : hasDraft(cohort.id) ? 'Unsaved draft' : 'Saved' }}</td>
+            <td><button class="btn btn-light btn-sm" type="button" (click)="editCohort(cohort.id)" [attr.aria-label]="'Edit ' + cohort.name + ' (' + cohort.id + ')'">Edit</button>
+              @if (!isRemoved(cohort.id)) { <app-cohort-view-actions [groupId]="hulls.localCohortGroupId(cohort.id)" [label]="cohort.name"></app-cohort-view-actions> }
+            </td></tr>
+        }</tbody>
+      </table>
+      <nav class="library-pages" aria-label="Cohort pages">
+        <button class="btn btn-light btn-sm" type="button" [disabled]="libraryFirst <= 1" (click)="changeLibraryPage(-1)">Previous cohorts</button>
+        <span role="status">{{ libraryFirst }}–{{ libraryFirst + libraryRows.length - 1 }} of {{ libraryCount }}</span>
+        <button class="btn btn-light btn-sm" type="button" [disabled]="libraryFirst + libraryRows.length > libraryCount" (click)="changeLibraryPage(1)">Next cohorts</button>
+      </nav>
+    } @else { <p class="empty-state">{{ librarySearch ? 'No matching cohorts. Try a name or reference ID.' : 'No local cohorts yet. Create a cohort or import definitions to get started.' }}</p> }
+    @if (localCohorts.length) { <div class="actions"><button class="btn btn-light btn-sm" type="button" (click)="downloadDefinitions()">Download definitions (JSON)</button></div> }
+  </div>
+  <div [hidden]="mode === 'library'">
+    <button class="btn btn-light btn-sm back-to-cohorts" type="button" (click)="showLibrary()">Back to cohorts</button>
+    @if (mode === 'create' || mode === 'import') {
+      <h3>{{ mode === 'import' ? 'Import cohorts' : 'Create cohort' }}</h3>
+      <div class="form-group row">
+        <label class="col-5" for="cohort-creation-method">Create from</label>
+        <div class="col-7"><select class="form-control form-control-sm" id="cohort-creation-method" [ngModel]="creationMethod" (ngModelChange)="chooseCreationMethod($event)">
+          <option value="">Choose a creation method</option>
+          <option value="dates">Dates</option><option value="selection">Selected records</option>
+          <option value="group">Inspected group</option><option value="empty">Empty cohort</option><option value="import">Import definitions</option>
+        </select></div>
+      </div>
+    }
+    <section [hidden]="mode !== 'create'" data-testid="cohort-create">
+    @if (!creationMethod) { <p class="hint">Choose a method to configure a new cohort.</p> }
+    @if (mode === 'create' && creationMethod) {
+      <div class="form-group row">
+        <label class="col-5" for="cohort-new-name">New cohort name</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="cohort-new-name" [(ngModel)]="newName" [placeholder]="creationMethod === 'dates' ? 'Suggested after choosing dates' : creationMethod === 'group' ? 'Defaults to the inspected group name' : 'Enter a cohort name'"></div>
+      </div>
+    @switch (creationMethod) {
+    @case ('dates') {
+      <app-analytical-date-cohort-builder idPrefix="cohort-new-dates" [draft]="newDates" [fields]="hulls.fields" [index]="newDateIndex" [preview]="newDatePreview" (draftChange)="changeNewDates($event)"></app-analytical-date-cohort-builder>
+    <div class="actions"><button class="btn btn-primary btn-sm" type="button" [disabled]="!newName.trim() || !!newDatePreview.error || !newDatePreview.ids.length" (click)="createFromDates()">Create from dates</button>
+    </div>
+    }
+    @case ('selection') {
+      <section class="preview" aria-label="Selected record preview"><p><strong>{{ selectedIds.length }} original records selected</strong> · {{ selectedOutsideScope }} outside current filters.</p></section>
+      @if (!selectedIds.length) { <p class="hint">Select records in a view, then return here to create the cohort.</p> }
+      <div class="actions"><button class="btn btn-primary btn-sm" type="button" [disabled]="!newName.trim() || !selectedIds.length" (click)="createFromSelection()">Create from selection</button></div>
+    }
+    @case ('group') {
+      @if (hulls.inspected; as group) {
+        <section class="preview" aria-label="Inspected group preview"><h4>{{ group.label }}</h4><p>{{ group.loadedIds.length }} loaded members · {{ group.unresolvedIds.length }} unresolved.</p></section>
+      } @else { <p class="hint">Inspect a group in Groups, then return here to copy its members.</p> }
+      <div class="actions"><button class="btn btn-primary btn-sm" type="button" [disabled]="!hulls.inspected" (click)="copyInspected()">Copy inspected group</button></div>
+    }
+    @case ('empty') {
+      <p class="hint">Create a named cohort, then add original member IDs, selected records, or members from another cohort in its editor.</p>
+      <div class="actions"><button class="btn btn-primary btn-sm" type="button" [disabled]="!newName.trim()" (click)="createEmpty()">Create empty cohort</button></div>
+    }
+    }
+    }
+    @if (hulls.drafts.hasNewCohort) { <div class="actions"><button class="btn btn-light btn-sm" type="button" (click)="discardNew()">Discard new cohort</button></div> }
+    </section>
+    <section [hidden]="mode !== 'edit'" data-testid="cohort-editor-panel">    @if (editable) {
+      <fieldset data-testid="cohort-editor" [attr.data-cohort-id]="editingId"><legend>Cohort draft</legend>
+        <p class="reference">Reference ID: {{ editingId }} <button class="btn btn-link btn-sm" type="button" (click)="copyReference()">Copy ID</button> <app-analytical-help label="cohort reference ID" text="Renaming keeps this ID. Imports match existing cohorts by exact ID; names may repeat."></app-analytical-help></p>
+        @if (editorStale) {
+          <p class="error alert alert-danger py-2" role="alert">The saved cohort {{ editorRemoved ? 'was removed' : 'changed' }}. Your draft is retained.
+            Save it as a new cohort, or explicitly discard it.</p>
+          @if (!editorRemoved) {
+            <button class="btn btn-light btn-sm" type="button" (click)="discardEditor()">Discard draft and reload saved definition</button>
+          }
+        }
+        <div class="form-group row">
+        <label class="col-5" for="cohort-name">Cohort name</label>
+        <div class="col-7"><input class="form-control form-control-sm" id="cohort-name" [(ngModel)]="draftName" (ngModelChange)="updateEditorPreview()"></div>
+      </div>
+        @if (editorDates && editorDateIndex && editorDatePreview) {
+          <p class="hint">Saved snapshot: {{ editorIds.length }} members. Review the preview, then update explicitly to change membership.</p>
+          <app-analytical-date-cohort-builder idPrefix="cohort-edit-dates" [draft]="editorDates" [fields]="hulls.fields" [index]="editorDateIndex" [preview]="editorDatePreview" (draftChange)="changeEditorDates($event)"></app-analytical-date-cohort-builder>
+          <section class="preview" aria-label="Date cohort membership changes" aria-live="polite" data-testid="cohort-date-changes">
+            <p><strong>{{ dateAdded.length }} records added; {{ dateRemoved.length }} removed</strong> if updated from dates.</p>
+            @if (dateAdded.length || dateRemoved.length) { <details class="advanced-fields"><summary>Review changed records</summary>
+              <p>Added IDs (first 50)</p><pre>{{ dateAdded.slice(0, 50).join('\n') || 'None' }}</pre>
+              <p>Removed IDs (first 50)</p><pre>{{ dateRemoved.slice(0, 50).join('\n') || 'None' }}</pre>
+            </details> }
+          </section>
+          <div class="actions"><button class="btn btn-primary btn-sm" type="button" [disabled]="!canUpdateFromDates" (click)="updateFromDates()">Update from dates</button>
+            <button class="btn btn-light btn-sm" type="button" [disabled]="!canSaveDateName" (click)="saveEditor()">Save name only</button></div>
+          <details class="advanced-fields"><summary>Advanced · saved member IDs</summary>
+            <p class="hint">{{ editorLoaded }} loaded; {{ editorIncluded }} currently included; {{ unresolvedEditorIds.length }} unresolved. Update from dates replaces this snapshot with the previewed records.</p>
+            <label for="cohort-saved-member-ids">Original member IDs (JSON)</label><textarea class="form-control form-control-sm" id="cohort-saved-member-ids" rows="5" readonly [value]="savedMemberJson"></textarea>
+          </details>
+        } @else {
+        <div class="form-group row">
+        <label class="col-5" for="cohort-member-format">Member entry format</label>
+        <div class="col-7"><select class="form-control form-control-sm" id="cohort-member-format" [ngModel]="memberFormat" (ngModelChange)="changeFormat($event)">
+          <option value="lines" [disabled]="hasMultilineIds">One original ID per line</option><option value="json">JSON array of original IDs</option>
+        </select></div>
+      </div>
+        <div class="form-group row align-items-start">
+        <div class="col-5"><label for="cohort-member-ids">Original member IDs</label><app-analytical-help label="original member IDs" text="IDs are case sensitive and copied exactly; spaces are preserved. Empty lines are ignored. Choose JSON array format for IDs containing line breaks."></app-analytical-help></div>
+        <div class="col-7"><textarea class="form-control form-control-sm" id="cohort-member-ids" rows="5" [(ngModel)]="memberText" (ngModelChange)="updateEditorPreview()" spellcheck="false"></textarea></div>
+      </div>
+        <div class="actions">
+          <button class="btn btn-light btn-sm" type="button" [disabled]="!selectedIds.length || !!editorError || editorStale" (click)="useSelection(false)">Add selection to draft</button>
+          <button class="btn btn-light btn-sm" type="button" [disabled]="!selectedIds.length || editorStale" (click)="useSelection(true)">Replace draft members with selection</button>
+        </div>
+        <div class="form-group row">
+        <div class="col-5"><label for="cohort-merge-source">Merge members from</label><app-analytical-help label="merging cohort members" text="Merging adds each original ID once and keeps the source cohort. Save cohort changes to apply the draft."></app-analytical-help></div>
+        <div class="col-7"><select class="form-control form-control-sm" id="cohort-merge-source" [(ngModel)]="mergeSourceId">
+          <option value="">Choose another local cohort</option>
+          @for (cohort of localCohorts; track cohort.id) { @if (cohort.id !== editingId) {
+            <option [value]="cohort.id">{{ cohort.name }} · {{ cohort.id }}</option>
+          } }
+        </select></div>
+      </div>
+        <button class="btn btn-light btn-sm" type="button" [disabled]="!mergeSourceId || !!editorError || editorStale" (click)="mergeIntoDraft()">Merge members into draft</button>
+        <section class="preview" aria-label="Cohort draft preview" aria-live="polite">
+          <p>{{ editorIds.length }} unique IDs: {{ editorLoaded }} loaded, {{ editorIncluded }} included, {{ unresolvedEditorIds.length }} unresolved.</p>
+          <p class="error alert alert-danger py-2">{{ editorError }}</p>
+          @if (unresolvedEditorIds.length) {
+            <p-accordion [multiple]="true"><p-accordion-panel value="unresolved-members"><p-accordion-header>Unresolved original IDs ({{ unresolvedEditorIds.length }})</p-accordion-header>
+    <p-accordion-content>
+              <pre>{{ unresolvedEditorIds.slice(0, 50).join('\n') }}</pre>
+              @if (unresolvedEditorIds.length > 50) { <p>First 50 shown. The member editor retains all IDs.</p> }
+            </p-accordion-content></p-accordion-panel></p-accordion>
+          }
+        </section>
+        }
+        <div class="actions">
+          @if (!editorDates) { <button class="btn btn-primary btn-sm" type="button" [disabled]="!editorDirty || !!editorError || editorStale" (click)="saveEditor()">Save cohort changes</button> }
+          @if (editorStale) { <button class="btn btn-primary btn-sm" type="button" [disabled]="!!editorError || !!editorDatePreview?.error" (click)="saveAsNew()">Save draft as new cohort</button> }
+          <button class="btn btn-light btn-sm" type="button" [disabled]="!editorDirty && !editorStale" (click)="discardEditor()">Discard cohort draft</button>
+          <button class="btn btn-danger btn-sm" type="button" [disabled]="editorStale" (click)="deleteCohort()">Delete cohort</button>
+          <app-analytical-help label="deleting cohorts" text="Deleting removes this cohort definition and keeps the original records loaded. Undo is available for the most recent cohort change."></app-analytical-help>
+        </div>
+      </fieldset>
+    }
+</section>
+    <section [hidden]="mode !== 'import'" data-testid="cohort-import-panel">
+    <div class="actions"><button class="btn btn-light btn-sm" type="button" (click)="downloadTemplate()">Download CSV template</button></div>
+    <div class="form-group row">
+        <div class="col-5"><label for="cohort-file">Cohort file</label><app-analytical-help label="cohort file format" text="CSV columns: cohort_id, cohort_name, member_id. JSON: an array or a cohorts collection with id/name/nodeIds. Existing cohorts match by exact ID; names may repeat. Review the import preview before applying changes."></app-analytical-help></div>
+        <div class="col-7"><input class="form-control form-control-sm" id="cohort-file" type="file" accept=".csv,.json" (change)="importFile($event)"></div>
+      </div>
+    @if (reading) { <p role="status">Reading cohort definitions…</p> }
+    @if (importIssues.length) {
+      <div role="alert"><p class="error alert alert-danger py-2">{{ importName }} has {{ importIssues.length }} import issues. No cohorts were changed.</p>
+        <ul>@for (issue of importIssues.slice(0, 20); track $index) {
+          <li>@if (issue.row !== undefined) { Row/entry {{ issue.row }}: }{{ issue.message }}</li>
+        }</ul>
+        @if (importIssues.length > 20) { <p>First 20 issues shown.</p> }
+      </div>
+      <button class="btn btn-light btn-sm" type="button" (click)="downloadIssues()">Download all import issues</button>
+    }
+    @if (importPlan; as plan) {
+      <section class="preview" data-testid="cohort-import-preview" aria-label="Cohort import preview">
+        <h4>Preview: {{ importName }}</h4>
+        <div class="form-group row">
+        <label class="col-5" for="cohort-import-action">Import action</label>
+        <div class="col-7"><select class="form-control form-control-sm" id="cohort-import-action" [(ngModel)]="importMode" (ngModelChange)="refreshImport()">
+          <option value="merge">Add new and update matching IDs</option><option value="replace">Replace all local cohorts</option>
+        </select></div>
+      </div>
+        <p>{{ importTotals.add }} added; {{ importTotals.update }} updated; {{ importTotals.remove }} removed; {{ importTotals.unchanged }} unchanged.</p>
+        <p>Result: {{ plan.cohorts.length }} local cohorts. Shared cohorts remain available.</p>
+        @if (importMode === 'replace') { <p class="message alert alert-warning py-2">Local cohorts absent from this file will be removed.</p> }
+        @for (change of plan.changes.slice(0, 20); track change.cohort.id) {
+          <article>
+            <h5>{{ change.cohort.name }} · {{ change.action }}</h5>
+            <p class="reference">{{ change.cohort.id }}</p>
+            @if (change.previousName && change.previousName !== change.cohort.name) { <p>Previously: {{ change.previousName }}</p> }
+            <p>{{ change.matched }}/{{ change.cohort.nodeIds.length }} original IDs loaded; {{ change.unresolvedIds.length }} unresolved.
+              {{ change.addedIds.length }} member IDs added; {{ change.removedIds.length }} removed.</p>
+            @if (change.addedIds.length || change.removedIds.length || change.unresolvedIds.length) {
+              <p-accordion [multiple]="true"><p-accordion-panel value="member-changes"><p-accordion-header>Review member changes</p-accordion-header>
+    <p-accordion-content>
+                <p>Added IDs (first 50)</p><pre>{{ change.addedIds.slice(0, 50).join('\n') || 'None' }}</pre>
+                <p>Removed IDs (first 50)</p><pre>{{ change.removedIds.slice(0, 50).join('\n') || 'None' }}</pre>
+                <p>Unresolved IDs (first 50)</p><pre>{{ change.unresolvedIds.slice(0, 50).join('\n') || 'None' }}</pre>
+              </p-accordion-content></p-accordion-panel></p-accordion>
+            }
+          </article>
+        }
+        @if (plan.changes.length > 20) { <p>First 20 of {{ plan.changes.length }} cohorts shown. Download the full change report to review every cohort and ID.</p> }
+        <div class="actions">
+          <button class="btn btn-primary btn-sm" type="button" [disabled]="!importChanges" (click)="applyImport()">Apply cohort import</button>
+          <button class="btn btn-light btn-sm" type="button" [disabled]="!plan.changes.length" (click)="downloadChangeReport()">Download full change report</button>
+        </div>
+      </section>
+    }
+    @if (reading || importPlan || importIssues.length) { <button class="btn btn-light btn-sm" type="button" (click)="cancelImport()">Cancel import</button> }
+</section>
+  </div>
+</section>
+}

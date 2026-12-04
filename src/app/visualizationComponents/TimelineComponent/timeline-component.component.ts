@@ -1,5 +1,7 @@
 import { Component, ElementRef, EventEmitter, ChangeDetectorRef, Inject, OnInit, Output, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonService } from '../../contactTraceCommonServices/common.service';
+import { CohortViewScopeService } from '@app/contactTraceCommonServices/cohort-view-scope.service';
+import { HostBinding } from '@angular/core';
 import { BaseComponentDirective } from '@app/base-component.directive';
 import { MicobeTraceNextPluginEvents } from '@app/helperClasses/interfaces';
 import { ComponentContainer } from 'golden-layout';
@@ -69,6 +71,7 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
   @Output() DisplayGlobalSettingsDialogEvent = new EventEmitter();
   private destroy$ = new Subject<void>();
   private isDestroyed = false;
+  private cohortScopeRefreshTimer?: ReturnType<typeof setTimeout>;
   @ViewChild('epiCurve') epiCurveElement: ElementRef;
   @ViewChild('epiCurveSVG') epiCurveSVGElement: ElementRef;
   viewActive: boolean = true;
@@ -201,7 +204,9 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
     @Inject(BaseComponentDirective.GoldenLayoutContainerInjectionToken) private container: ComponentContainer,
     elRef: ElementRef,
     private cdref: ChangeDetectorRef,
-    private store: CommonStoreService) {
+    private store: CommonStoreService,
+    private exportService: ExportService,
+    public cohortViews: CohortViewScopeService) {
 
       super(elRef.nativeElement);
       this.visuals = commonService.visuals;
@@ -422,11 +427,18 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
   }
 
   ngOnInit() {
+    this.cohortViews.initialize();
+    this.cohortViews.changes.pipe(takeUntil(this.destroy$)).subscribe(view => {
+      if (view !== 'Epi Curve') return;
+      this.cdref.markForCheck();
+      if (this.cohortScopeRefreshTimer) clearTimeout(this.cohortScopeRefreshTimer);
+      this.cohortScopeRefreshTimer = setTimeout(() => this.onFilterDataChange(), 0);
+    });
 
     // populate this.twoD.FieldList with [None, ...nodeFields]
     this.updateFieldLists();
 
-    this.updateSettingsRows();    
+    this.updateSettingsRows(!this.cohortInputScoped);
 
     this.store.clusterUpdate$.pipe(takeUntil(this.destroy$)).subscribe(() => {
       const stackColoringIsVisible = this.selectedGraphType == 'Single Date Field'
@@ -438,6 +450,7 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
  }
   
   ngOnDestroy(): void {
+    if (this.cohortScopeRefreshTimer) clearTimeout(this.cohortScopeRefreshTimer);
     this.isDestroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
@@ -902,9 +915,22 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
 /**
  * Clears previous histogram/epi curve and creates a new one; calls refreshMulti if needed
  */
+get cohortScoped(): boolean { return !!this.cohortViews.scope('Epi Curve'); }
+@HostBinding('class.cohort-scoped') get cohortInputScoped(): boolean { return this.cohortScoped || !!this.commonService.isCohortFilterActive?.(); }
+private cohortNodes(): any[] {
+  return this.cohortViews.nodes('Epi Curve', this.cohortInputScoped ? this.commonService.getVisibleNodes() : this.commonService.session.data.nodes);
+}
+public applyCohortScope(): void {
+  const field = this.cohortViews.suggestedDateField('Epi Curve');
+  if (field && (!this.SelectedDateFieldVariable || this.SelectedDateFieldVariable === 'None')) {
+    this.SelectedDateFieldVariable = field; this.widgets['epiCurve-date-fields'][0] = field;
+  }
+  this.onFilterDataChange();
+}
 public refresh(): void {
   this.updateSeriesDataInclusionSummaries();
 
+  if (this.cohortInputScoped && !this.cohortNodes().length) { this.vnodes = []; $('#epiCurveSVG').empty(); return; }
   if (this.selectedGraphType=='Multi: Overlay' || this.selectedGraphType=='Multi: Side by Side') {
     this.refreshMulti();
     return;
@@ -918,6 +944,7 @@ public refresh(): void {
 
   const field = this.SelectedDateFieldVariable;
   let times = this.getTimes([field]);
+  if (!times.length) return;
 
   // updates this.timeDomainStart and this.timeDomainInterval and returns the bin interval
   let binInterval = this.calculateBinInterval(times);
@@ -1026,6 +1053,7 @@ public refresh(): void {
  * Calls refresh() instead if needed
  */
 private refreshMulti(): void {
+  if (this.cohortInputScoped && !this.cohortNodes().length) { this.vnodes = []; $('#epiCurveSVG').empty(); return; }
   if (this.selectedGraphType=='Single Date Field') {
     this.refresh();
     return;
@@ -1062,6 +1090,7 @@ private refreshMulti(): void {
 
   // current implementation of times is only used to calculate min and max time of all data given when setting up x axis and bins; there isn't a current need to link times by datapoint with times
   let times = this.getTimes(fields);
+  if (!times.length) return;
 
   const overlayStackBarFieldIndex = this.isOverlayStackEligible()
     ? this.getOverlayStackBarIndex()
@@ -1484,7 +1513,7 @@ private getLineDashArray(lineStyle): string | null {
  */
 updateLocalColorMap() {
   let nodeColorTableKeys = [];
-  this.commonService.session.data.nodes.forEach((node) => {
+  this.cohortNodes().forEach((node) => {
     if (!node.visible) return;
     if (!nodeColorTableKeys.some(value => value == node[this.widgets['epiCurve-stackColorBy']])) {
       nodeColorTableKeys.push(node[this.widgets['epiCurve-stackColorBy']])
@@ -1582,7 +1611,7 @@ private initializeCustomStackOrder(reset = false) {
   }
 
   const keys = this.getCurrentStackKeys(colorVariable);
-  this.vnodes = JSON.parse(JSON.stringify(this.commonService.session.data.nodes));
+  this.vnodes = JSON.parse(JSON.stringify(this.cohortNodes()));
   const fieldIndex = this.selectedGraphType == 'Multi: Overlay'
     ? this.getOverlayStackBarIndex()
     : null;
@@ -1676,7 +1705,7 @@ private getCurrentStackKeys(colorVariable) {
   }
 
   let keys = [];
-  this.commonService.session.data.nodes.forEach((node) => {
+  this.cohortNodes().forEach((node) => {
     if (!node.visible) return;
     if (!keys.some(value => value == node[colorVariable])) {
       keys.push(node[colorVariable])
@@ -1795,7 +1824,8 @@ private layoutChartAnnotations(plotWidth: number, topOffset = 0): number {
 updateSizes(legendSections: EpiCurveLegendSection[] = []) {
   const wrapper = $(this.epiCurveElement.nativeElement).parent();
   const viewportWidth = Math.max(1, wrapper.width() || 600);
-  const viewportHeight = Math.max(1, (wrapper.height() || 450) - 50);
+  const scopeHeight = this.rootHtmlElement.querySelector('app-cohort-view-scope')?.getBoundingClientRect().height || 0;
+  const viewportHeight = Math.max(1, (wrapper.height() || 450) - 50 - scopeHeight);
   const sections = legendSections.length ? legendSections : this.getLayoutLegendSections();
   const legendMetrics = this.getLegendLayoutMetrics();
   const aggregationLegendWidth = this.widgets['epiCurve-legendPosition'] == 'Hide' ? 0
@@ -1844,7 +1874,8 @@ updateSizes(legendSections: EpiCurveLegendSection[] = []) {
 
 getTimes(fields) {
   let times = [];
-  this.vnodes = JSON.parse(JSON.stringify(this.commonService.session.data.nodes));
+  const scoped = this.cohortInputScoped;
+  this.vnodes = JSON.parse(JSON.stringify(this.cohortNodes()));
   this.vnodes.forEach(d => {
     fields.forEach(field => {
       const time = this.parseEpiCurveDate(d[field as string]); // Cast 'field' as string
@@ -2555,8 +2586,8 @@ onBinSizeChange() {
   this.refresh();
 }
 
-updateSettingsRows() {
-  this.ShowEpiSettingsPane = true;
+updateSettingsRows(showSettings = true) {
+  if (showSettings) this.ShowEpiSettingsPane = true;
   setTimeout(() => {
     if (this.selectedGraphType == 'Multi: Side by Side') {
       $('#useNodeColorRow').slideUp();
@@ -3053,7 +3084,7 @@ onLoadNewData() {
   this.widgets = this.commonService.session.style.widgets;
   this.setDefaultsWidgets();
   this.updateFieldLists();
-  this.updateSettingsRows();
+  this.updateSettingsRows(!this.cohortInputScoped);
 
   if (!this.epiCurveElement?.nativeElement || !this.epiCurveSVGElement?.nativeElement) {
     setTimeout(() => {

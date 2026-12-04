@@ -389,7 +389,7 @@ describe('Epi Curve / Timeline View', () => {
         cy.get('@exportDialog').contains('button', 'Export').click();
         cy.wait(1500);
 
-        cy.readFile(`cypress/downloads/${exportFileBase}.png`).should('exist');
+        cy.readFile(`${Cypress.config('downloadsFolder')}/${exportFileBase}.png`).should('exist');
       })
 
       it('exports view as an svg', () => {
@@ -404,7 +404,7 @@ describe('Epi Curve / Timeline View', () => {
         cy.get('@exportDialog').contains('button', 'Export').click();
         cy.wait(1500);
 
-        cy.readFile(`cypress/downloads/${exportFileBase}.svg`).should('exist');
+        cy.readFile(`${Cypress.config('downloadsFolder')}/${exportFileBase}.svg`).should('exist');
       })
     })
 

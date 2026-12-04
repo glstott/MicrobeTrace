@@ -1,5 +1,10 @@
 ﻿import { ChangeDetectionStrategy, Component, OnInit, Injector, ViewChild, ViewChildren, AfterViewInit, ComponentRef, ViewContainerRef, QueryList, ElementRef, Output, EventEmitter, ChangeDetectorRef, OnDestroy, ViewEncapsulation, Renderer2 } from '@angular/core';
 import { CommonService } from './contactTraceCommonServices/common.service';
+import { AnalyticalHullsService } from './contactTraceCommonServices/analytical-hulls.service';
+import { CohortViewScopeService } from './contactTraceCommonServices/cohort-view-scope.service';
+import { AnalyticalDraftsService } from './contactTraceCommonServices/analytical-drafts.service';
+import { AnalyticalHullInspectorComponent } from './visualizationComponents/TwoDComponent/analytical-hull-inspector.component';
+import { AnalyticalHullsResultsComponent } from './visualizationComponents/AnalyticalHullsResultsComponent/analytical-hulls-results.component';
 import { HostListener } from '@angular/core';
 import * as d3 from 'd3';
 import { AppComponentBase } from '@shared/common/app-component-base';
@@ -542,6 +547,12 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
     @ViewChild('ledgerloader') spinnerElement: ElementRef;
     @ViewChild('ledgerloadDiv') spinnerDivElement: ElementRef;
     @ViewChild('globalSettingsTab') globalSettingsTab: any;
+    get analyticalGroupsPanel(): AnalyticalHullInspectorComponent | undefined {
+        const instance = this._goldenLayoutHostComponent?.getComponentRefByType(AnalyticalHullsResultsComponent.componentTypeName)?.instance;
+        return (instance as AnalyticalHullsResultsComponent | undefined)?.inspector;
+    }
+    private draftSubscriptions = new Subscription();
+    private hullFocusFrame?: number;
 
 
     // @ViewChild('pinbutton') pinBtn: ElementRef<HTMLElement>;
@@ -567,7 +578,10 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         private embedHandoffService: EmbedHandoffService,
         private localSessionLinkService: LocalSessionLinkService,
         private colorAssignmentService: ColorAssignmentService,
-        private analyticsService: AnalyticsService
+        private analyticsService: AnalyticsService,
+        public hulls: AnalyticalHullsService,
+        public analyticalDrafts: AnalyticalDraftsService,
+        private cohortViews: CohortViewScopeService
     ) {
 
 
@@ -604,6 +618,29 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
     }
 
     ngOnInit() {
+        this.hulls.initialize();
+        this.cohortViews.initialize();
+        this.draftSubscriptions.add(this.cohortViews.openRequested.subscribe(view => {
+            this.Viewclick(view);
+            if (view === 'Epi Curve') this.commonService.visuals.epiCurve?.applyCohortScope();
+        }));
+        this.draftSubscriptions.add(this.analyticalDrafts.changes.subscribe(() => this.cdref.markForCheck()));
+        this.draftSubscriptions.add(this.analyticalDrafts.reviewRequested.subscribe(target => {
+            this.displayStashDialog = false;
+            this.hulls.openWorkspace({ task: target, review: true });
+            this.cdref.markForCheck();
+        }));
+        this.draftSubscriptions.add(this.hulls.workspaceRequested.subscribe(() => this.openAnalyticalHulls()));
+        this.draftSubscriptions.add(this.hulls.configurationRequested.subscribe(section =>
+            this.hulls.openWorkspace(section === 'groups' || section === 'cohorts' ? { task: section } : { task: 'configuration', section })));
+        this.draftSubscriptions.add(this.hulls.networkFocusRequested.subscribe(id => {
+            this.Viewclick('2D Network');
+            if (this.hullFocusFrame !== undefined) cancelAnimationFrame(this.hullFocusFrame);
+            this.hullFocusFrame = requestAnimationFrame(() => {
+                this.hullFocusFrame = undefined;
+                const group = this.hulls.byId.get(id); if (group) this.hulls.focus(group);
+            });
+        }));
 
         // Check if user has accepted the license:
         this.check_eula_acceptance();
@@ -5147,6 +5184,7 @@ ${warnings.join('\n')}`,
         this.commonService.GlobalSettingsModel.SelectedClusterMinimumSizeVariable = 1;
         this.commonService.session.style.widgets["cluster-minimum-size"] = 1;
         this._lastClusterMinimum = 1;
+        this.commonService.setCohortFilter(undefined, false);
         this.commonService.clearNetworkSubsetFilter(false);
         this.loadNetworkSubsetFilterSettings();
         $("#filtering-wrapper").slideDown();
@@ -5912,8 +5950,7 @@ ${warnings.join('\n')}`,
             if (!stash) {
                 this.localSessionLinkLoadError = 'This local session link was not found in this browser. It only works in the browser and site where it was saved, while its site data remains available.';
             } else {
-                this.commonService.session = this.commonService.sessionSkeleton();
-                await this.commonService.applySession(stash);
+                await this.commonService.applySession(stash, true);
             }
         } catch (error) {
             console.error('Unable to open a local session link.', error);
@@ -5922,7 +5959,8 @@ ${warnings.join('\n')}`,
         this.cdref.markForCheck();
     }
 
-    DisplayStashDialog(saveStash: string) {
+    async DisplayStashDialog(saveStash: string) {
+        if (saveStash === 'Save' && this.selectedSaveFileType !== 'style' && !await this.analyticalDrafts.request('save')) return;
         switch (saveStash) {
             case "Save": {
 
@@ -6100,8 +6138,9 @@ ${warnings.join('\n')}`,
         case 'Open': {
           const auspiceUrl = this.auspiceUrlVal;
           this.commonService.openAuspiceUrl(auspiceUrl)
-          .then( (out) => {
+          .then( async (out) => {
             if (out['meta'] && out['tree']) {
+              if (!await this.analyticalDrafts.request('replace')) return;
               console.log(this);
               this.homepageTabs[0].componentRef.instance.removeAllFiles();
               this.commonService.clearData();
@@ -6157,7 +6196,11 @@ ${warnings.join('\n')}`,
 
     // Commonet back when implementing stash
 
-    NewSession() {
+    async NewSession() {
+        if (!await this.analyticalDrafts.request('replace')) return;
+        this.resetSession();
+    }
+    private resetSession(): void {
 
         // Emit new session event for other components to reset/destroy
         this.commonService.onNewSession();
@@ -6222,7 +6265,8 @@ ${warnings.join('\n')}`,
         }
     }
 
-    stashSession() {
+    async stashSession() {
+        if (!await this.analyticalDrafts.request('save')) return;
         console.log('sesssion: ', this.commonService.session);
         this.commonService.localStorageService.setItem(
             "stash-" + Date.now() + "-" + $("#stash-name").val(),
@@ -6264,6 +6308,12 @@ ${warnings.join('\n')}`,
     //       $("#session-recall-modal").modal("hide");
     //     });
     //   });
+
+    openAnalyticalHulls(): void {
+        this.GlobalSettingsDialogSettings.setVisibility(false);
+        this.Viewclick(AnalyticalHullsResultsComponent.componentTypeName);
+    }
+    openAnalyticalResults(): void { this.hulls.openWorkspace({ task: 'results' }); }
 
     Viewclick(viewName: string) {
         viewName = this.normalizeDashboardLabel(viewName);
@@ -6341,6 +6391,10 @@ ${warnings.join('\n')}`,
 
     DisplayGlobalSettingsDialog(request: GlobalSettingsDialogRequest = "Styling") {
         const dialogRequest = this.normalizeGlobalSettingsDialogRequest(request);
+        if (['Analytical Hulls', 'Analytical Hulls Results', 'Analytical Groups'].includes(dialogRequest.activeTab)) {
+            this.hulls.openWorkspace({ task: 'groups' }); return;
+        }
+        this.hulls.sync();
         this.GlobalSettingsDialogStyle = this.getGlobalSettingsDialogBaseStyle();
 
         this.getGlobalSettingsData();
@@ -6360,7 +6414,9 @@ ${warnings.join('\n')}`,
         this.commonService.updateThresholdHistogram(this.linkThresholdSparkline.nativeElement);
         this.refreshThresholdStabilityPanel(false);
 
-        this.globalSettingsTab.tabs[dialogRequest.activeTab === "Styling" ? 1 : 0].active = true;
+        const settingsTabs = ['Filtering', 'Styling', 'Timeline'];
+        const requestedTab = settingsTabs.indexOf(dialogRequest.activeTab);
+        this.globalSettingsTab.tabs[Math.max(0, requestedTab)].active = true;
 
         if (dialogRequest.sourceDialogRect) {
             this.scheduleGlobalSettingsDialogPlacement(dialogRequest.sourceDialogRect);
@@ -6577,7 +6633,7 @@ ${warnings.join('\n')}`,
     }
 
 
-    WindowClick(actionName: any) {
+    async WindowClick(actionName: any) {
         switch (actionName) {
             case "Fullscreen": 
 
@@ -6597,7 +6653,7 @@ ${warnings.join('\n')}`,
                 break;
 
             case "Reload Screen": {
-
+                if (!await this.analyticalDrafts.request('reload')) return;
                 this.onReloadScreen();
 
                 window.location.reload()
@@ -6697,6 +6753,17 @@ ${warnings.join('\n')}`,
        
 
         switch (activeComponentName) {
+
+            case AnalyticalHullsResultsComponent.componentTypeName: {
+                this.showSettings = true;
+                this.showExport = false;
+                this.showCenter = false;
+                this.showPinAllNodes = false;
+                this.showRefresh = false;
+                this.showButtonGroup = false;
+                this.showSorting = false;
+                break;
+            }
 
             case "Files": {
 
@@ -7418,7 +7485,13 @@ ${warnings.join('\n')}`,
         }
     }
 
+    @HostListener('window:beforeunload', ['$event'])
+    protectAnalyticalDrafts(event: BeforeUnloadEvent): void { this.analyticalDrafts.beforeUnload(event); }
+
     ngOnDestroy(): void {
+        if (this.hullFocusFrame !== undefined) cancelAnimationFrame(this.hullFocusFrame);
+        this.draftSubscriptions.unsubscribe();
+        this.analyticalDrafts.decide('cancel');
         window.removeEventListener('resize', this.timelineWindowResizeHandler);
         this.timelineResizeObserver?.disconnect();
         this.timelineResizeObserver = null;
@@ -7432,7 +7505,7 @@ ${warnings.join('\n')}`,
             this.timelineTablesRefreshHandle = null;
         }
 
-        this.NewSession();
+        this.resetSession();
     }
 
     getCurrentThresholdStepSize() {

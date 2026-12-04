@@ -1,0 +1,5 @@
+id,Case ID,Category,collection_date,collectionDate,Location,Exposure,Custom Field,record_type,parent_id,sequence_values
+A,C1,G,2026-01-01,2026-01-01,L1,known,first,case,,ACGT
+B,C1,G,2026-01-02,2026-01-02,L1,known,second,case,,ACGT
+C,C2,G,2026-01-03,2026-01-03,L2,,third,case,,ACGT
+D,C3,G,2026-01-04,2026-01-04,L2,unknown,fourth,case,,ACGT

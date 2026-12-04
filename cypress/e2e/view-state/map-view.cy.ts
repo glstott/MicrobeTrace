@@ -854,8 +854,9 @@ describe('Map View', () => {
       cy.get('#map-export-filename').invoke('val', 'cypress_map').trigger('input').trigger('change');
       cy.get('#map-export').click();
 
-      cy.wait(7000);
-      cy.readFile('cypress/downloads/cypress_map.png').should('exist')
+      cy.get('[data-testid="export-progress-overlay"]', { timeout: 15000 }).should('be.visible');
+      cy.get('[data-testid="export-progress-overlay"]', { timeout: 90000 }).should('not.exist');
+      cy.readFile(`${Cypress.config('downloadsFolder')}/cypress_map.png`, { timeout: 15000 }).should('exist')
     })
     
     // open map, select detailed or satellite basemap. Then close map and re-open. Confirm that map layer settings are maintained and that map renders accurately.
@@ -924,7 +925,7 @@ describe('Map View', () => {
       cy.get('li[role="option"]').contains('None').click()
 
       cy.wait(250);
-      cy.get('#node-color').invoke('val', '#ff0000').trigger('input');
+      cy.get('#node-color').invoke('val', '#ff0000').trigger('input').trigger('change');
 
       // wait for the session model to update
       cy.window().its('commonService.session.style.widgets.node-color', { timeout: 5000 })
@@ -1012,7 +1013,7 @@ describe('Map View', () => {
       cy.get('li[role="option"]').contains('None').click()
 
       cy.wait(250);
-      cy.get('#link-color').invoke('val', '#ff0000').trigger('input');
+      cy.get('#link-color').invoke('val', '#ff0000').trigger('input').trigger('change');
       cy.wait(100);
 
       cy.closeGlobalSettings();

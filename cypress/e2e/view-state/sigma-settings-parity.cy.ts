@@ -828,7 +828,7 @@ describe('Sigma settings parity', () => {
         },
         preventSigmaDefault,
       });
-      expect(adapter.getSelectedNodeIds(), 'hull drag clears node selection').to.deep.equal([]);
+      expect(adapter.getSelectedNodeIds(), 'hull interaction preserves node selection').to.deep.equal([draggedNodeId]);
       expect(adapter.container.style.cursor, 'hull drag cursor').to.equal('grabbing');
       adapter.finishHullDrag({
         event: { x: start.x + 45, y: start.y + 30 },
@@ -838,7 +838,7 @@ describe('Sigma settings parity', () => {
       const afterPosition = adapter.getGraph().getNodeAttributes(draggedNodeId);
       expect(afterPosition.x).not.to.equal(beforePosition.x);
       expect(afterPosition.y).not.to.equal(beforePosition.y);
-      expect(adapter.getSelectedNodeIds()).to.deep.equal([]);
+      expect(adapter.getSelectedNodeIds()).to.deep.equal([draggedNodeId]);
       expect(adapter.container.style.cursor, 'selectable hull cursor').to.equal('pointer');
       const sessionNode = (win as any).commonService.session.data.nodes.find(
         (node: any) => String(node._id ?? node.id) === draggedNodeId,

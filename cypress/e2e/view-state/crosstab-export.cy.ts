@@ -125,7 +125,7 @@ describe('Crosstab Export', () => {
 
   it('exports the crosstab as CSV', () => {
     const fileBase = `cypress_crosstab_${Date.now()}`;
-    const exportPath = `cypress/downloads/${fileBase}.csv`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${fileBase}.csv`;
 
     configureChosenFields().then(() => {
       cy.window().then((rawWin: unknown) => {
@@ -153,7 +153,7 @@ describe('Crosstab Export', () => {
 
   it('exports the crosstab as JSON', () => {
     const fileBase = `cypress_crosstab_${Date.now()}`;
-    const exportPath = `cypress/downloads/${fileBase}.json`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${fileBase}.json`;
 
     configureChosenFields().then(() => {
       cy.window().then((rawWin: unknown) => {
@@ -175,7 +175,7 @@ describe('Crosstab Export', () => {
 
   it('exports JSON null buckets as JSON null and omits the Total property', () => {
     const fileBase = `cypress_crosstab_null_${Date.now()}`;
-    const exportPath = `cypress/downloads/${fileBase}.json`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${fileBase}.json`;
 
     injectSyntheticNullCategory();
 
@@ -202,7 +202,7 @@ describe('Crosstab Export', () => {
 
   it('exports the crosstab as XLSX', () => {
     const fileBase = `cypress_crosstab_${Date.now()}`;
-    const exportPath = `cypress/downloads/${fileBase}.xlsx`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${fileBase}.xlsx`;
 
     configureChosenFields().then(() => {
       cy.window().then((rawWin: unknown) => {
@@ -232,7 +232,7 @@ describe('Crosstab Export', () => {
 
   it('exports the crosstab as PDF', () => {
     const fileBase = `cypress_crosstab_${Date.now()}`;
-    const exportPath = `cypress/downloads/${fileBase}.pdf`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${fileBase}.pdf`;
 
     exportCrosstab(fileBase, 'pdf');
 

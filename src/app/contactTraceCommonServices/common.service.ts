@@ -14,6 +14,7 @@ import { MicrobeTraceNextVisuals } from '../microbe-trace-next-plugin-visuals';
 import { HttpClient } from '@angular/common/http';
 import { GraphData } from '@app/visualizationComponents/TwoDComponent/data';
 import { CommonStoreService } from './common-store.services';
+import { AnalyticalDraftsService } from './analytical-drafts.service';
 import { LayoutConfig } from 'golden-layout';
 import { REFERENCE, HBX2, WATERMARK } from '@app/constants/longStrings.constants';
 import {
@@ -123,6 +124,9 @@ export interface NetworkSubsetFilterState {
     link?: NetworkSubsetFilterRule;
 }
 
+export interface CohortFilterReference { groupId: string; label: string; }
+export interface CohortFilterMembership { label: string; nodeIds: readonly string[]; }
+
 interface ResolvedNetworkSubsetFilter {
     active: boolean;
     nodeRuleActive: boolean;
@@ -168,6 +172,7 @@ export class CommonService extends AppComponentBase implements OnInit {
     pendingDashboardRestore: DashboardRestoreState | null = null;
 
     private readonly restorableDashboardViews = new Set<string>([
+        'Analytical Hulls',
         '2D Network',
         'Transmission Chain Explorer',
         'Allelic Tree',
@@ -203,6 +208,8 @@ export class CommonService extends AppComponentBase implements OnInit {
     ]);
 
     private readonly legacyViewNameMap: { [key: string]: string } = {
+        'analytical_hulls': 'Analytical Hulls',
+        'analytical_hulls_results': 'Analytical Hulls',
         '2d_network': '2D Network',
         '2dnetwork': '2D Network',
         'network': '2D Network',
@@ -1639,7 +1646,8 @@ export class CommonService extends AppComponentBase implements OnInit {
         private store: CommonStoreService,
         private colorMappingService: ColorMappingService,
         private workerComputeService: WorkerComputeService,
-        public connectionEvidenceService: ConnectionEvidenceService
+        public connectionEvidenceService: ConnectionEvidenceService,
+        public analyticalDrafts: AnalyticalDraftsService
         // private srv: GoldenLayoutService
     ) {
 
@@ -2503,6 +2511,13 @@ export class CommonService extends AppComponentBase implements OnInit {
         );
     }
 
+    /** Unpruned distance inputs for renderer-independent member-pair summaries. */
+    getAnalyticalHullDistanceLinks(): any[] {
+        const subset = this.resolveNetworkSubsetFilter();
+        return this.session.data.links.filter((link, index) =>
+            link.hasDistance === true && this.linkPassesNetworkSubset(link, index, subset));
+    }
+
     private getLinkAllOrigins(link: any): string[] {
         const canonicalOrigins = this.normalizeLinkOrigins(link?._originAll);
 
@@ -2597,6 +2612,48 @@ export class CommonService extends AppComponentBase implements OnInit {
         if (!link.hasDistance) {
             delete link.distanceOrigin;
         }
+    }
+
+    /** Registered by Analytical Hulls; membership must be independent of visible records and drafts. */
+    cohortFilterResolver?: (groupId: string) => CohortFilterMembership | undefined;
+    private cohortFilterSession: any;
+    private cohortFilterRevision?: string;
+
+    isCohortFilterActive(): boolean {
+        return this.session.state?.['analyticalCohortFilter'] != null;
+    }
+
+    getCohortFilterScope() {
+        const saved = this.session.state?.['analyticalCohortFilter'];
+        if (saved == null) return undefined;
+        const reference: CohortFilterReference = typeof saved === 'object' && !Array.isArray(saved)
+            && typeof saved.groupId === 'string' && saved.groupId && typeof saved.label === 'string'
+            ? saved : { groupId: '', label: 'Unavailable saved cohort' };
+        let membership: CohortFilterMembership | undefined;
+        try { membership = this.cohortFilterResolver?.(reference.groupId); }
+        catch { /* An unavailable source must keep the filter restrictive until explicitly cleared. */ }
+        return { ...reference, label: membership?.label || reference.label,
+            available: !!membership, nodeIds: membership?.nodeIds || [] };
+    }
+
+    setCohortFilter(reference?: CohortFilterReference, updateNetwork = true): void {
+        const wasActive = this.isCohortFilterActive();
+        if (reference) this.session.state['analyticalCohortFilter'] = { ...reference };
+        else delete this.session.state['analyticalCohortFilter'];
+        this.refreshCohortFilter(false);
+        if (updateNetwork && (reference || wasActive)) this.updateNetworkAfterSubsetFilterChange();
+    }
+
+    /** Reapply only when the saved cohort changes; never feed filtered membership back into its definition. */
+    refreshCohortFilter(updateNetwork = true): void {
+        const scope = this.getCohortFilterScope();
+        if (scope?.available) this.session.state['analyticalCohortFilter'].label = scope.label;
+        const revision = JSON.stringify(scope || null);
+        const changed = this.cohortFilterRevision !== revision;
+        const sameSession = this.cohortFilterSession === this.session;
+        const previouslyActive = sameSession && this.cohortFilterRevision && this.cohortFilterRevision !== 'null';
+        this.cohortFilterSession = this.session; this.cohortFilterRevision = revision;
+        if (updateNetwork && changed && (scope || previouslyActive)) this.updateNetworkAfterSubsetFilterChange();
     }
 
     private createDefaultNetworkSubsetFilterRule(): NetworkSubsetFilterRule {
@@ -2856,7 +2913,9 @@ export class CommonService extends AppComponentBase implements OnInit {
         const filter = this.ensureNetworkSubsetFilterState();
         const nodeRuleActive = this.isNetworkSubsetRuleActive(filter.node);
         const linkRuleActive = this.isNetworkSubsetRuleActive(filter.link);
-        const active = nodeRuleActive || linkRuleActive;
+        const cohort = this.getCohortFilterScope();
+        const cohortIds = cohort && new Set(cohort.nodeIds);
+        const active = nodeRuleActive || linkRuleActive || !!cohort;
         const nodes = this.session.data.nodes || [];
         const links = this.session.data.links || [];
         const visibleNodeIds = new Set<string>();
@@ -2874,7 +2933,8 @@ export class CommonService extends AppComponentBase implements OnInit {
         }
 
         nodes.forEach(node => {
-            if (!nodeRuleActive || this.objectMatchesNetworkSubsetRule(node, filter.node, 'node')) {
+            if ((!cohortIds || cohortIds.has(this.getNetworkSubsetNodeId(node)))
+                && (!nodeRuleActive || this.objectMatchesNetworkSubsetRule(node, filter.node, 'node'))) {
                 candidateNodeIds.add(this.getNetworkSubsetNodeId(node));
             }
         });
@@ -3166,7 +3226,7 @@ export class CommonService extends AppComponentBase implements OnInit {
      * @param json 
      * @param {string} extension file extension such as json, hivtrace, or microbetrace
      */
-    processJSON(json: any, extension: string) {
+    async processJSON(json: any, extension: string) {
         if(this.debugMode) {
             console.log("Trying to process JSON file");
         }
@@ -3186,14 +3246,13 @@ export class CommonService extends AppComponentBase implements OnInit {
             return;
         }
         if (extension == 'microbetrace') {
-            this.session = this.sessionSkeleton();
-
-            return this.applySession(data);
+            return this.applySession(data, true);
         } else {
             if (data.meta && data.tree) {
               // this.applyAuspice(data);
             } else {
               if (data.version) {
+                  if (!await this.analyticalDrafts.request('replace')) return false;
                   this.applyGHOST(data);
               } else {
                 console.log("Trying to load HIVTrace file");
@@ -3207,7 +3266,12 @@ export class CommonService extends AppComponentBase implements OnInit {
     /**
      * Updates commonService.session with information from stashObject. Variables updated include data, files, state, style, and layout.
      */
-    async applySession(stashObject: StashObjects) {
+    async applySession(stashObject: StashObjects, resetBeforeApply = false) {
+        const incoming = stashObject?.session || stashObject;
+        if (!incoming?.data || !Array.isArray(incoming.data.nodes) || !Array.isArray(incoming.data.links) || !incoming.style?.widgets)
+            throw new Error('This file does not contain a usable MicrobeTrace session.');
+        if (!await this.analyticalDrafts.request('replace')) return false;
+        if (resetBeforeApply) this.session = this.sessionSkeleton();
         //If anything here seems eccentric, assume it's to maintain compatibility with
         //session files from older versions of MicrobeTrace.
         this.beginDataLoad();

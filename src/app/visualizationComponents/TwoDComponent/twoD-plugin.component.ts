@@ -1,4 +1,8 @@
 import { createNetworkCytoscapeStyles } from '../shared/network-cytoscape-styles';
+import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
+import { appendCohortMemberships } from './cohort-memberships.component';
+import { hullNodeId, normalizeHullCategory } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { CytoscapeHullOverlayAdapter } from './cytoscape-hull-overlay.adapter';
 import { setNetworkNeighborHover } from '../shared/network-neighbor-hover';
 import { getNetworkNodeImage } from '@app/contactTraceCommonServices/network-node-appearance';
 import { Injector, Component, Output, OnChanges, SimpleChange, EventEmitter, OnInit, AfterViewInit, ViewChild, ElementRef, ChangeDetectorRef, OnDestroy, Inject, ChangeDetectionStrategy } from '@angular/core';
@@ -144,6 +148,57 @@ interface CollapsedPieSvgExportReplacement {
     standalone: false
 })
 export class TwoDComponent extends BaseComponentDirective implements OnInit, AfterViewInit, MicobeTraceNextPluginEvents, OnDestroy {
+    private detachHulls: (() => void) | undefined;
+    private hullOverlay: CytoscapeHullOverlayAdapter | null = null;
+    private hullPresentationRefresh = false;
+    private hullSelectionSync = false;
+    private hullOverlayCy: Core | null = null;
+
+    private inspectAnalyticalGroup(id: string): void {
+        this.hulls.inspectGroup(id, true);
+    }
+    private async refreshHullPresentation(): Promise<void> {
+        if (this.isDestroyed) return;
+        const camera = this.getRendererViewState();
+        if (this.sigmaActive && this.sigmaRenderer) {
+            this.sigmaRenderer.getGraph().forEachNode((id, p) => this.nodePositions.set(id, { x: Number(p.x), y: Number(p.y) }));
+        } else this.cy?.nodes(':visible').filter(n => !n.isParent()).forEach(n => { this.nodePositions.set(n.id(), { ...n.position() }); });
+        this.hullPresentationRefresh = true;
+        this.hullSelectionSync = true;
+        try { await this._rerender(false); }
+        finally {
+            if (this.cy && !this.cy.destroyed()) this.cy.batch(() => this.cy.nodes().forEach(n => {
+                const members: string[] = n.data('collapsedMemberIds') || [n.id()];
+                members.every(id => this.hulls.nodes.get(id)?.selected) ? n.select() : n.unselect();
+            }));
+            this.hullSelectionSync = false;
+            this.hullPresentationRefresh = false;
+            if (camera) this.setRendererViewState(camera);
+            this.ensureHullOverlay();
+            this.cdref.markForCheck();
+        }
+    }
+    private recordHullPosition(id: string, p: { x: number; y: number }): void {
+        this.hulls.moved(id, p);
+        this.nodePositions.set(id, { ...p });
+        if (!id.startsWith('hull-aggregate:')) {
+            this.commonService.updateNodePosition(id, p);
+            if (this.hulls.state) this.hulls.state.positions[id] = { ...p };
+        }
+    }
+    private ensureHullOverlay(): void {
+        if (this.sigmaActive || !this.cy || this.cy.destroyed()) return;
+        if (this.hullOverlayCy === this.cy) return;
+        this.hullOverlay?.destroy();
+        this.hullOverlayCy = this.cy;
+        this.hullOverlay = new CytoscapeHullOverlayAdapter(this.cy, this.cyContainer.nativeElement,
+            () => this.hulls.descriptors(this.cy.nodes(':visible').filter(n => !n.isParent()).map(n => n.data())),
+            id => this.zone.run(() => this.inspectAnalyticalGroup(id)),
+            (id, p) => this.recordHullPosition(id, p),
+            () => !this.commonService.session.network.allPinned,
+            () => ({ show: this.widgets['polygons-label-show'] !== false,
+                size: Number(this.widgets['polygons-label-size']) || 12, position: this.getSigmaGroupLabelPosition() }));
+    }
     @Output() DisplayGlobalSettingsDialogEvent = new EventEmitter<GlobalSettingsDialogRequest>();
 
     // Reference to the Cytoscape container
@@ -430,22 +485,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     private normalizeGroupingValue(value: any): string | null {
-        const groupValue = Array.isArray(value) ? value[0] : value;
+        return normalizeHullCategory(value);
 
-        if (groupValue === undefined || groupValue === null) {
-            return null;
-        }
-
-        const normalizedGroup = `${groupValue}`.trim();
-        if (!normalizedGroup) {
-            return null;
-        }
-
-        if (normalizedGroup.toLowerCase() === 'null') {
-            return null;
-        }
-
-        return normalizedGroup;
     }
 
     private getCyNodeGroupingKey(node: cytoscape.NodeSingular, field: string): string | null {
@@ -536,6 +577,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
                     return;
                 }
 
+                if (node.data('rendererGroupAggregate')) this.hulls.moved(node.id(), position);
                 this.nodePositions.set(node.id(), position);
                 const memberIds = new Set<string>(
                     (node.data('collapsedMemberIds') || []).map((memberId: any) => String(memberId))
@@ -660,7 +702,11 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             degree: node.degree,
             label: node.label,
             isCollapsedAggregate: node.isCollapsedAggregate,
+            rendererGroupAggregate: node.rendererGroupAggregate,
+            rendererGroupId: node.rendererGroupId,
             collapsedMemberIds: node.collapsedMemberIds,
+            internalRelationshipIds: node.internalRelationshipIds,
+            partialSelection: node.partialSelection,
             totalCount: node.totalCount,
             counts: node.counts,
             meanInternalDistance: node.meanInternalDistance,
@@ -673,7 +719,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             mixedColorImageCoversShape,
             pieBackgroundImage: node.pieBackgroundImage,
             borderWidth: node.borderWidth,
-            borderColor: '#000000',
+            borderColor: node.rendererGroupAggregate ? node.borderColor || '#000000' : '#000000',
             selectedBorderColor: this.widgets['selected-color'],
             fontSize: this.getNodeFontSize(node),
             shape: resolveCustomNodeIconCytoscapeShape(shapeKey),
@@ -797,7 +843,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             const chunk = positionUpdates.slice(i, i + chunkSize);
             this.cy.batch(() => {
                 chunk.forEach(update => {
-                    update.node.position({ x: update.x, y: update.y });
+                    if (!this.hulls.isLayoutLocked(update.node.id())) update.node.position({ x: update.x, y: update.y });
                 });
             });
             if (i + chunkSize < positionUpdates.length) {
@@ -981,7 +1027,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     Node2DNetworkExportDialogSettings: DialogSettings = new DialogSettings('#network-settings-pane', false);
 
     ContextSelectedNodeAttributes: { attribute: string, value: string }[] = [];
+    attributeNodeId = '';
     private contextMenuNodeId: string | null = null;
+    cohortSelectionAvailable = false;
 
     // TODO see if needed after transition to cytoscape
     // zoomScaleExtent: [number, number] = [0.005, 5]; // Minimum zoom of 0.1 and maximum zoom of 2
@@ -1033,7 +1081,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         private store: CommonStoreService,
         private exportService: ExportService,
         private zone: NgZone,
-        private connectionEvidenceService: ConnectionEvidenceService
+        private connectionEvidenceService: ConnectionEvidenceService,
+        public hulls: AnalyticalHullsService
     ) {
 
         super(elRef.nativeElement);
@@ -1100,6 +1149,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     public setRendererViewState(stateValue: NetworkRendererViewState, persist = true): void {
+        if (this.isDestroyed) return;
         const state = normalizeNetworkRendererViewState(stateValue);
         if (!state) return;
 
@@ -1153,7 +1203,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         this.persistRendererViewState();
     }
 
-    private scheduleRendererViewStatePersistence(): void {
+    private scheduleRendererViewStatePersistence(state?: NetworkRendererViewState): void {
+        if (this.isDestroyed) return;
         this.cancelRendererViewStatePersistence();
         this.rendererViewStateTimer = setTimeout(() => {
             this.rendererViewStateTimer = null;
@@ -1394,6 +1445,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             drawnNodeCount,
             drawnEdgeCount,
             collapsedGroupIds,
+            analyticalHulls: this.hulls.context ? this.hulls.evidence() : undefined,
             ...featureSummary
         }, String(this.widgets?.['background-color'] || '#ffffff'), pixelRatio, encodePng);
     }
@@ -1408,6 +1460,13 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
 
         const rect = element.getBoundingClientRect();
         return rect.width > 0 && rect.height > 0;
+    }
+
+    private canRenderNetwork(): boolean {
+        // Presentation changes must reach an existing hidden renderer now:
+        // deferring them loses the position-preserving refresh context.
+        return this.isCytoscapeContainerReady()
+            || (this.hullPresentationRefresh && this.isRendererReady());
     }
 
     private isTimelineFilteringActive(): boolean {
@@ -1613,6 +1672,12 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     private getNodeRenderPosition(node: any): { x: number; y: number } {
+        const locked = this.hulls.lockedIds();
+        const id = this.getNodeId(node);
+        if (locked.has(id) || (node.collapsedMemberIds || []).some(member => locked.has(String(member)))) {
+            const p = this.nodePositions.get(id) || this.hulls.state?.positions[id];
+            if (p) return { ...p };
+        }
         const cachedPosition = this.nodePositions.get(this.getNodeId(node));
         const resolveCoordinate = (value: any, cachedValue: any): number => {
             const numericValue = Number(value);
@@ -1656,10 +1721,28 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         return this.commonService.session?.network?.rendering === true;
     }
 
+    private renderingNetwork: CommonService['session']['network'] | null = null;
+    private pendingRenderNetwork: CommonService['session']['network'] | null = null;
+
+    private publishNetworkRendered(rendered: boolean): void {
+        if (this.isDestroyed) return;
+        const network = this.commonService.session?.network ?? null;
+        if (rendered && this.pendingRenderNetwork && this.pendingRenderNetwork !== network) return;
+        this.pendingRenderNetwork = rendered ? null : network;
+        this.store.setNetworkRendered(rendered);
+    }
+
     private setNetworkRendering(rendering: boolean): void {
         const network = this.commonService.session?.network;
-        if (network) {
-            network.rendering = rendering;
+        if (rendering) {
+            if (this.isDestroyed || !network) return;
+            this.renderingNetwork = network;
+            network.rendering = true;
+        } else {
+            // A cancelled layout can finish after another view or session opens.
+            // Only release the rendering state owned by this component.
+            if (network && this.renderingNetwork === network) network.rendering = false;
+            this.renderingNetwork = null;
         }
     }
 
@@ -1693,6 +1776,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     private getVisibleNetworkDataForRender(filterLinksByVisibleNodes = this.isTimelineFilteringActive()) {
+        this.hulls.sync();
         const nodes = this.commonService.getVisibleNodes();
         let links = this.commonService.getVisibleLinks(true);
 
@@ -1842,6 +1926,13 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     private syncSigmaSelection(selectedIds: ReadonlySet<string>): void {
+        if (this.hullSelectionSync) return;
+        const originalIds = new Set<string>();
+        selectedIds.forEach(id => {
+            const raw = this.sigmaRenderer?.getGraph().hasNode(id) ? this.sigmaRenderer.getGraph().getNodeAttribute(id, 'raw')?.raw : null;
+            (raw?.collapsedMemberIds || [id]).forEach(member => originalIds.add(String(member)));
+        });
+        selectedIds = originalIds;
         let selectionChanged = false;
         const syncNodes = (nodes: any[]) => {
             (nodes || []).forEach(node => {
@@ -1872,7 +1963,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         this.sigmaRendering = false;
         this.sigmaRenderQueued = false;
         this.setNetworkRendering(false);
-        this.store.setNetworkRendered(false);
+        this.publishNetworkRendered(false);
         this.cdref.detectChanges();
         setTimeout(() => this.onLoadNewData(), 0);
     }
@@ -1900,7 +1991,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             'table-only Canvas safety mode'
         ].join('; ');
         this.setNetworkRendering(false);
-        this.store.setNetworkRendered(true);
+        this.publishNetworkRendered(true);
         this.cdref.markForCheck();
         return true;
     }
@@ -1959,7 +2050,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             this.sigmaRenderQueued = true;
             return;
         }
-        if (!this.isCytoscapeContainerReady()) {
+        if (!this.canRenderNetwork()) {
             if (this.viewActive) {
                 setTimeout(() => void this.renderSigma(timelineTick), 50);
             } else {
@@ -1968,6 +2059,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             return;
         }
 
+        // This render consumes any update deferred while the tab was hidden.
+        // Keep later requests queued if they arrive during the async layout.
+        this.rerenderOnActive = false;
         const renderStartedAt = this.getPerformanceNow();
         if (this.sigmaRenderTimer !== null) clearTimeout(this.sigmaRenderTimer);
         this.sigmaRenderTimer = null;
@@ -1977,7 +2071,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         this.sigmaLoading = true;
         this.sigmaLoadingMessage = 'Preparing the complete client-side graph';
         this.setNetworkRendering(true);
-        this.store.setNetworkRendered(false);
+        this.publishNetworkRendered(false);
         this.cdref.markForCheck();
 
         try {
@@ -2117,6 +2211,14 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             this.updateRendererAccessibleFeatures(networkData.nodes);
 
             this.sigmaStylesCaptured = true;
+            const lockedOriginalIds = this.hulls.lockedIds();
+            networkData.nodes.forEach(node => {
+                if (lockedOriginalIds.has(this.getNodeId(node)) || (node.collapsedMemberIds || []).some(id => lockedOriginalIds.has(String(id)))) {
+                    const p = this.nodePositions.get(this.getNodeId(node)) || this.hulls.state.positions[this.getNodeId(node)];
+                    if (p) Object.assign(node, p);
+                }
+                if (node.rendererGroupAggregate) this.hulls.moved(this.getNodeId(node), { x: Number(node.x), y: Number(node.y) });
+            });
             const sigmaNodes = networkData.nodes.map(node => {
                 const [color, opacity] = this.getNodeColor(node);
                 const nodeId = this.getNodeId(node);
@@ -2216,6 +2318,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
                     this.sigmaContainer.nativeElement,
                     String(this.widgets['selected-color'] || '#ff2d55'),
                     {
+                        onGroupInspect: id => this.zone.run(() => {
+                            this.inspectAnalyticalGroup(id);
+                        }),
                         onNodeSelectionChange: selectedIds => this.zone.run(() => {
                             this.syncSigmaSelection(selectedIds);
                         }),
@@ -2236,8 +2341,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
                         }),
                         onNodePositionChange: (nodeId, position) => this.zone.run(() => {
                             this.sigmaManuallyPositionedNodeIds.add(nodeId);
-                            this.nodePositions.set(nodeId, position);
-                            this.commonService.updateNodePosition(nodeId, position);
+                            this.recordHullPosition(nodeId, position);
                         }),
                         onSummaryChange: summary => this.zone.run(() => {
                             this.sigmaSummary = summary;
@@ -2257,7 +2361,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             this.sigmaRenderer.render({
                 nodes: sigmaNodes,
                 links: sigmaLinks,
-                showGroupHulls,
+                groups: this.hulls.descriptors(networkData.nodes),
+                showGroupHulls: this.hulls.descriptors(networkData.nodes).length > 0,
                 showGroupLabels: this.widgets['polygons-label-show'] !== false,
                 groupLabelSize: Number(this.widgets['polygons-label-size']) || 12,
                 groupLabelPosition: this.getSigmaGroupLabelPosition(),
@@ -2284,7 +2389,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
                 }
             }
             this.sigmaSummary = this.sigmaRenderer.getSummary();
-            this.store.setNetworkRendered(true);
+            this.publishNetworkRendered(true);
             this.store.setNetworkUpdated(false);
             this.setNetworkRendering(false);
             this.commonService.demoNetworkRendered = true;
@@ -2932,7 +3037,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     private createCollapsedAggregateNode(
         memberNodes: any[],
         componentIndex: number,
-        metric: string
+        metric: string,
+        includeDistanceSummary = true
     ): any {
         const aggregateId = this.getCollapsedAggregateId(memberNodes);
         const firstMember = memberNodes[0] || {};
@@ -2959,7 +3065,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         const slices = this.getCollapsedPieSlices(counts);
         const hasPie = slices.length > 0;
         const [solidColor, solidOpacity] = this.getCollapsedSolidNodeColor(counts);
-        const distanceSummary = this.getCollapsedNodeDistanceSummary(memberNodes, metric);
+        const distanceSummary = includeDistanceSummary ? this.getCollapsedNodeDistanceSummary(memberNodes, metric)
+            : { meanInternalDistance: null, internalDistancePairCount: 0 };
 
         return {
             ...firstMember,
@@ -2993,6 +3100,27 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     private applyNodeCollapseToNetworkData(networkData: { nodes: any[]; links: any[] }): { nodes: any[]; links: any[] } {
+        const projected = this.projectNodeCollapseToNetworkData(networkData);
+        this.hulls.setRenderedMembership(projected.nodes);
+        return projected;
+    }
+
+    private projectNodeCollapseToNetworkData(networkData: { nodes: any[]; links: any[] }): { nodes: any[]; links: any[] } {
+        const originals = new Map(networkData.nodes.map(n => [this.getNodeId(n), n]));
+        networkData = this.hulls.project(networkData);
+        networkData.nodes.forEach((node, index) => {
+            if (!node.rendererGroupAggregate) return;
+            const identity = { ...node };
+            const members = node.collapsedMemberIds.map(id => originals.get(id)).filter(Boolean);
+            const style = this.createCollapsedAggregateNode(members, index, this.getNodeCollapseMetric(), false);
+            const selectedCount = members.filter(n => n.selected).length;
+            Object.assign(node, style, identity, {
+                pieBackgroundImage: style.pieBackgroundImage, aggregateRenderedSize: style.aggregateRenderedSize,
+                counts: style.counts, nodeSize: style.nodeSize,
+                partialSelection: selectedCount > 0 && selectedCount < members.length,
+                borderColor: selectedCount > 0 && selectedCount < members.length ? '#b85f00' : identity.borderColor,
+            });
+        });
         if (!this.isNodeCollapseEnabled()) {
             return networkData;
         }
@@ -3155,6 +3283,51 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
 
 
     ngOnInit() {
+        this.detachHulls = this.hulls.attach({
+            regroup: async field => { if (!this.sigmaActive && this.cy) await this.centerPolygons(field, false, false); },
+            redraw: () => { void this.refreshHullPresentation(); },
+            selection: ids => {
+                if (this.sigmaRenderer) {
+                    const rendererIds = new Set<string>();
+                    this.sigmaRenderer.getGraph().forEachNode((id, p) => {
+                        const raw = p.raw?.raw;
+                        if (raw?.collapsedMemberIds ? raw.collapsedMemberIds.every(n => ids.has(String(n))) : ids.has(id)) rendererIds.add(id);
+                    });
+                    // Renderer callbacks must not replace hidden/original selections.
+                    this.hullSelectionSync = true;
+                    try { this.sigmaRenderer.selectNodes(rendererIds); } finally { this.hullSelectionSync = false; }
+                }
+                this.hullSelectionSync = true;
+                try { if (this.cy) this.cy.batch(() => {
+                    this.cy.nodes().forEach(n => {
+                        const members = n.data('collapsedMemberIds') || [n.id()];
+                        n.selectify(); members.every(id => ids.has(String(id))) ? n.select() : n.unselect();
+                    });
+                }); } finally { this.hullSelectionSync = false; }
+            },
+            focus: ids => {
+                if (this.cy) {
+                    this.cy.fit(this.cy.nodes(':visible').filter(n => ids.includes(n.id()) || (n.data('collapsedMemberIds') || []).some(id => ids.includes(id))), 40);
+                } else {
+                    const renderer = this.sigmaRenderer?.getRenderer(), graph = this.sigmaRenderer?.getGraph();
+                    if (!renderer || !graph) return;
+                    const points: Array<{ x: number; y: number }> = [];
+                    graph.forEachNode((id, p) => {
+                        if (ids.includes(id) || (p.raw?.raw?.collapsedMemberIds || []).some(id => ids.includes(id))) points.push({ x: Number(p.x), y: Number(p.y) });
+                    });
+                    if (!points.length) return;
+                    const bounds = renderer.getDimensions();
+                    const x1 = Math.min(...points.map(p => p.x)), x2 = Math.max(...points.map(p => p.x));
+                    const y1 = Math.min(...points.map(p => p.y)), y2 = Math.max(...points.map(p => p.y));
+                    this.setRendererViewState({ centerX: (x1 + x2) / 2, centerY: (y1 + y2) / 2,
+                        graphUnitsPerPixel: Math.max((x2 - x1 + 60) / bounds.width, (y2 - y1 + 60) / bounds.height),
+                        edgeDetailMode: this.sigmaSummary.edgeDetailMode });
+                }
+            },
+            position: id => this.nodePositions.get(id) || this.hulls.state?.positions[id] || this.hulls.nodes.get(id),
+            updatePosition: (id, p) => { this.nodePositions.set(id, { ...p }); this.commonService.updateNodePosition(id, p); }
+        });
+        this.hulls.changes.pipe(takeUntil(this.destroy$)).subscribe(() => this.cdref.markForCheck());
         this.commonService.visuals.twoD = this;
 
         // Console log this out to see what the window objetc has like temp
@@ -3704,6 +3877,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     attachCytoscapeEvents() {
+        this.ensureHullOverlay();
         console.log('--- TwoD attachCytoscapeEvents called');
         $('#cy').off('contextmenu.twod').on('contextmenu.twod', (e) => e.preventDefault());
 
@@ -3712,6 +3886,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             if (this.isDestroyed || !this.cy) return;
             const selectedNodes = this.cy.nodes(':selected').filter((node: any) => !node.data('isCollapsedAggregate'));
             const selectedIds = new Set(selectedNodes.map(node => node.id()));
+            if (this.hullSelectionSync) return;
+            this.cy.nodes('[isCollapsedAggregate]').filter(n => n.selected()).forEach(n =>
+                (n.data('collapsedMemberIds') || []).forEach(id => selectedIds.add(String(id))));
 
             if (this.isNodeCollapseEnabled() && selectedIds.size === 0) {
                 return;
@@ -3743,7 +3920,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         }, 100); // Debounce for 100ms to handle rapid events efficiently.
 
         // Listen for all selection events to trigger the sync.
-        this.cy.on('select unselect', 'node', syncCySelectionToService);
+        this.cy.on('select unselect', 'node', () => { if (!this.hullSelectionSync) syncCySelectionToService(); });
         
 	        this.cy.on('tap', 'node', (evt) => {
 	            const node = evt.target;
@@ -3857,6 +4034,10 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             // If nodes are pinned, skip running the force simulation
             return { nodes: [], links: []};
         }
+        const lockedPositions = new Map<string, { x: number; y: number }>();
+        this.cy.nodes().filter(n => !n.isParent() && this.hulls.isLayoutLocked(n.id())).forEach(n => {
+            lockedPositions.set(n.id(), { ...n.position() });
+        });
         let visNodes = this.commonService.getVisibleNodes();
         if (initial) {
             const { nodes: laidOutNodes, links: laidOutLinks} = await this.applyGatherForce(10);
@@ -3904,6 +4085,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             })
         }
 
+        // Compound-parent separation can translate children after their own layout.
+        this.cy.batch(() => lockedPositions.forEach((p, id) => this.cy.getElementById(id).position(p)));
         // updates node position values (x, y) stored in commonService 
         this.syncVisibleNodePositionsFromCy(visNodes);
         this.cacheCollapsedAggregatePositions();
@@ -4094,6 +4277,11 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
 
         return new Promise((resolve) => {
             const tickBatch = () => {
+                  if (this.isDestroyed) {
+                      simulation.stop();
+                      resolve(batches);
+                      return;
+                  }
                 const batchTicks = Math.min(batchSize, remainingTicks);
                 if (batchTicks > 0) {
                     simulation.tick(batchTicks);
@@ -4118,6 +4306,27 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     async precomputePositionsWithD3(nodes: any[], links: any[], ticks:number = 300, initial: boolean = true): Promise<{ nodes: any[]; links: any[]; tickBatches: number; ticksPerYield: number }> {
+        if (this.isDestroyed) return { nodes, links, tickBatches: 0, ticksPerYield: 0 };
+        if (this.hullPresentationRefresh) {
+            nodes.forEach(n => { const p = this.nodePositions.get(hullNodeId(n)); if (p) Object.assign(n, p); });
+            return { nodes, links, tickBatches: 0, ticksPerYield: 0 };
+        }
+        const locked = this.hulls.lockedIds();
+        const saved = nodes.filter(n => locked.has(hullNodeId(n)) || (n.collapsedMemberIds || []).some(id => locked.has(String(id))))
+            .map(n => {
+                const p = this.nodePositions.get(hullNodeId(n)) || n;
+                return { n, position: { x: p.x, y: p.y }, fx: n.fx, fy: n.fy,
+                    hasFx: Object.prototype.hasOwnProperty.call(n, 'fx'), hasFy: Object.prototype.hasOwnProperty.call(n, 'fy') };
+            });
+        saved.forEach(({ n }) => { const p = this.nodePositions.get(hullNodeId(n)) || n; n.fx = p.x; n.fy = p.y; });
+        try { return await this.precomputeHullConstrainedD3(nodes, links, ticks, initial); }
+        finally { saved.forEach(({ n, position, fx, fy, hasFx, hasFy }) => {
+            n.x = position.x; n.y = position.y;
+            if (hasFx) n.fx = fx; else delete n.fx;
+            if (hasFy) n.fy = fy; else delete n.fy;
+        }); }
+    }
+    private async precomputeHullConstrainedD3(nodes: any[], links: any[], ticks:number = 300, initial: boolean = true): Promise<{ nodes: any[]; links: any[]; tickBatches: number; ticksPerYield: number }> {
         if (this.commonService.session.network.allPinned) {
             // If nodes are pinned, skip running the force simulation
             return { nodes, links, tickBatches: 0, ticksPerYield: 0 };
@@ -4210,6 +4419,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     // }
 
     updateNodePos(node: cytoscape.NodeSingular): void {
+        this.recordHullPosition(node.id(), node.position());
         const nodeId = node.id();
         // This is for REAL user events. It reads the now-updated position from Cytoscape.
         const newPosition = node.position();
@@ -4891,7 +5101,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         const shouldExportPolygonColorTable = this.shouldDisplayPolygonColorTable();
 
         try {
-            if (this.sigmaActive) {
+            if (this.sigmaActive || (this.cy && this.hulls.descriptors(this.cy.nodes(':visible').filter(n => !n.isParent()).map(n => n.data())).some(g => g.nodeIds.length))) {
                 this.exportService.updateExportProgress('Capturing visible network layers', 15);
                 const composite = await this.exportRendererComposite(
                     this.SelectedNetworkExportScaleVariable,
@@ -5725,6 +5935,10 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         }
         this.hideContextMenu()
     }
+    saveSelectionAsCohort(): void {
+        this.hideContextMenu();
+        this.hulls.openSelectionCohort();
+    }
 
     /**
      * Upon right clicking a node, d, the context menu will appear, which allows the user to option to copy id, copy sequence, or view attributes
@@ -5741,6 +5955,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
 
         const nodeId = (d?._id ?? d?.id ?? node?.id?.()) as string;
         this.contextMenuNodeId = nodeId || null;
+        this.hulls.sync();
+        this.cohortSelectionAvailable = this.hulls.selectedOriginalIds().length > 0;
+        this.cdref.detectChanges();
         // if (node && node.select) {
         //     node.select();
         // }
@@ -5804,6 +6021,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         }
 
         const excludedKeys = new Set(['_id', 'seq', 'data', 'hasDistance', 'x', 'y', 'vx', 'vy', 'selected', 'nodeSize', 'visible', 'index']);
+        this.hulls.sync();
+        this.attributeNodeId = hullNodeId(node);
         this.ContextSelectedNodeAttributes = Object.keys(node)
             .filter(key => !excludedKeys.has(key) && !key.startsWith('_'))
             .sort((a, b) => {
@@ -5962,6 +6181,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             .style('z-index', 1000)
             .transition().duration(100)
             .style('opacity', 1);
+        if (!d.isCollapsedAggregate) appendCohortMemberships(tooltipElement, this.hulls.cohortsForRecord(hullNodeId(d)));
     }
 
     /**
@@ -6204,7 +6424,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
                 count: this.getRepresentedLayoutNodeCount(node.data()),
             };
         }), links, this.getNodeLayoutSpacing(), this.cyContainer.nativeElement.getBoundingClientRect().width);
-        this.cy.batch(() => renderedNodes.forEach(node => node.position(result.positions.get(node.id())!)));
+        this.cy.batch(() => renderedNodes.forEach(node => {
+            if (!this.hulls.isLayoutLocked(node.id())) node.position(result.positions.get(node.id())!);
+        }));
         renderedNodes.forEach(node => this.nodePositions.set(node.id(), { ...node.position() }));
         this.syncVisibleNodePositionsFromCy();
         this.cacheCollapsedAggregatePositions();
@@ -6244,6 +6466,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
     }
 
     private setSigmaNodePositions(positions: Map<string, { x: number; y: number }>): void {
+        positions.forEach((p, id) => {
+            if (this.hulls.isLayoutLocked(id) && this.nodePositions.has(id)) positions.set(id, { ...this.nodePositions.get(id) });
+        });
         positions.forEach((position, id) => this.nodePositions.set(id, { ...position }));
         const data = this.commonService.session.data;
         const collections = new Set([
@@ -6311,7 +6536,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         cy.batch(() => {
             renderedNodes.forEach(node => {
                 const position = this.forceDirectedLayoutSnapshot.get(node.id());
-                if (position) node.position(position);
+                if (position && !this.hulls.isLayoutLocked(node.id())) node.position(position);
             });
         });
         renderedNodes.forEach(node => this.nodePositions.set(node.id(), { ...node.position() }));
@@ -6634,7 +6859,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
                 });
 
                 group.visibleValues.forEach((node, nodeIndex) => {
-                    node.position({
+                    if (!this.hulls.isLayoutLocked(node.id())) node.position({
                         x: originX + offsetX + (nodeIndex % layout.columns) * spacing,
                         y: originY + offsetY + Math.floor(nodeIndex / layout.columns) * spacing
                     });
@@ -7064,6 +7289,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
      * @param link the link we retrieve to get the value of the variable
      */
     getLinkLabel(link: any) {
+        if (link?.analyticalAggregateLink && link.relationshipCount > 1) {
+            return { text: this.widgets['link-label-variable'] === 'None' ? '' : link.relationshipCount + ' relationships' };
+        }
 
         // console.log('link variable: ',this.widgets['link-label-variable'] );
         let labelVariable = this.widgets['link-label-variable'];
@@ -7314,7 +7542,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
         const rerenderStart = this.getPerformanceNow();
         const hadCytoscapeAtStart = !!this.cy;
 
-        if (!this.isCytoscapeContainerReady()) {
+        if (!this.canRenderNetwork()) {
             if (this.viewActive) {
                 setTimeout(() => void this._rerender(timelineTick), 50);
             } else {
@@ -7340,10 +7568,11 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
             }
 
             // Set rendering to true to prevent actions during rerendering
+            this.rerenderOnActive = false;
             this.setNetworkRendering(true);
 
             // Set rendered to false so to prevent other changes.  Needed to check to differentiate network has rendered for the first time vs checking if rendering is false
-            this.store.setNetworkRendered(false);
+            this.publishNetworkRendered(false);
         }
 
         if (timelineTick && this.cy) {
@@ -7830,7 +8059,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Aft
               this.restoreRendererViewState();
 
               // Mark as rendered
-              this.store.setNetworkRendered(true);
+              this.publishNetworkRendered(true);
               this.store.setNetworkUpdated(false);
               this.setNetworkRendering(false);
               this.commonService.demoNetworkRendered = true;
@@ -8559,6 +8788,7 @@ scaleLinkWidth() {
      * centers the view
      */
     private resizeActiveRenderer(): void {
+        if (this.isDestroyed || !this.isCytoscapeContainerReady()) return;
         if (this.sigmaActive) {
             this.sigmaRenderer?.resize();
             return;
@@ -8567,6 +8797,7 @@ scaleLinkWidth() {
     }
 
     fit() {
+        if (this.isDestroyed || this.hullPresentationRefresh || !this.isCytoscapeContainerReady()) return;
         if (this.sigmaActive) {
             this.sigmaRenderer?.fit();
             return;
@@ -8882,7 +9113,7 @@ scaleLinkWidth() {
         }
 
            // Set rendered to true now that network has rendered
-           this.store.setNetworkRendered(true); 
+           this.publishNetworkRendered(true);
            // Now we can set network update to false after its been updated fully
            this.store.setNetworkUpdated(false); 
            this.setNetworkRendering(false);
@@ -8902,6 +9133,10 @@ scaleLinkWidth() {
     }
 
     ngOnDestroy(): void {
+        this.hullOverlay?.destroy();
+        this.hullOverlay = null;
+        this.detachHulls?.();
+        this.detachHulls = undefined;
 
         console.log("calling destroy");
         this.isDestroyed = true;
@@ -8923,7 +9158,14 @@ scaleLinkWidth() {
         this.pendingPartialUpdate = false;
         this.destroy$.next();
         this.destroy$.complete();
+        const cancelledNetwork = this.pendingRenderNetwork;
+        this.pendingRenderNetwork = null;
         this.setNetworkRendering(false);
+        if (cancelledNetwork === this.commonService.session?.network && cancelledNetwork?.isFullyLoaded) {
+            // Closing 2D cancels its pending render; no renderer remains to emit
+            // completion and release the shared processing dialog.
+            this.store.setNetworkRendered(true);
+        }
 
         this.styleFileSub?.unsubscribe();
 

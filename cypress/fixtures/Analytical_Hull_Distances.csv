@@ -1,0 +1,7 @@
+source,target,distance,distanceMetric
+A,B,0,snps
+A,C,1,snps
+A,D,2,snps
+B,C,3,snps
+B,D,4,snps
+C,D,8,snps

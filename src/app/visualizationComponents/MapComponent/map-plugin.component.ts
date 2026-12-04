@@ -2,6 +2,11 @@
 import { EventManager } from '@angular/platform-browser';
 import { AppComponentBase } from '@shared/common/app-component-base';
 import { CommonService } from '../../contactTraceCommonServices/common.service';
+import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
+import { CohortViewScopeService } from '@app/contactTraceCommonServices/cohort-view-scope.service';
+import { HostBinding } from '@angular/core';
+import { hullNodeId } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { appendCohortMemberships } from '../TwoDComponent/cohort-memberships.component';
 import { saveAs } from 'file-saver';
 import * as d3 from 'd3';
 import * as domToImage from 'dom-to-image-more';
@@ -399,7 +404,9 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
         elRef: ElementRef,
         private cdref: ChangeDetectorRef,
         private exportService: ExportService,
-        private connectionEvidenceService: ConnectionEvidenceService) {
+        private connectionEvidenceService: ConnectionEvidenceService,
+        private hulls: AnalyticalHullsService,
+        public cohortViews: CohortViewScopeService) {
 
             super(elRef.nativeElement);
 
@@ -408,7 +415,24 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
     }
 
 
+    @HostBinding('class.cohort-scoped') get cohortScoped(): boolean { return !!this.cohortViews.scope('Map'); }
+    private cohortScopeRefreshTimer?: ReturnType<typeof setTimeout>;
+    private cohortNodes(): any[] { return this.cohortViews.nodes('Map', this.commonService.getVisibleNodes()); }
+    private cohortLinks(): any[] { return this.cohortViews.links('Map', this.commonService.getVisibleLinks()); }
+
     ngOnInit() {
+        this.cohortViews.initialize();
+        this.cohortViews.changes.pipe(takeUntil(this.destroy$)).subscribe(view => {
+            if (view !== 'Map') return;
+            this.networkRefreshPending = true;
+            this.cdref.markForCheck();
+            if (this.cohortScopeRefreshTimer) clearTimeout(this.cohortScopeRefreshTimer);
+            this.cohortScopeRefreshTimer = setTimeout(() => {
+                if (!this.lmap || !this.viewActive) return;
+                this.networkRefreshPending = false;
+                this.lmap.invalidateSize(); this.onFilterDataChange();
+            }, 0);
+        });
 
         if (!this.NodeMapSettingsExportDialogSettings) {
             this.NodeMapSettingsExportDialogSettings = new DialogSettings('#map-settings-pane', false);
@@ -468,7 +492,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
 
          // Used for timeline mode, TODO: update to use an RxJS Observable
         $( document ).on( "node-visibility", function( ) {
-            let visNodes = that.commonService.getVisibleNodes();
+            let visNodes = that.cohortNodes();
             if (visNodes.length == that.nodes.length) { return; }
             that.nodes = visNodes;
             that.matchCoordinates(undefined, true);
@@ -1431,7 +1455,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
     }
 
     private getManualPositionNodes(): any[] {
-        return this.commonService.getVisibleNodes()
+        return this.cohortNodes()
             .filter(node => node && node.visible !== false && node._id !== undefined);
     }
 
@@ -1550,7 +1574,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
 
         this.clearAllMarkers();
         this.layers.removeLinks();
-        this.nodes = this.commonService.getVisibleNodes();
+        this.nodes = this.cohortNodes();
 
         this.matchCoordinates(() => {
             if (this.rerollCheck()) {
@@ -3418,7 +3442,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
         this.clearAllMarkers();
         this.layers.removeLinks();
 
-        this.nodes = this.commonService.getVisibleNodes();
+        this.nodes = this.cohortNodes();
         //let cnt: any = 0;
         //let dataFound: boolean = false;
 
@@ -4118,7 +4142,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
     }
 
     matchCoordinates(callback, norefresh) {
-        if (!norefresh) this.nodes = this.commonService.getVisibleNodes();
+        if (!norefresh) this.nodes = this.cohortNodes();
         this.nodes.forEach(n => {
             n._lat = undefined;
             n._lon = undefined;
@@ -4394,7 +4418,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
     
         var lcv = this.commonService.session.style.widgets['link-color-variable'];
         var opacity = 1 - this.commonService.session.style.widgets['map-link-transparency'];
-        var links = this.commonService.getVisibleLinks();
+        var links = this.cohortLinks();
         const getLinkColorValue = (link: any) => {
             const value = this.commonService.getLinkColorValue(link, lcv);
             if (String(lcv).toLowerCase() === 'origin' && Array.isArray(value)) {
@@ -4511,6 +4535,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
                 .transition().duration(100)
                 .style('opacity', 1)
                 ;
+            appendCohortMemberships(document.querySelector<HTMLElement>(this.mapTooltip), this.hulls.cohortsForRecord(hullNodeId(data)));
         }
     }
 
@@ -4700,7 +4725,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
                 });
             }
         });
-        this.commonService.getVisibleLinks().forEach((d) => {
+        this.cohortLinks().forEach((d) => {
             if (!d.visible) return;
             var source = this.nodes.find(node => node.id == d.source);
             var target = this.nodes.find(node => node.id == d.target);
@@ -4935,6 +4960,7 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
     }
 
     ngOnDestroy(): void {
+        if (this.cohortScopeRefreshTimer) clearTimeout(this.cohortScopeRefreshTimer);
         this.autoExpandRequestId++;
         this.cancelFloorplanBoundaryDrawing(false, false);
         if (this.lmap) {

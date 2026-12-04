@@ -19,9 +19,9 @@ describe('Journey Flow - Table export', () => {
 
   it('exports the uploaded table as current-column CSV and all-column XLSX artifacts', () => {
     const csvFileBase = `cypress_table_nodes_current_${Date.now()}`;
-    const csvPath = `cypress/downloads/${csvFileBase}.csv`;
+    const csvPath = `${Cypress.config('downloadsFolder')}/${csvFileBase}.csv`;
     const xlsxFileBase = `${csvFileBase}_links_all`;
-    const xlsxPath = `cypress/downloads/${xlsxFileBase}.xlsx`;
+    const xlsxPath = `${Cypress.config('downloadsFolder')}/${xlsxFileBase}.xlsx`;
 
     launchProfileToTwoD(profile);
     assertAfterLaunchCounts(profile);
@@ -82,7 +82,7 @@ describe('Journey Flow - Table export', () => {
 
   it('exports only the filtered rows when a table filter is active', () => {
     const filteredCsvFileBase = `cypress_table_nodes_filtered_${Date.now()}`;
-    const filteredCsvPath = `cypress/downloads/${filteredCsvFileBase}.csv`;
+    const filteredCsvPath = `${Cypress.config('downloadsFolder')}/${filteredCsvFileBase}.csv`;
 
     launchProfileToTwoD(profile);
     assertAfterLaunchCounts(profile);
@@ -112,9 +112,9 @@ describe('Journey Flow - Table export', () => {
 
   it('covers the remaining all-column CSV and current-column XLSX export combinations', () => {
     const allCsvFileBase = `cypress_table_nodes_all_${Date.now()}`;
-    const allCsvPath = `cypress/downloads/${allCsvFileBase}.csv`;
+    const allCsvPath = `${Cypress.config('downloadsFolder')}/${allCsvFileBase}.csv`;
     const currentXlsxFileBase = `${allCsvFileBase}_current`;
-    const currentXlsxPath = `cypress/downloads/${currentXlsxFileBase}.xlsx`;
+    const currentXlsxPath = `${Cypress.config('downloadsFolder')}/${currentXlsxFileBase}.xlsx`;
 
     launchProfileToTwoD(profile);
     assertAfterLaunchCounts(profile);

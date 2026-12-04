@@ -1,6 +1,7 @@
 import { encodeCanvasOffMainThread } from './canvas-export-encoder';
 
 export interface NetworkRendererExportMetadata {
+  analyticalHulls?: unknown;
   renderer: string;
   residentNodeCount: number;
   residentEdgeCount: number;

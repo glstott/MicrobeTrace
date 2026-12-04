@@ -1,6 +1,7 @@
 import { defineConfig } from "cypress";
 import { registerOracleTasks } from "./cypress/oracle/task";
 import { registerPerformanceTasks } from "./cypress/performance/task";
+import { registerDownloadTasks } from "./cypress/tasks/downloads";
 
 export default defineConfig({
   e2e: {
@@ -47,6 +48,7 @@ export default defineConfig({
         context: config.env.perfBenchmark,
         sigmaSessionFile: config.env.perfSigmaSession,
       });
+      registerDownloadTasks(on, config);
       return config;
     },
   },

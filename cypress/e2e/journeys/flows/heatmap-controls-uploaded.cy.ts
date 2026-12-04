@@ -258,9 +258,9 @@ describe('Journey Flow - Heatmap controls and export on uploaded data', () => {
 
   it('updates the color scale and exports SVG, PNG, and JPEG artifacts', () => {
     const exportFileBase = `cypress_heatmap_export_${Date.now()}`;
-    const svgPath = `cypress/downloads/${exportFileBase}.svg`;
-    const pngPath = `cypress/downloads/${exportFileBase}.png`;
-    const jpegPath = `cypress/downloads/${exportFileBase}.jpeg`;
+    const svgPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.svg`;
+    const pngPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.png`;
+    const jpegPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.jpeg`;
     const colors = {
       low: '#112233',
       medium: '#445566',

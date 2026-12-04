@@ -1,0 +1,53 @@
+@use '../TwoDComponent/analytical-settings' as analytical;
+
+:host { position: absolute; display: block; overflow: hidden; z-index: 1 !important; }
+.results { height: 100%; width: 100%; overflow: auto; box-sizing: border-box; padding: 0 20px 15px; background: var(--p-content-background, white); color: var(--p-text-color, #344054); }
+app-analytical-hull-inspector { container: analytical-workspace / inline-size; }
+.selected-header, .actions, .pages { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
+.btn-icon[hullToolbarActions] { @include analytical.view-tool; }
+.btn-icon[hidden] { display: none; }
+h2 { font-size: 1.2rem; margin: 0 0 .35rem; }
+.scope { color: var(--p-text-muted-color, #61718b); font-size: .875rem; margin: 0; }
+.filters { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(140px, 1.5fr) minmax(140px, 1.5fr) minmax(110px, 1fr); align-items: end; gap: .75rem; margin: 0 0 1rem; }
+.filters > div { min-width: 0; }
+.filters .filter-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: .25rem 1rem; }
+.filter-actions .btn { padding: 0; }
+label { font-size: .875rem; display: block; margin-bottom: .25rem; }
+.pages { margin: .75rem 0; font-size: .875rem; }
+.group-results { margin-top: 1.5rem; padding-top: 1rem; border-top: 1px solid var(--p-content-border-color, #dce3eb); }
+.result-selection { display: flex; align-items: end; gap: .5rem 1rem; flex-wrap: wrap; margin-top: 1rem; }
+.selection-mode { flex: 0 1 240px; min-width: 0; }
+.result-selection > .scope { padding-bottom: .25rem; }
+.plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 350px), 1fr)); gap: 1rem; margin-top: 1rem; }
+.plots .full-width { grid-column: 1 / -1; }
+.selected-header { margin-bottom: 1rem; }
+.summary-table { border: 1px solid var(--p-content-border-color, #dce3eb); border-radius: var(--p-border-radius-sm, 4px); padding: .75rem 1rem; margin-top: 1rem; }
+.summary-table > summary { font-weight: 600; font-size: .95rem; cursor: pointer; }
+.table-wrap { overflow-x: auto; margin-top: .75rem; }
+table { font-size: .875rem; margin: 0; }
+td, th { min-width: 130px; vertical-align: top; overflow-wrap: anywhere; }
+.metric-value { white-space: pre-line; }
+.empty { margin-top: 2rem; }
+.ranking-status { display: flex; align-items: center; gap: 1rem; flex-wrap: wrap; padding: 1rem 0; font-size: .875rem; }
+.overview-table { margin: .75rem 0 1rem; container-type: inline-size; }
+.overview-table table { min-width: 850px; }
+.overview-table th:first-child { min-width: 175px; max-width: 240px; }
+.overview-table tr > th:first-child { position: sticky; left: 0; z-index: 1; background: var(--p-content-background, white); }
+.overview-table .inspected-group > th:first-child { background: var(--p-highlight-background, #f1f7fb); }
+.overview-table th:last-child, .overview-table td:last-child { min-width: 75px; }
+.sort-button { font-weight: 600; text-align: left; padding: 0; color: inherit; white-space: normal; }
+.sort-button:hover { color: var(--p-primary-color, #007baf); }
+.column-note { display: block; font-weight: 400; font-size: .8rem; line-height: 1.4; color: var(--p-text-muted-color, #61718b); margin-top: .2rem; }
+.group-label, .overview-value { display: block; font-weight: 600; }
+.metric-status { display: block; margin-top: .35rem; font-size: .8rem; }
+.metric-status.partial { color: #845300; }
+.metric-status.unavailable { color: var(--p-text-muted-color, #61718b); }
+.metric-details { font-size: .8rem; margin-top: .25rem; }
+.metric-details summary { cursor: pointer; }
+.metric-details p { margin: .35rem 0 0; }
+.inspected-group { background: var(--p-highlight-background, #f1f7fb); }
+.overview-plot-heading { font-size: .95rem; font-weight: 600; margin: 1rem 0 .5rem; }
+@container (max-width: 450px) { .overview-table tr > th:first-child { position: static; } }
+@container analytical-workspace (max-width: 700px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container analytical-workspace (max-width: 350px) { .filters { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 600px) { .results { padding: 0 12px 12px; } .summary-table { padding: .75rem; } .actions { justify-content: flex-start; } }

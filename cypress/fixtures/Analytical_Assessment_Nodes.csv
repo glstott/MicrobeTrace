@@ -1,0 +1,5 @@
+id,Case ID,Category,Date,Location,Exposure,Sequence QC,Record Type
+A,C1,G,2026-01-01,X,false,ACGT,sequence
+B,C1,G,2026-01-10,X,0,ACGN,sequence
+C,C2,G,,Y,,,case
+D,C2,G,2026-01,Y,,AC!T,sequence
