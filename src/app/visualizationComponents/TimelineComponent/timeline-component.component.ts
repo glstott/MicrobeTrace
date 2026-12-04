@@ -1502,7 +1502,7 @@ async exportVisualization(): Promise<void> {
   }
   this.ShowEpiExportPane = false;
   this.cdref.markForCheck();
-  } catch (error) { imageExport.cancel(); this.exportService.failExport(); console.error('Timeline image export failed', error); }
+  } catch (error) { imageExport.cancel(); this.exportService.failExport(error instanceof Error ? error.message : undefined); console.error('Timeline image export failed', error); }
 }
 
 openRefreshScreen() {

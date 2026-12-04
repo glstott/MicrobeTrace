@@ -9,6 +9,7 @@ import {
 import { InvestigationSessionService, investigationSoftware } from './investigation-session.service';
 
 export interface InvestigationRunOptions {
+  cohortId?: string;
   sequence?: boolean;
   sweep?: boolean;
   unpruned?: boolean;
@@ -32,10 +33,15 @@ export class InvestigationCalculationService {
   private readonly pending = new Set<Promise<any>>();
   private readonly outcomes = new WeakMap<object, Map<InvestigationOperation, InvestigationRunOutcome>>();
   private readonly changes = new Subject<{ session: object; kind: InvestigationChange }>();
+  private readonly changeVersions = new WeakMap<object, number>();
   readonly changes$ = this.changes.asObservable();
   constructor(private readonly snapshots: InvestigationSessionService) {}
 
-  notifyChanged(session: object, kind: InvestigationChange = 'inputs'): void { this.changes.next({ session, kind }); }
+  changeVersion(session: object): number { return this.changeVersions.get(session) || 0; }
+  notifyChanged(session: object, kind: InvestigationChange = 'inputs'): void {
+    this.changeVersions.set(session, this.changeVersion(session) + 1);
+    this.changes.next({ session, kind });
+  }
   lastOutcome(session: object, operation: InvestigationOperation): Readonly<InvestigationRunOutcome> | undefined {
     return this.outcomes.get(session)?.get(operation);
   }
@@ -119,7 +125,7 @@ export class InvestigationCalculationService {
 
   refreshStatus(session: any, operations?: readonly InvestigationOperation[]): void {
     const workspace = this.snapshots.workspace(session);
-    for (const record of Object.values(workspace.calculations)) {
+    for (const record of [...Object.values(workspace.calculations), ...(workspace.cohortResults || [])]) {
       if (!record || (operations && !operations.includes(record.operation))) continue;
       try {
         const options = record.parameters.__scopeOptions || {};
@@ -171,16 +177,29 @@ export class InvestigationCalculationService {
       const options = run.parameters.__scopeOptions || {};
       run.currentInputKey = this.key(session, operation, options);
       run.changeBaseline = this.baseline(session, operation, options);
+      const retained = this.snapshots.workspace(session).cohortResults?.find(item => item.id === run.id);
+      if (retained && retained !== run) Object.assign(retained, investigationCopy(run));
     }
   }
 
   savedOutput(session: any, operation: InvestigationOperation, options: InvestigationRunOptions = {}): any {
-    const run = this.snapshots.workspace(session).calculations[operation];
+    const workspace = this.snapshots.workspace(session);
+    let inputs: ResolvedInvestigationInputs;
+    try { inputs = this.resolve(session, operation, { ...options, allowEmpty: true }); }
+    catch { this.refreshStatus(session); return undefined; }
+    const cohortId = options.cohortId ?? (inputs.scope === 'cohort' ? workspace.calculationCohorts?.[operation] : undefined);
+    const run = cohortId !== undefined ? workspace.cohortResults?.find(item => item.operation === operation && item.cohortIds[0] === cohortId)
+      : workspace.calculations[operation];
     if (!run) return undefined;
     try {
-      if (run.status === 'completed' && run.currentInputKey === this.key(session, operation, options)) return run.output;
+      if (run.status === 'completed' && run.currentInputKey === this.key(session, operation, options)) {
+        workspace.calculations[operation] = run;
+        return run.output;
+      }
     } catch { /* Missing cohort/inputs makes the saved output stale, never changes its scope. */ }
-    run.status = 'stale';
+    const savedCohort = run.parameters.__scopeOptions?.cohortId;
+    // Looking for a full/combined result must not invalidate an independent cohort's cache.
+    if (!savedCohort || (inputs.scope === 'cohort' && inputs.cohortIds.length === 1 && inputs.cohortIds[0] === savedCohort)) run.status = 'stale';
     this.refreshStatus(session);
     return undefined;
   }
@@ -196,6 +215,7 @@ export class InvestigationCalculationService {
     inputs.links = inputs.links.map(link => ({ ...link, origin: eligibleInvestigationOrigins(session, workspace, link, options.sweep, options.unpruned), visible: true }));
     const parameters = investigationCopy(this.parameters(session, operation, options.parameters));
     const currentInputKey = this.key(session, operation, options);
+    const cohortId = options.cohortId ?? (inputs.scope === 'cohort' ? workspace.calculationCohorts?.[operation] : undefined);
     const id = crypto.randomUUID();
     const startedAt = new Date().toISOString();
     if (!this.jobs.has(session)) this.jobs.set(session, new Map());
@@ -223,13 +243,19 @@ export class InvestigationCalculationService {
       }
       workspace.calculations[operation] = {
         id, operation, scope: inputs.scope, cohortIds: inputs.cohortIds,
+        ...(cohortId !== undefined ? { cohortNames: inputs.cohortIds.map(cohort => workspace.cohorts.find(item => item.id === cohort)?.name || cohort) } : {}),
         nodeIds: inputs.nodes.map(investigationNodeId), edgeIds: inputData.links.map(investigationEdgeId),
-        parameters: { ...parameters, __scopeOptions: { sequence: !!options.sequence, sweep: !!options.sweep, unpruned: !!options.unpruned, parameters: options.parameters || {} } },
+        parameters: { ...parameters, __scopeOptions: { sequence: !!options.sequence, sweep: !!options.sweep, unpruned: !!options.unpruned, parameters: options.parameters || {},
+          ...(cohortId !== undefined ? { cohortId } : {}) } },
         inputs: inputData, inputChecksum, currentInputKey: this.key(session, operation, options),
         changeBaseline: this.baseline(session, operation, options),
         startedAt, completedAt: new Date().toISOString(), software: investigationSoftware(),
         status: 'completed', output: investigationCopy(output),
       };
+      if (cohortId !== undefined) {
+        workspace.cohortResults = [...(workspace.cohortResults || []).filter(run => run.operation !== operation || run.cohortIds[0] !== cohortId),
+          workspace.calculations[operation]];
+      }
       this.finishOutcome(session, operation, { id, status: 'completed' });
       return output;
     } catch (error) {

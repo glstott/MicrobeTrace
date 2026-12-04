@@ -589,7 +589,7 @@ export class SankeyComponent extends BaseComponentDirective implements OnInit, O
 
     this.ShowSankeyExportPane = false;
     this.cdref.markForCheck();
-    } catch (error) { this.exportService.failExport(); console.error('Sankey image export failed', error); }
+    } catch (error) { this.exportService.failExport(error instanceof Error ? error.message : undefined); console.error('Sankey image export failed', error); }
     finally { imageExport.cancel(); }
   }
 

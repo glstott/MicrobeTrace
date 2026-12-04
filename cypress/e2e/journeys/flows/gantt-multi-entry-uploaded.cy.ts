@@ -79,7 +79,7 @@ describe('Journey Flow - Gantt multi-entry management on uploaded data', () => {
 
     cy.get('@ganttSettings')
       .contains('tr', rangeEntry.name)
-      .find('a[title="Remove"]')
+      .find('button[title="Remove"]')
       .click({ force: true });
 
     cy.get('@ganttSettings').contains('tr', rangeEntry.name).should('not.exist');
@@ -126,7 +126,7 @@ describe('Journey Flow - Gantt multi-entry management on uploaded data', () => {
     openGanttSettingsDialog();
     cy.get('@ganttSettings')
       .contains('tr', rangeEntry.name)
-      .find('a[title="Remove"]')
+      .find('button[title="Remove"]')
       .click({ force: true });
 
     cy.get('@ganttSettings').contains('tr', rangeEntry.name).should('not.exist');

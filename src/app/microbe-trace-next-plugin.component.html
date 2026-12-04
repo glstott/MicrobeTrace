@@ -1,12 +1,18 @@
 <div class="m-content">
   @if (sessionSaveNotice) {
-    <div class="session-save-notice" data-testid="session-save-notice">
+    <div (focusin)="pauseSessionSaveNoticeTimer()" (focusout)="resumeSessionSaveNoticeTimer()" class="session-save-notice" data-testid="session-save-notice">
       <span role="status">{{ sessionSaveNotice }}</span>
       <button type="button" aria-label="Dismiss download notification" (click)="dismissSessionSaveNotice()"><span aria-hidden="true">×</span></button>
     </div>
   }
   @if (commonService.sessionLoadError) { <p role="alert" class="text-danger" data-testid="investigation-load-error">{{ commonService.sessionLoadError }}</p> }
   @if (exportService.exportProgress$ | async; as exportProgress) {
+    @if (exportProgress.error) {
+      <div class="image-export-error" data-testid="image-export-error">
+        <span role="alert">{{ exportProgress.error }} Your export settings are still available for retry.</span>
+        <button type="button" aria-label="Dismiss image export error" (click)="exportService.clearExportError()">Dismiss</button>
+      </div>
+    }
     @if (exportProgress.active) {
       <div
         class="export-progress-overlay"
@@ -63,9 +69,8 @@
           <!-- <button mat-menu-item (click)="FileClick('Stash Session')">Stash</button> -->
           <!-- <button mat-menu-item (click)="FileClick('Recall Session')">Recall</button> -->
           <button mat-menu-item (click)="FileClick('Save Session')">Save</button>
-          <button data-testid="app-file-menu-investigation" mat-menu-item (click)="investigationOpen = true" title="Save complete investigations and manage analysis settings">Reproducibility Report</button>
-          <button data-testid="app-file-menu-export-dashboard" mat-menu-item (click)="OpenExportDashboard()">Export Dashboard</button>
-          <button mat-menu-item (click)="OpenExportTables()">Export Tables</button>
+          <button data-testid="app-file-menu-export-dashboard" mat-menu-item appExportTrigger (click)="OpenExportDashboard()">Export Dashboard</button>
+          <button mat-menu-item appExportTrigger (click)="OpenExportTables()">Export Tables</button>
           <button data-testid="app-file-menu-export-graphml" mat-menu-item (click)="ExportGraphML()">Export GraphML</button>
           <!-- <button mat-menu-item (click)="FileClick('Open Session')">Open</button> -->
           <button mat-menu-item (click)="FileClick('Open URL')">Open URL</button>
@@ -95,6 +100,7 @@
           <button mat-menu-item (click)="WindowClick('Reload Screen')">Reload</button>
           <button mat-menu-item (click)="WindowClick('Fullscreen')">Fullscreen</button>
         </mat-menu>
+        <button class="navbar-item" data-testid="app-reproducibility-report-button" mat-button (click)="investigationOpen = true" aria-haspopup="dialog" [attr.aria-expanded]="investigationOpen" title="Save complete investigations and manage analysis settings">Reproducibility Report</button>
         <button class="navbar-item" mat-button [matMenuTriggerFor]="helpMenu"><i class="far nav-icon flaticon-questions-circular-button"></i>Help<span class="dropdown-symbol">&#9660;</span></button>
         <mat-menu #helpMenu="matMenu" overlapTrigger="false">
           <a href="https://github.com/CDCgov/MicrobeTrace/wiki" class="dropdown-item ifOnline" target="_blank" rel="noreferrer noopener" mat-menu-item>Help</a>
@@ -111,19 +117,21 @@
       <div id="search-form" class="form-inline navbar-form">
         <label for="search">Search</label>
         <div class="autocomplete-wrapper">
-          <input type="search" id="search" class="form-control form-control-sm" (input)="onSearch()" [(ngModel)]="searchText" placeholder="Nodes">
-          <ul id="search-results"></ul>
+          <input type="search" id="search" class="form-control form-control-sm" (input)="onSearch()" [(ngModel)]="searchText" placeholder="Nodes" [attr.aria-invalid]="!!searchError" [attr.aria-describedby]="searchError ? 'search-error' : 'search-help'" aria-controls="search-results" (keydown.escape)="closeSearchSuggestions()">
+          <span id="search-help" class="sr-only">Search supports regular expressions. Matching nodes are selected. Use the matching-value buttons to select a literal value.</span>
+          <ul id="search-results" aria-label="Matching field values"></ul>
         </div>
-        <button id="casesensitivebutton" (click)="onCaseSensitiveChange()" type="button" class="btn btn-light btn-sm" data-toggle="button" aria-pressed="false" autocomplete="off" title="Match Case">
+        <button id="casesensitivebutton" (click)="onCaseSensitiveChange()" type="button" class="btn btn-light btn-sm" data-toggle="button" [attr.aria-pressed]="!!commonService.session.style.widgets['search-case-sensitive']" aria-label="Case-sensitive search" autocomplete="off" title="Match Case">
           <span>C</span>
         </button>
-        <button id="wholewordbutton" type="button" (click)="onWholeWordChange()" class="btn btn-light btn-sm" data-toggle="button" aria-pressed="false" autocomplete="off" title="Match Whole Word">
+        <button id="wholewordbutton" type="button" (click)="onWholeWordChange()" class="btn btn-light btn-sm" data-toggle="button" [attr.aria-pressed]="!!commonService.session.style.widgets['search-whole-word']" aria-label="Match whole words" autocomplete="off" title="Match Whole Word">
           <span>W</span>
         </button>
 
-        <select [(ngModel)]="searchField" (ngModelChange)="onSearchFieldChange($event)" id="search-field"  class="form-control form-control-sm nodeValues">
+        <select [(ngModel)]="searchField" (ngModelChange)="onSearchFieldChange($event)" id="search-field" aria-label="Search field" class="form-control form-control-sm nodeValues">
           <option val="id">ID</option>
         </select>
+        @if (searchError) { <p id="search-error" role="alert" class="search-error">{{ searchError }}</p> }
       </div>
     </mat-toolbar>
 
@@ -152,7 +160,7 @@
         </div>
       </div>
 
-      <p-dialog class="table-z-index" id="global-settings-link-color-table"
+      <p-dialog class="table-z-index" id="global-settings-link-color-table" ariaLabel="Link Colors" closeAriaLabel="Close Link Colors"
         position="right"
         [(visible)]="GlobalSettingsLinkColorDialogSettings.isVisible"
         [style]="{'z-index': '1200'}"
@@ -201,7 +209,7 @@
       </p-dialog>
 
 
-      <p-dialog class="table-z-index" id="global-settings-node-color-table"
+      <p-dialog class="table-z-index" id="global-settings-node-color-table" ariaLabel="Node Colors" closeAriaLabel="Close Node Colors"
         position="left"
         [(visible)]="GlobalSettingsNodeColorDialogSettings.isVisible"
         [style]="{'z-index': '1200'}"
@@ -250,7 +258,7 @@
         </div>
       </p-dialog>
 
-      <p-dialog class="table-z-index" id="global-settings-node-shape-table"
+      <p-dialog class="table-z-index" id="global-settings-node-shape-table" ariaLabel="Node Shapes" closeAriaLabel="Close Node Shapes"
         position="left"
         [(visible)]="GlobalSettingsNodeShapeDialogSettings.isVisible"
         [style]="{width: '50vw', maxWidth: '500px', 'z-index': '1200'}"
@@ -364,7 +372,7 @@
     [baseZIndex]="GlobalSettingsDialogBaseZIndex"
     [style]="GlobalSettingsDialogStyle"
     [keepInViewport]="true"
-    header="Global Settings" >
+    header="Global Settings"  closeAriaLabel="Close Global Settings" styleClass="view-settings-dialog">
     <div class="modal-dialog" role="document">
       <div class="modal-content">
         <div class="modal-body">
@@ -547,7 +555,7 @@
                       <div class="threshold-stability-panel" data-testid="threshold-stability-panel">
                         <div class="threshold-stability-panel__hint">
                           @if (commonService.session.investigation.calculations['threshold-analysis']?.status === 'stale') {
-                            <p role="status">Saved threshold analysis is stale. Open File → Reproducibility Report and run Threshold analysis to refresh it.</p>
+                            <p role="status">Saved threshold analysis is stale. Open Reproducibility Report and run Threshold analysis to refresh it.</p>
                           }
                           Genetic-link analysis only.
                           <i
@@ -1097,7 +1105,7 @@
 
 
 
-    <p-dialog id="open-auspice-url" [(visible)]="displayUrlDialog" header="Open Auspice JSON via URL">
+    <p-dialog id="open-auspice-url" [(visible)]="displayUrlDialog" header="Open Auspice JSON via URL" closeAriaLabel="Close Open Auspice JSON via URL">
       <div class="modal-dialog" role="document">
         <div class="modal-content">
           <div class="modal-body">
@@ -1111,7 +1119,7 @@
       </div><!-- /.modal-dialog -->
     </p-dialog><!-- /.modal -->
 
-    <p-dialog id="open-old-mt" [(visible)]="displayMTDialog" header="Open Auspice JSON in classic MicrobeTrace">
+    <p-dialog id="open-old-mt" [(visible)]="displayMTDialog" header="Open Auspice JSON in classic MicrobeTrace" closeAriaLabel="Close Open Auspice JSON in classic MicrobeTrace">
       <div class="modal-dialog" role="document">
         <div class="modal-content">
           <div class="modal-body">
@@ -1125,16 +1133,16 @@
       </div><!-- /.modal-dialog -->
     </p-dialog><!-- /.modal -->
 
-    <p-dialog data-testid="dashboard-export-dialog" [(visible)]="showExportDashboardMenu"  header="Export Dashboard"  class="dialogSize"  (onHide)="showExportDashboardMenu=false"  appendTo="body">
+    <p-dialog appExportDialog closeAriaLabel="Close Export Dashboard" styleClass="report-export-dialog" data-testid="dashboard-export-dialog" [(visible)]="showExportDashboardMenu"  header="Export Dashboard"  class="dialogSize"  (onHide)="showExportDashboardMenu=false"  appendTo="body">
       <div class="modal-dialog" role="document">
         <div class="modal-content">
           <div class="modal-body" style="min-width: 400px; height: 100%;">
             <div class="form-group row">
               <div class="col-9">
-                <input id="dashboard-export-filename" data-testid="dashboard-export-filename" type="text" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="ExportDashboardFilename" />
+                <input id="dashboard-export-filename" data-testid="dashboard-export-filename" type="text" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="ExportDashboardFilename" aria-label="Filename for Export Dashboard" />
               </div>
               <div class="col-3">
-                <select class="form-control form-control-sm">
+                <select class="form-control form-control-sm" aria-label="Export Dashboard format">
                   <option selected>png</option>
                 </select>
               </div>
@@ -1146,7 +1154,7 @@
                   <p-accordion-content><div>
                     <div class="form-group row">
                       <div class="col-3">
-                        <label for="network-export-scale">Scale</label>
+                        <label for="dashboard-export-scale">Scale</label>
                       </div>
                       <div class="col-9">
                         <input id="dashboard-export-scale" data-testid="dashboard-export-scale" type="number" class="form-control form-control-sm" min="1" max="5" step="0.1" [(ngModel)]="ExportDashboardScale" (ngModelChange)="updateExportResolution()">
@@ -1172,16 +1180,16 @@
     <!-- /.modal-dialog -->
   </p-dialog>
 
-  <p-dialog [(visible)]="showExportTablesMenu"  header="Export Tables"  class="dialogSize"  (onHide)="showExportTablesMenu=false"  appendTo="body">
+  <p-dialog appExportDialog closeAriaLabel="Close Export Tables" styleClass="report-export-dialog" [(visible)]="showExportTablesMenu"  header="Export Tables"  class="dialogSize"  (onHide)="showExportTablesMenu=false"  appendTo="body">
     <div class="modal-dialog" role="document">
       <div class="modal-content">
         <div class="modal-body" style="min-width: 400px; height: 100%;">
           <div class="form-group row">
             <div class="col-9">
-              <input type="text" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="ExportTablesFilename" />
+              <input type="text" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="ExportTablesFilename" aria-label="Filename for Export Tables" />
             </div>
             <div class="col-3">
-              <select class="form-control form-control-sm" [(ngModel)]="ExportTablesFileType">
+              <select class="form-control form-control-sm" [(ngModel)]="ExportTablesFileType" aria-label="Export Tables format">
                 <option >png</option>
                 <option >svg</option>
               </select>
@@ -1215,7 +1223,7 @@
                   <p-accordion-content><div>
                     <div class="form-group row">
                       <div class="col-3">
-                        <label for="network-export-scale">Scale</label>
+                        <label for="dashboard-export-scale">Scale</label>
                       </div>
                       <div class="col-9">
                         <input type="number" class="form-control form-control-sm" min="1" max="5" step="0.1" [(ngModel)]="ExportTablesScale">
@@ -1238,13 +1246,19 @@
   <!-- /.modal-dialog -->
 </p-dialog>
 
-<p-dialog header="Reproducibility Report" [(visible)]="investigationOpen" [modal]="false" appendTo="body" [style]="{ width: '780px', maxWidth: '95vw' }" [baseZIndex]="1500">
+<p-dialog closeAriaLabel="Close Reproducibility Report" styleClass="report-feature-dialog" header="Reproducibility Report" [(visible)]="investigationOpen" [modal]="false" [focusTrap]="false" [focusOnShow]="false" (onShow)="focusReportOnShow()" (onHide)="restoreReportFocus()" appendTo="body" [style]="{ width: '780px', maxWidth: '95vw' }" [baseZIndex]="1500">
   @if (investigationOpen) {
-    <app-investigation-panel [saving]="sessionSaveBusy" (saveInvestigation)="investigationOpen = false; FileClick('Save Session')"></app-investigation-panel>
+    <app-investigation-panel [downloadMessages]="recentDownloadMessages" [captionIssues]="reportCaptionIssues" (reviewCaptions)="reviewReportCaptions()" (standaloneSave)="openStandaloneSessionSave()" [saving]="sessionSaveBusy" [pdfSaving]="reportPdfSaving" [pdfError]="reportPdfError" (downloadPdf)="downloadInvestigationPdf()" (saveInvestigation)="openInvestigationSave()"></app-investigation-panel>
   }
 </p-dialog>
-<p-dialog id="session-stash-modal" [(visible)]="displayStashDialog" [modal]="true" [closable]="!sessionSaveBusy" [closeOnEscape]="!sessionSaveBusy" [baseZIndex]="1400" header="Save Session" [style]="{ width: '560px', maxWidth: '95vw' }">
-  @if (sessionSaveError) { <p class="text-danger" role="alert">{{ sessionSaveError }}</p> }
+<p-dialog closeAriaLabel="Close Save Session dialog" styleClass="report-feature-dialog" id="session-stash-modal" [(visible)]="displayStashDialog" [modal]="true" [focusOnShow]="false" (onShow)="focusSaveOnShow()" (onHide)="restoreSaveFocus()" [closable]="!sessionSaveBusy" [closeOnEscape]="!sessionSaveBusy" [baseZIndex]="1400" header="Save Session" [style]="{ width: '560px', maxWidth: '95vw' }">
+  @if (sessionSaveError) {
+    <p class="text-danger" role="alert">{{ sessionSaveError }}</p>
+  }
+  @if (reportCaptionIssues.length) { <button type="button" class="btn btn-light" [disabled]="sessionSaveBusy" (click)="reviewReportCaptions()">Review report images</button> }
+  @if (sessionSaveError || reportCaptionIssues.length) {
+    <button type="button" class="btn btn-light" (click)="selectedSaveFileType = 'session'; onSaveFileTypeChanged()">Choose standalone session (.microbetrace)</button>
+  }
   @if (sessionSaveProgress) { <p role="status" aria-live="polite" data-testid="session-save-progress">{{ sessionSaveProgress }}</p> }
   <div class="modal-dialog" role="document" [attr.aria-busy]="sessionSaveBusy">
     <div class="modal-content">
@@ -1259,11 +1273,11 @@
         <div class="form-group row">
           <div class="col-12">
             <label for="session-save-format">Save format</label>
-            <p-select inputId="session-save-format" ariaLabel="Save format" [options]="saveFileTypeOptions" [(ngModel)]="selectedSaveFileType" (ngModelChange)="onSaveFileTypeChanged()" [disabled]="sessionSaveBusy" [style]="{ width: '100%' }" appendTo="body"></p-select>
+            <p-select inputId="session-save-format" ariaLabel="Save format" [options]="saveFileTypeOptions" [(ngModel)]="selectedSaveFileType" (ngModelChange)="onSaveFileTypeChanged()" [disabled]="sessionSaveBusy" panelStyleClass="report-save-options" [style]="{ width: '100%' }" appendTo="body"></p-select>
           </div>
         </div>
         @if (selectedSaveFileType === 'bundle') {
-          <p data-testid="session-save-format-help">Complete investigation, manifest, readable report, and exported images in one ZIP. Reopen the ZIP directly in MicrobeTrace.</p>
+          <p data-testid="session-save-format-help">Session, HTML report, images, and audit details. Open the ZIP in MicrobeTrace.</p>
           <div class="form-group row">
             <div class="col">
               <div id="cluster-checkbox-container" class="form-check form-check-inline">
@@ -1274,13 +1288,13 @@
           </div>
         }
         @if (selectedSaveFileType === 'session') {
-          <p data-testid="session-save-format-help">Complete investigation and embedded manifest in one .microbetrace file. Choose the investigation bundle to also include the readable report.</p>
+          <p data-testid="session-save-format-help">Complete investigation for reopening in MicrobeTrace.</p>
         }
         @if (selectedSaveFileType === 'style') {
-          <p data-testid="session-save-format-help">Styling and view settings for reuse with other data.</p>
+          <p data-testid="session-save-format-help">Reuse appearance and view settings.</p>
         }
         @if (selectedSaveFileType === 'local-link') {
-          <p class="mb-2">Save this session in this browser and create a link you can bookmark. The link works only on this browser and this MicrobeTrace site. Clearing site data removes the session.</p>
+          <p class="mb-2">Bookmark this session. Works only in this browser and site; clearing site data deletes it.</p>
           @if (localSessionLinkUrl) {
             <label for="local-session-link-url">Your local session link</label>
             <div class="input-group">
@@ -1303,18 +1317,32 @@
   </div><!-- /.modal-dialog -->
 </p-dialog><!-- /.modal -->
 
-<p-dialog id="local-session-unavailable-dialog" header="Local session unavailable" [visible]="!!localSessionLinkLoadError" [closable]="false" [modal]="true" [baseZIndex]="1400" [style]="{ width: '440px', maxWidth: '90vw' }">
+<p-dialog id="local-session-unavailable-dialog" header="Local session unavailable" [visible]="!!localSessionLinkLoadError" [closable]="false" [modal]="true" [baseZIndex]="1400" [style]="{ width: '440px', maxWidth: '90vw' }" closeAriaLabel="Close Local session unavailable">
   <p role="alert">{{ localSessionLinkLoadError }}</p>
   <button type="button" class="btn btn-primary" (click)="localSessionLinkLoadError = null">OK</button>
 </p-dialog>
 
+<!-- PrimeNG stacks same-category dialogs in opening order, even with different
+     baseZIndex values. Register the export warning after its owners when both
+     become visible in the same render so its mask and keyboard handling win. -->
+<p-dialog data-testid="report-accessibility-warning" closeAriaLabel="Cancel report export" styleClass="report-feature-dialog report-warning-dialog" header="Accessibility warning" [(visible)]="reportWarningOpen" (visibleChange)="!$event && respondReportWarning('cancel')" [modal]="true" [focusOnShow]="false" (onShow)="focusReportWarning()" (onHide)="closeReportWarning()" appendTo="body" [baseZIndex]="2100" [style]="{ width: '600px', maxWidth: '95vw' }">
+  <p role="alert">This report has missing image descriptions or unfinished image reviews and may not meet Section 508 accessibility requirements. You can export it anyway, or review the images first.</p>
+  <ul>@for (issue of reportWarningIssues; track issue.figureId) { <li><strong>{{ issue.filename }}</strong>: {{ issue.message }}</li> }</ul>
+  <p>Exporting anyway records this warning in the report. It does not establish accessibility compliance. Standalone session saves remain available.</p>
+  <div class="d-flex flex-wrap" style="gap:8px">
+    <button id="report-warning-cancel" type="button" class="btn btn-light" (click)="respondReportWarning('cancel')">Cancel</button>
+    <button type="button" class="btn btn-light" (click)="respondReportWarning('review')">Review images</button>
+    <button type="button" class="btn btn-primary" (click)="respondReportWarning('export')">Export anyway</button>
+  </div>
+</p-dialog>
+
 <div class="view-controls">
-  <p-dialog id="loading-information-modal" [(visible)]="displayloadingInformationModal" header="Processing Files...">
+  <p-dialog id="loading-information-modal" [(visible)]="displayloadingInformationModal" header="Processing Files..." closeAriaLabel="Close Processing Files...">
     <div class="modal-dialog" role="document">
       <div class="modal-content">
 
 
-        <img class="img-responsive" [src]="commonService.appRootUrl() + 'assets/common/images/giphy.gif'" alt="logo" height="300" />
+        <img class="img-responsive" [src]="commonService.appRootUrl() + 'assets/common/images/16_262307-A_Switzer_MicrobeTrace_logo_TM_Final.svg'" alt="" aria-hidden="true" height="150" />
 
         <div id="loading-information-collapse" class="collapse show">
           <div id="loading-information" class="card card-body">
@@ -1338,7 +1366,7 @@
   </div><!-- Loading Files/.modal -->
 
 
-  <p-dialog id="about-dialog" [(visible)]="displayAbout" header="About Microbetrace">
+  <p-dialog id="about-dialog" [(visible)]="displayAbout" header="About Microbetrace" closeAriaLabel="Close About Microbetrace">
     <div class="modal-dialog modal-lg" role="document">
       <div class="modal-content">
         <div class="modal-body">
@@ -1399,7 +1427,7 @@
     [dismissableMask]="false"
     [style]="{ width: '850px' }"
     appendTo="body"
-    >
+     closeAriaLabel="Close License Agreement">
     <div style="margin: 16px;">
       <p>
         The material embodied in this software is provided to you “As-is” and without warranty of any kind, express, implied or otherwise, including without limitation, any warranty of fitness for a particular purpose. In no event shall the Centers for Disease Control and Prevention (CDC) or the United States (U.S.) government be liable to you or anyone else for any direct, special, incidental, indirect or consequential damages of any kind, or any damages whatsoever, including without limitation, loss of profit, loss of use, savings or revenue, or the claims of third parties, whether or not CDC or the U.S. Government has been advised of the possibility of such loss, however caused and on any theory of liability, arising out of or in connection with the possession, use or performance of this software.

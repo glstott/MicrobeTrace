@@ -472,7 +472,7 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
         await imageExport.save(blob, fileName);
         this.closeExportPane();
     }
-    } catch (error) { this.exportService.failExport(); console.error('Gantt image export failed', error); }
+    } catch (error) { this.exportService.failExport(error instanceof Error ? error.message : undefined); console.error('Gantt image export failed', error); }
     finally { imageExport.cancel(); }
 
   }

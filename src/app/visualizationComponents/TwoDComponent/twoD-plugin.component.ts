@@ -22,6 +22,8 @@ import { Subject, Subscription, takeUntil } from 'rxjs';
 import * as d3f from 'd3-force';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { ExportService, ExportOptions } from '@app/contactTraceCommonServices/export.service';
+import { InvestigationImageExport } from '@app/contactTraceCommonServices/investigation-figure.service';
+import { waitForRasterExportReady } from '@app/contactTraceCommonServices/raster-export-capture';
 import { NgZone } from '@angular/core'; 
 import {
     StyleKeyTableAlphaRequest,
@@ -887,7 +889,6 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
     NetworkExportFileTypeList: any = [
         { label: 'png', value: 'png' },
         { label: 'jpeg', value: 'jpeg' },
-        { label: 'webp', value: 'webp' },
         { label: 'svg', value: 'svg' }
     ];
 
@@ -1277,6 +1278,19 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
         );
         this.rendererGeographicProjection = result.projection;
         return { ...networkData, nodes: result.nodes };
+    }
+
+    public isRendererExportPending(): boolean {
+        if (this.containerResizeTimer || this.containerShowTimer || this.sigmaRendering || this.sigmaRenderQueued) return true;
+        return this.sigmaActive
+            ? !!this.sigmaRenderer?.getRenderer()?.getCamera().isAnimating()
+            : !!this.cy?.animated();
+    }
+
+    public prepareRendererForExport(): void {
+        // Refresh the viewport transform before evidence reads camera units/pixel.
+        // A layout resize can leave Sigma's derived transform stale until its next paint.
+        if (this.sigmaActive) this.sigmaRenderer?.refreshForExport();
     }
 
     public async exportRendererComposite(
@@ -1834,7 +1848,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
             this.sigmaRenderQueued = true;
             return;
         }
-        if (!this.isCytoscapeContainerReady()) {
+        if (!this.viewActive || !this.isCytoscapeContainerReady()) {
             if (this.viewActive) {
                 setTimeout(() => void this.renderSigma(timelineTick), 50);
             } else {
@@ -1899,6 +1913,15 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
             }
 
             if (this.isDestroyed || !this.sigmaActive) return;
+
+            // Restoring a dashboard can activate another pane while layout work
+            // yields. A hidden Sigma container has no size and must wait for Show.
+            if (!this.viewActive || !this.isCytoscapeContainerReady()) {
+                this.setNetworkRendering(false);
+                if (this.viewActive) this.sigmaRenderQueued = true;
+                else this.rerenderOnActive = true;
+                return;
+            }
 
             this.applyTimelineFinalCollapsedAggregatePositions(networkData.nodes);
             networkData.nodes.forEach(node => {
@@ -4384,11 +4407,14 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
         this.exportService.setExportOptions(exportOptions);
         this.Show2DExportPane = false;
         this.exportService.beginExport('Preparing network image', 5);
-        await this.exportService.waitForUiPaint();
-        const polygonColorTableElement = this.getPolygonColorTableElementForExport();
-        const shouldExportPolygonColorTable = this.shouldDisplayPolygonColorTable();
-
+        let imageExport: InvestigationImageExport | undefined;
         try {
+            imageExport = await this.exportService.prepareImageExport('2D Network', exportOptions, async () => {
+                await waitForRasterExportReady([this.exportContainer.nativeElement], () => !this.isRendererExportPending());
+                this.prepareRendererForExport();
+            });
+            const polygonColorTableElement = this.getPolygonColorTableElementForExport();
+            const shouldExportPolygonColorTable = this.shouldDisplayPolygonColorTable();
             if (this.sigmaActive) {
                 this.exportService.updateExportProgress('Capturing visible network layers', 15);
                 const composite = await this.exportRendererComposite(
@@ -4404,7 +4430,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
                 }
                 this.exportService.updateExportProgress('Composing network and key tables', 45);
                 if (this.SelectedNetworkExportFileTypeListVariable === 'svg') {
-                    this.exportService.requestSVGExport(elementsToExport, composite.svg, true, true, true);
+                    this.exportService.requestSVGExport(elementsToExport, composite.svg, true, true, true, imageExport);
                 } else {
                     // Raster exports compose the captured renderer canvas directly.
                     // This avoids both a full DOM clone and a nested SVG/PNG decode.
@@ -4415,7 +4441,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
                         elementsToExport,
                         true,
                         true,
-                        true
+                        true,
+                        imageExport
                     );
                 }
                 return;
@@ -4446,7 +4473,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
                 if (window.getComputedStyle(this.networkStatisticsTable.nativeElement.parentElement).display == 'block') {
                     elementsToExport.push(this.networkStatisticsTable.nativeElement)
                 }
-                this.exportService.requestSVGExport(elementsToExport, content, true, true, true);
+                this.exportService.requestSVGExport(elementsToExport, content, true, true, true, imageExport);
 
             } else {
                 // Request export
@@ -4457,10 +4484,11 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
                 if (window.getComputedStyle(this.networkStatisticsTable.nativeElement.parentElement).display == 'block') {
                     elementsToExport.push(this.networkStatisticsTable.nativeElement);
                 }
-                this.exportService.requestExport(elementsToExport, true, true, true);
+                this.exportService.requestExport(elementsToExport, true, true, true, imageExport);
             }
         } catch (error) {
-            this.exportService.failExport('Export could not be completed');
+            imageExport?.cancel();
+            this.exportService.failExport(error instanceof Error ? error.message : undefined);
             console.error('Error preparing network export:', error);
         }
     }
@@ -6171,7 +6199,11 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
             'font-size': `${this.commonService.session.style.widgets['polygons-label-size']}px`,
             'background-color': 'data(nodeColor)',
             'background-opacity': 'data(bgOpacity)',
-            'text-background-opacity': 0
+            'color': '#173d55',
+            'text-opacity': 1,
+            'text-background-color': '#ffffff',
+            'text-background-opacity': 1,
+            'text-background-padding': '3px'
         };
     }
 
@@ -6605,6 +6637,12 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
 
         this.widgets['node-tooltip-variable'] = selectedValue;
 
+    }
+    get nodeTooltipOptions() {
+        return (this.commonService.session.data.nodeFields || []).map(field => ({ id: String(field), label: String(field) }));
+    }
+    get linkTooltipOptions() {
+        return this.LinkToolTipList.map(option => ({ id: String(option.value), label: option.label || String(option.value) }));
     }
 
     svgDefs = `
@@ -7936,6 +7974,7 @@ scaleLinkWidth() {
      */
     private resizeActiveRenderer(): void {
         if (this.sigmaActive) {
+            if (!this.viewActive || !this.isCytoscapeContainerReady()) return;
             this.sigmaRenderer?.resize();
             return;
         }
@@ -7944,6 +7983,7 @@ scaleLinkWidth() {
 
     fit() {
         if (this.sigmaActive) {
+            if (!this.viewActive || !this.isCytoscapeContainerReady()) return;
             this.sigmaRenderer?.fit();
             return;
         }

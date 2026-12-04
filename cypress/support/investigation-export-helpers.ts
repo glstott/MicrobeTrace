@@ -1,15 +1,43 @@
 /// <reference types="cypress" />
 import JSZip from 'jszip';
 import {
-  canonicalInvestigationJson, investigationCopy, investigationEdgeId, investigationNodeId,
+  canonicalInvestigationJson, investigationCopy as serializableCopy, investigationEdgeId, investigationNodeId,
 } from '../../src/app/contactTraceCommonServices/investigation-state';
 import type { InvestigationFigure, InvestigationFigureEvidence } from '../../src/app/contactTraceCommonServices/investigation-state';
 import { installSaveAsCaptureHook, saveSessionFromFileMenu, waitForProcessingDialogToClear, writeCapturedDownloadToDisk } from './journey-helpers';
+
+/** AUT objects come from another Window: normalize plain objects before the production copier's prototype check. */
+function investigationCopy<T>(value: T): T {
+  const seen = new Set<object>();
+  const normalize = (item: any): any => {
+    if (!item || typeof item !== 'object') return item;
+    if (seen.has(item)) return undefined;
+    const prototype = Object.getPrototypeOf(item);
+    if (!Array.isArray(item) && prototype !== null && Object.getPrototypeOf(prototype) !== null) {
+      if (Object.prototype.toString.call(item) === '[object Date]') return item.toISOString();
+      if (ArrayBuffer.isView(item) || Object.prototype.toString.call(item) === '[object ArrayBuffer]') {
+        const bytes = ArrayBuffer.isView(item) ? new Uint8Array(item.buffer,item.byteOffset,item.byteLength) : new Uint8Array(item);
+        let binary = ''; for (let i=0;i<bytes.length;i+=16384) binary += String.fromCharCode(...bytes.subarray(i,i+16384));
+        return {__microbetraceBinary: ArrayBuffer.isView(item) ? item.constructor.name : 'ArrayBuffer', base64:btoa(binary)};
+      }
+      return undefined;
+    }
+    seen.add(item); const result: any = Array.isArray(item) ? [] : {};
+    for (const key of Object.keys(item)) if (!['__proto__','constructor','prototype','_seqInt'].includes(key)) result[key] = normalize(item[key]);
+    seen.delete(item); return result;
+  };
+  return serializableCopy(normalize(value));
+}
 
 interface ExportInputs {
   evidence: InvestigationFigureEvidence;
   settings: Record<string, any>;
   filters: any;
+}
+/** Explicit author-review fixture for known synthetic test content; not a real compliance sign-off. */
+export function reviewSyntheticFigure(figure: InvestigationFigure, frame: { JSON: typeof JSON }): void {
+  figure.accessibilityReview = frame.JSON.parse(JSON.stringify({ reviewedAt: new Date().toISOString(), imageSha256: figure.sha256,
+    title: figure.title || '', caption: figure.caption || '' }));
 }
 export interface InvestigationImageCheck {
   path: string;
@@ -61,6 +89,9 @@ export function assertInvestigationImageBundle(images: InvestigationImageCheck[]
         expect(matches.length, `one retained image for ${downloadName}`).to.equal(1);
       }).then((win: any) => {
         const workspace = win.commonService.session.investigation;
+        const retained = workspace.figures.find((figure: InvestigationFigure) => figure.filename === downloadName);
+        retained.caption = `${image.view} for the synthetic investigation. Relationships and displayed values correspond to the saved inputs; colors follow the retained legends.`;
+        reviewSyntheticFigure(retained, win);
         const figure = investigationCopy(workspace.figures.find((figure: InvestigationFigure) => figure.filename === downloadName)) as InvestigationFigure;
         expect(figure.view, `${downloadName} source view`).to.equal(image.view);
         expect(figure.mimeType, `${downloadName} MIME type`).to.equal(mimeType);
@@ -122,7 +153,7 @@ export function assertInvestigationImageBundle(images: InvestigationImageCheck[]
     for (const [index, { figure, inputs }] of checks.entries()) {
       const { dataUrl, ...metadata } = figure;
       const summary = manifest.investigation.figures[index];
-      const expectedPath = `figures/${figure.id}.${figure.mimeType === 'image/svg+xml' ? 'svg' : figure.mimeType === 'image/jpeg' ? 'jpeg' : 'png'}`;
+      const expectedPath = `figures/${figure.id}/${figure.filename}`;
       equal(summary, { ...metadata, path: expectedPath }, `${figure.view}: complete figure manifest`);
       const bytes = await zip.file(expectedPath)!.async('uint8array');
       equal(await zip.file(expectedPath)!.async('base64'), dataUrl.split(',')[1], `${figure.view}: bundle image is byte-for-byte identical`);
@@ -130,7 +161,9 @@ export function assertInvestigationImageBundle(images: InvestigationImageCheck[]
       equal(html.querySelectorAll('#figures img')[index].getAttribute('src'), dataUrl, `${figure.view}: exact image embedded in offline HTML`);
       const record = html.querySelectorAll('#figures figure')[index];
       expect(record.textContent, `${figure.view}: report source identity`).to.include(figure.view).and.include(figure.filename);
-      expect(record.querySelector(`a[href="#evidence-${figure.evidenceId}"]`), `${figure.view}: historical supporting-record link`).to.exist;
+      // A parsed offline document is intentionally detached from the AUT. Test the
+      // semantic reference without Cypress's attached-DOM `.exist` assertion.
+      expect(record.querySelector(`a[href="#evidence-${figure.evidenceId}"]`) !== null, `${figure.view}: historical supporting-record link`).to.equal(true);
       const archiveSummary = manifest.investigation.figureEvidence[figure.evidenceId!];
       expect(archiveSummary.path, `${figure.view}: supporting-record path`).to.equal(`figure-evidence/${figure.evidenceId}.json`);
       const archiveBytes = await zip.file(archiveSummary.path)!.async('uint8array');

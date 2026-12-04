@@ -11,8 +11,8 @@ describe('Phylogenetic Tree View', () => {
   const selectors = {
     treeContainer: '#phylocanvas',
     treeSvg: '#phylocanvas svg', // Target the SVG element directly
-    settingsBtn: '#tool-btn-container-phylo a[title="Settings"]',
-    restoreTreeBtn: '#tool-btn-container-phylo a[title="Restore Full Tree"]',
+    settingsBtn: '#tool-btn-container-phylo button[title="Settings"]',
+    restoreTreeBtn: '#tool-btn-container-phylo button[title="Restore Full Tree"]',
     settingsPane: '#phylotree-settings-pane', // Used only to check for non-visibility
     layoutDropdown: '#tree-layout',
     leafLabelsToggle: '#leaf-label-visibility'
@@ -218,7 +218,7 @@ describe('Phylogenetic Tree View', () => {
   context('Export', () => {
     beforeEach(() => {
       // Open the settings pane
-      cy.get('#tool-btn-container-phylo a[title="Export Screen"]').click();
+      cy.get('#tool-btn-container-phylo button[title="Export Screen"]').click();
       
       // Verify it's open by finding the title anywhere on the page. This is robust.
       cy.contains('.p-dialog-title', 'Export Phylogenetic Tree').should('be.visible');

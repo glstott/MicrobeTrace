@@ -20,8 +20,8 @@ const SELECTORS = {
   leafNodes: '#phylocanvas svg g.tidytree-node-leaf circle',
   leafLabels: '#phylocanvas svg g.tidytree-node-leaf text',
   internalNodeLabels: '#phylocanvas svg g.tidytree-node-internal text',
-  settingsButton: '#tool-btn-container-phylo a[title="Settings"]',
-  centerButton: '#tool-btn-container-phylo a[title="Center Screen"]',
+  settingsButton: '#tool-btn-container-phylo button[title="Settings"]',
+  centerButton: '#tool-btn-container-phylo button[title="Center Screen"]',
 };
 
 const normalizeCssColor = (value: string): string => value.replace(/\s+/g, '');

@@ -499,7 +499,7 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
           const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
           await imageExport.save(blob, fileName+"."+exportImageType);
       }
-      } catch (error) { this.exportService.failExport(); console.error('Heatmap image export failed', error); }
+      } catch (error) { this.exportService.failExport(error instanceof Error ? error.message : undefined); console.error('Heatmap image export failed', error); }
       finally { imageExport.cancel(); }
     }
   }

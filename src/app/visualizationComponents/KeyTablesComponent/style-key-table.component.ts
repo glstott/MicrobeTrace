@@ -85,13 +85,14 @@ export interface StyleKeyTableShapePanelRequest {
                     <div class="header-content sortable">
                         <span
                             contenteditable
+                            role="textbox" [attr.aria-label]="'Edit ' + valueHeader + ' heading'"
                             [attr.data-table-key]="tableKey"
                             data-column-key="value"
                             [textContent]="valueHeader"
                             (keydown)="onEditableKeydown($event)"
                             (blur)="onColumnBlur($event, 'value')">
                         </span>
-                        <a class="sort-button sortName" style="cursor: pointer" (click)="sortChange.emit('value')">&#8645;</a>
+                        <button type="button" class="sort-button sortName" [attr.aria-label]="'Sort ' + valueHeader" (click)="sortChange.emit('value')">&#8645;</button>
                     </div>
                 </th>
                 @if (showCounts) {
@@ -99,13 +100,14 @@ export interface StyleKeyTableShapePanelRequest {
                         <div class="header-content sortable">
                             <span
                                 contenteditable
+                                role="textbox" [attr.aria-label]="'Edit ' + countHeader + ' heading'"
                                 [attr.data-table-key]="tableKey"
                                 data-column-key="count"
                                 [textContent]="countHeader"
                                 (keydown)="onEditableKeydown($event)"
                                 (blur)="onColumnBlur($event, 'count')">
                             </span>
-                            <a class="sort-button sortCount" style="cursor: pointer" (click)="sortChange.emit('count')">&#8645;</a>
+                            <button type="button" class="sort-button sortCount" [attr.aria-label]="'Sort ' + countHeader" (click)="sortChange.emit('count')">&#8645;</button>
                         </div>
                     </th>
                 }
@@ -114,13 +116,14 @@ export interface StyleKeyTableShapePanelRequest {
                         <div class="header-content sortable">
                             <span
                                 contenteditable
+                                role="textbox" [attr.aria-label]="'Edit ' + frequencyHeader + ' heading'"
                                 [attr.data-table-key]="tableKey"
                                 data-column-key="frequency"
                                 [textContent]="frequencyHeader"
                                 (keydown)="onEditableKeydown($event)"
                                 (blur)="onColumnBlur($event, 'frequency')">
                             </span>
-                            <a class="sort-button sortFrequency" style="cursor: pointer" (click)="sortChange.emit('frequency')">&#8645;</a>
+                            <button type="button" class="sort-button sortFrequency" [attr.aria-label]="'Sort ' + frequencyHeader" (click)="sortChange.emit('frequency')">&#8645;</button>
                         </div>
                     </th>
                 }
@@ -132,6 +135,7 @@ export interface StyleKeyTableShapePanelRequest {
                         class="style-key-table__value-cell"
                         [attr.data-value]="row.rawValue"
                         [attr.contenteditable]="editable ? 'true' : null"
+                        [attr.aria-label]="editable ? 'Edit name for ' + row.displayName : null"
                         [textContent]="row.displayName"
                         (keydown)="onEditableKeydown($event)"
                         (blur)="onRowNameBlur($event, row)">
@@ -150,7 +154,7 @@ export interface StyleKeyTableShapePanelRequest {
                                 <div
                                     class="style-key-table__color-swatch style-key-table__duo-swatch"
                                     [attr.role]="editable && row.colorSegments?.length ? 'group' : 'img'"
-                                    [attr.aria-label]="(row.colorSegments?.length ? 'Mixed colors for ' : 'Link colors for ') + row.displayName"
+                                    [attr.aria-label]="colorDescription(row)"
                                     [attr.data-mixed-color-swatch]="row.colorSegments?.length ? 'true' : null">
                                     <div class="style-key-table__color-swatch-inner style-key-table__duo-inner">
                                         @for (segment of getColorSegments(row); track $index) {
@@ -172,7 +176,7 @@ export interface StyleKeyTableShapePanelRequest {
                                                     [attr.data-color-segment]="$index"
                                                     [attr.data-duo-index]="$index"
                                                     [attr.data-segment-weight]="getSegmentFlexGrow(segment)"
-                                                    [attr.aria-label]="getSegmentDisplayName(segment, $index)"
+                                                    aria-hidden="true"
                                                     [style.background]="segment.color"
                                                     [style.flex-grow]="getSegmentFlexGrow(segment)"
                                                     [style.opacity]="segment.opacity">
@@ -235,11 +239,12 @@ export interface StyleKeyTableShapePanelRequest {
                                     <input
                                         type="color"
                                         class="style-key-table__color-input"
+                                        [attr.aria-label]="'Color for ' + row.displayName"
                                         [attr.value]="row.color"
                                         [value]="row.color"
                                         [style.opacity]="row.alpha ?? 1"
                                         (change)="onColorInputChange(row, $event)">
-                                    <a class="transparency-symbol" style="cursor: pointer" (click)="onAlphaClick(row, $event)">&#8691;</a>
+                                    <button type="button" class="transparency-symbol" [attr.aria-label]="'Adjust transparency for ' + row.displayName" (click)="onAlphaClick(row, $event)">&#8691;</button>
                                 </div>
                             }
                         } @else {
@@ -631,6 +636,11 @@ export class StyleKeyTableComponent {
         });
     }
 
+    colorDescription(row: StyleKeyTableRow): string {
+        return (row.colorSegments?.length ? 'Mixed colors for ' : 'Link colors for ') + row.displayName + ': '
+            + this.getColorSegments(row).map((segment, index) => this.getSegmentDisplayName(segment, index)
+                + ', ' + segment.color + ', opacity ' + this.formatAlphaPercent(segment.opacity)).join('; ');
+    }
     getSegmentDisplayName(segment: StyleKeyTableDuoSegment, segmentIndex: number): string {
         return String(segment.displayName ?? segment.value ?? `Color ${segmentIndex + 1}`);
     }

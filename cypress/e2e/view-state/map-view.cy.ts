@@ -151,7 +151,7 @@ describe('Map View', () => {
     // Selectors for key elements in the Phylogenetic Tree component
   const selectors = {
     mapContainer: '.mapStyle',
-    settingsBtn: '#tool-btn-container-map a[title="Settings"]',
+    settingsBtn: '#tool-btn-container-map button[title="Settings"]',
   };
 
     /**
@@ -183,7 +183,7 @@ describe('Map View', () => {
       cy.get('#map-field-zipcode').click();
       cy.contains('li[role="option"]', 'Zipcode').click();
 
-      cy.get('#tool-btn-container-map a[title="Center Screen"]').click();
+      cy.get('#tool-btn-container-map button[title="Center Screen"]').click();
       cy.wait(250);
     });
 
@@ -219,7 +219,7 @@ describe('Map View', () => {
       });
 
       cy.closeSettingsPane('Geospatial Settings');
-      // cy.get('#tool-btn-container-map a[title="Center Screen"]').click();
+      // cy.get('#tool-btn-container-map button[title="Center Screen"]').click();
       if (takeScreenshots) cy.screenshot('map/node-not-collapsed', { overwrite: true});
       cy.wait(100)
       
@@ -861,7 +861,7 @@ describe('Map View', () => {
 
     it('should download map view as a png', () => {
       cy.closeSettingsPane('Geospatial Settings');
-      cy.get('#tool-btn-container-map a[title="Export Screen"]').click(); // #tool-btn-container-map a[title="Export Screen"]'
+      cy.get('#tool-btn-container-map button[title="Export Screen"]').click(); // #tool-btn-container-map button[title="Export Screen"]'
       cy.contains('.p-dialog-title', 'Export Geospatial Data').should('be.visible');
 
       cy.get('#map-export-filename').invoke('val', 'cypress_map').trigger('input').trigger('change');
@@ -903,11 +903,11 @@ describe('Map View', () => {
     it('should test excluded nodes menu', () => {
       cy.closeSettingsPane('Geospatial Settings');
 
-      cy.get('#tool-btn-container-map a[title="Nodes without Location Data"]')
+      cy.get('#tool-btn-container-map button[title="Nodes without Location Data"]')
         .should('have.text', '3')
         .should('have.css', 'color', 'rgb(255, 0, 0)')
         .click();
-      // '#tool-btn-container-map a[title="Nodes without Location Data"]
+      // '#tool-btn-container-map button[title="Nodes without Location Data"]
       cy.contains('.p-dialog-title', 'Excluded Nodes').should('be.visible');
       cy.contains('.p-dialog-title', 'Excluded Nodes').parents('.p-dialog').find('button.p-dialog-close-button').click({force: true});
       cy.contains('.p-dialog-title', 'Excluded Nodes').should('not.exist');
@@ -923,7 +923,7 @@ describe('Map View', () => {
 
       cy.get('#map-field-zipcode').click();
       cy.contains('li[role="option"]', 'Zipcode').click();
-      cy.get('#tool-btn-container-map a[title="Center Screen"]').click();
+      cy.get('#tool-btn-container-map button[title="Center Screen"]').click();
       cy.wait(1000)
 
 
@@ -1230,7 +1230,7 @@ describe('Map View', () => {
 
       cy.get('#map-field-zipcode').click();
       cy.contains('li[role="option"]', 'Zipcode').click();
-      cy.get('#tool-btn-container-map a[title="Center Screen"]').click();
+      cy.get('#tool-btn-container-map button[title="Center Screen"]').click();
       cy.wait(250);
       cy.closeSettingsPane('Geospatial Settings')      
     });
@@ -1368,7 +1368,7 @@ describe('Map View', () => {
 //     cy.get('.mapStyle', { timeout: 15000 }).should('be.visible');
 
 //     // Open the settings pane
-//     cy.get('#tool-btn-container-map a[title="Settings"]').click();
+//     cy.get('#tool-btn-container-map button[title="Settings"]').click();
 
 //     // Verify it's open by finding the title anywhere on the page. This is robust.
 //     cy.contains('.p-dialog-title', 'Geospatial Settings').should('be.visible');
@@ -1383,7 +1383,7 @@ describe('Map View', () => {
 //     cy.get('#map-node-collapsing').contains('Off').click()
 
 //     cy.closeSettingsPane('Geospatial Settings');
-//     cy.get('#tool-btn-container-map a[title="Center Screen"]').click();
+//     cy.get('#tool-btn-container-map button[title="Center Screen"]').click();
 //   })
 
 //   // Lat-Lon selection renders nodes on map
@@ -1402,7 +1402,7 @@ describe('Map View', () => {
 //       });
 //     })
 
-//     cy.get('#tool-btn-container-map a[title="Nodes without Location Data"]')
+//     cy.get('#tool-btn-container-map button[title="Nodes without Location Data"]')
 //       .should('have.text', '0')
 //       .should('have.css', 'color', 'rgb(0, 93, 170)')
 //       .click();

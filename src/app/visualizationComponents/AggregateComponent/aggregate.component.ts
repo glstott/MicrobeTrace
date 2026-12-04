@@ -11,10 +11,10 @@ import * as Papa from 'papaparse';
 import JSZip from 'jszip';
 import { saveAs } from 'file-saver';
 import * as XLSX from 'xlsx';
-//import pdfMake from 'pdfmake/build/pdfmake.js';
-//import pdfFonts from 'pdfmake/build/vfs_fonts.js';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { sanitizeExportRows } from '@app/contactTraceCommonServices/export-sanitization';
+import { AggregatePdfService, AggregatePdfTable } from '@app/contactTraceCommonServices/aggregate-pdf.service';
+import { PdfUnsupportedTextError } from '@app/contactTraceCommonServices/pdf-fonts';
 import { Subject, takeUntil } from 'rxjs';
 
 @Component({
@@ -63,6 +63,8 @@ export class AggregateComponent extends BaseComponentDirective implements OnInit
     { label: 'pdf', value: 'pdf'}
   ]
   SelectedAggregateExportFileType = 'pdf';
+  pdfExporting = false;
+  pdfExportError = '';
 
   viewHeight: number;
   tableStyle;
@@ -77,7 +79,8 @@ export class AggregateComponent extends BaseComponentDirective implements OnInit
     @Inject(BaseComponentDirective.GoldenLayoutContainerInjectionToken) private container: ComponentContainer, 
     elRef: ElementRef,
     private cdref: ChangeDetectorRef,
-    private store: CommonStoreService) {
+    private store: CommonStoreService,
+    private aggregatePdf: AggregatePdfService) {
 
       super(elRef.nativeElement);
 
@@ -329,10 +332,13 @@ export class AggregateComponent extends BaseComponentDirective implements OnInit
 
   openExport() {
     console.log("open export pushed")
+    this.pdfExportError = '';
     this.exportOpen = true;
   }
 
   async exportVisualization() {
+    if (this.pdfExporting) return;
+    this.pdfExportError = '';
     console.log(this.SelectedAggregateExportFilename + '.' + this.SelectedAggregateExportFileType);
     if (this.SelectedAggregateExportFileType == 'csv.zip') {
       let zip = new JSZip();
@@ -374,71 +380,27 @@ export class AggregateComponent extends BaseComponentDirective implements OnInit
       let blob = new Blob([JSON.stringify(outputData)], { type: "application/json;charset=utf-8"});
       saveAs(blob, this.SelectedAggregateExportFilename+'.json');
     } else if ( this.SelectedAggregateExportFileType == 'pdf') {
-
+      const filename = this.SelectedAggregateExportFilename;
+      this.pdfExporting = true;
+      this.cdref.markForCheck();
       try {
-        const { default: pdfMake } = await import('pdfmake/build/pdfmake.js');
-        const { default: pdfFonts } = await import('pdfmake/build/vfs_fonts.js');
-        pdfMake.vfs = pdfFonts;
-
-        const documentDefinition = {
-          content: [
-            { image: this.commonService.watermark },
-            { 
-              text: "Cluster Aggregation Snapshot",
-              style: "header",
-              alignment: "center"
-            },
-            ...this.SelectedDataTables.map(table => {
-              let fullField = table.label.split('-')
-              let datasetName = fullField[0];
-              let colGroupName = fullField.slice(1).join('-');
-
-              let tmpData = table.data.map(item => {
-                let colGroupName = table.label.split('-').slice(1).join('-');
-                return [item.groupName, item.count, `${item.percent.toFixed(2)}%`];
-              });
-
-              return {
-                style: "paddedTable",
-                table: {
-                  headerRow: 1,
-                  widths: ["*", "*", "*"],
-                  body: [
-                    [
-                      `${this.commonService.capitalize(colGroupName)}`,
-                      `Number of ${datasetName}s`,
-                      `Percent of Total ${datasetName}s`
-                    ],
-                    ...tmpData
-                  ]
-                }
-              }
-            })
-          ],
-          footer: function(currentPage, pageCount) {
-            return [
-              {
-                text: `Page ${currentPage.toString()} of ${pageCount}`,
-                alignment: "center"
-              }
-            ];
-          },
-          styles: {
-            header: {
-              fontSize: 22,
-              bold: true
-            },
-            paddedTable: {
-              margin: [10, 10, 10, 10]
-            }
-          }
-        };
-
-        pdfMake.createPdf(documentDefinition).download(`${this.SelectedAggregateExportFilename}.pdf`);
-        
+        const tables: AggregatePdfTable[] = this.SelectedDataTables.map(table => {
+          const [datasetName, ...field] = table.label.split('-');
+          const groupName = this.commonService.capitalize(field.join('-'));
+          return {
+            title: `${datasetName}: ${groupName}`,
+            headers: [groupName, `Number of ${datasetName}s`, `Percent of Total ${datasetName}s`],
+            rows: table.data.map(item => [String(item.groupName ?? ''), String(item.count ?? ''), `${item.percent.toFixed(2)}%`]),
+          };
+        });
+        const blob = await this.aggregatePdf.create(tables, this.commonService.watermark);
+        saveAs(blob, `${filename}.pdf`);
       } catch (error) {
-        console.error("Failed to load pdfmake modules", error);
-        // Optionally, notify the user about the failure using a toast or alert
+        console.error('Unable to export Aggregate PDF.', error);
+        this.pdfExportError = error instanceof PdfUnsupportedTextError ? error.message : 'The Aggregate PDF could not be prepared. Your current tables and export settings are still available. Try again.';
+      } finally {
+        this.pdfExporting = false;
+        this.cdref.markForCheck();
       }
 
     }

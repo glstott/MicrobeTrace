@@ -10,8 +10,8 @@ import {
 const SELECTORS = {
   treeContainer: '#phylocanvas',
   treeSvg: '#phylocanvas svg',
-  settingsBtn: '#tool-btn-container-phylo a[title="Settings"]',
-  exportBtn: '#tool-btn-container-phylo a[title="Export Screen"]',
+  settingsBtn: '#tool-btn-container-phylo button[title="Settings"]',
+  exportBtn: '#tool-btn-container-phylo button[title="Export Screen"]',
 };
 
 type PhyloImageFileType = 'png' | 'jpeg' | 'svg';

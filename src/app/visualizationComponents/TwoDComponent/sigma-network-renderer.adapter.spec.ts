@@ -7,6 +7,40 @@ import {
 } from './sigma-network-renderer.adapter';
 
 describe('Sigma network renderer adapter', () => {
+  it('skips detached or hidden renderer containers without losing the camera, then resumes at usable dimensions',()=>{
+    const container=document.createElement('div');container.style.cssText='width:300px;height:200px';document.body.append(container);
+    const adapter:any=Object.create(SigmaNetworkRendererAdapter.prototype),reset=jasmine.createSpy('reset'),resize=jasmine.createSpy('resize');
+    Object.assign(adapter,{container,renderer:{resize,getCamera:()=>({reset})}});
+    for(const method of ['drawGeographicOverlay','drawGroupHulls','drawEdgeOverlays','drawNodeFeatures','drawEdgeLabels','drawSelectionBox','scheduleProjectionRefresh'])adapter[method]=jasmine.createSpy(method);
+    container.style.display='none';expect(()=>{adapter.resize();adapter.fit();}).not.toThrow();expect(resize).not.toHaveBeenCalled();expect(reset).not.toHaveBeenCalled();
+    container.style.display='block';adapter.resize();adapter.fit();expect(resize).toHaveBeenCalledTimes(2);expect(reset).toHaveBeenCalledTimes(1);
+    container.remove();adapter.resize();adapter.fit();expect(resize).toHaveBeenCalledTimes(2);expect(reset).toHaveBeenCalledTimes(1);
+  });
+  it('keeps group labels opaque and readable independently of hull opacity', () => {
+    const canvas = document.createElement('canvas'); canvas.width = 200; canvas.height = 100;
+    const context = canvas.getContext('2d')!;
+    const adapter: any = Object.create(SigmaNetworkRendererAdapter.prototype);
+    Object.assign(adapter, {
+      renderer: { graphToViewport: point => point }, groupLayer: canvas,
+      prepareOverlayCanvas: () => ({ context }), showGroupHulls: true, showGroupLabels: true,
+      groupLabelSize: 20, groupLabelPosition: 'center',
+      viewportHullPolygon: () => [{ x: 10, y: 10 }, { x: 190, y: 10 }, { x: 190, y: 90 }, { x: 10, y: 90 }],
+    });
+    for (const opacity of [0, 0.5, 1]) {
+      context.clearRect(0, 0, 200, 100);
+      adapter.groupHulls = [{ center: { x: 100, y: 50 }, label: 'Group', color: '#ff0000', opacity }];
+      adapter.drawGroupHulls();
+      // The top strip of the label backing is white even over colored hulls.
+      expect(Array.from(context.getImageData(99, 39, 1, 1).data)).withContext(`opacity ${opacity}`).toEqual([255, 255, 255, 255]);
+      const pixels = context.getImageData(60, 40, 80, 20).data;
+      let darkOpaquePixels = 0;
+      for (let i = 0; i < pixels.length; i += 4) {
+        if (pixels[i] === 23 && pixels[i + 1] === 61 && pixels[i + 2] === 85 && pixels[i + 3] === 255) darkOpaquePixels++;
+      }
+      expect(darkOpaquePixels).withContext(`opacity ${opacity}`).toBeGreaterThan(10);
+      expect(context.globalAlpha).toBe(1);
+    }
+  });
   it('frames a singleton as a small node instead of a viewport-filling disk', () => {
     const adapter = new SigmaNetworkRendererAdapter(document.createElement('div'), '#ff2d55');
     const graph = adapter.getGraph() as any;

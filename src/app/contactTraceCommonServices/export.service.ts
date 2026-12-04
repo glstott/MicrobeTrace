@@ -1,7 +1,7 @@
 import { Injectable } from '@angular/core';
 import { BehaviorSubject, Subject, Observable } from 'rxjs';
 import { getNodeShapePreviewDataUri } from './node-shapes';
-import { InvestigationFigureService } from './investigation-figure.service';
+import { InvestigationFigureService, InvestigationImageExport } from './investigation-figure.service';
 
 export interface ExportOptions {
   filename: string;
@@ -16,6 +16,7 @@ export interface ExportProgressState {
   progress: number;
   stage: string;
   startedAt: number | null;
+  error?: string;
 }
 
 @Injectable({
@@ -34,12 +35,14 @@ export class ExportService {
 
   private exportRequestedSource = new Subject<{
     element: HTMLElement[],
+    imageExport?: InvestigationImageExport,
     exportNodeTable: boolean,
     exportLinkTable: boolean,
     exportNodeShapeTable: boolean
   }>();
   exportRequested$: Observable<{
     element: HTMLElement[],
+    imageExport?: InvestigationImageExport,
     exportNodeTable: boolean,
     exportLinkTable: boolean,
     exportNodeShapeTable: boolean
@@ -47,6 +50,7 @@ export class ExportService {
 
   private exportSVGSource = new Subject<{
     element: HTMLTableElement[],
+    imageExport?: InvestigationImageExport,
     mainSVGString: string,
     exportNodeTable: boolean,
     exportLinkTable: boolean,
@@ -54,6 +58,7 @@ export class ExportService {
   }>();
   exportSVG$: Observable<{
     element: HTMLTableElement[],
+    imageExport?: InvestigationImageExport,
     mainSVGString: string,
     exportNodeTable: boolean,
     exportLinkTable: boolean,
@@ -62,6 +67,7 @@ export class ExportService {
 
   private rendererRasterExportSource = new Subject<{
     canvas: HTMLCanvasElement,
+    imageExport?: InvestigationImageExport,
     width: number,
     height: number,
     element: HTMLTableElement[],
@@ -80,7 +86,8 @@ export class ExportService {
 
   constructor(private figures: InvestigationFigureService) {}
 
-  beginImageExport(view: string, options: Record<string, any> = {}) { return this.figures.begin(view, options); }
+  beginImageExport(view: string, options: Record<string, any> = {}) { return this.figures.beginCapture(view, options); }
+  prepareImageExport(view: string, options: Record<string, any>, ready: () => Promise<void>) { return this.figures.prepare(view, options, ready); }
   flushImageExports(session: any): Promise<void> { return this.figures.flush(session); }
 
   beginExport(stage = 'Preparing export', progress = 0): void {
@@ -118,8 +125,11 @@ export class ExportService {
       progress: 0,
       stage,
       startedAt: null,
+      error: stage,
     });
   }
+
+  clearExportError(): void { this.exportProgressSource.next({ ...this.exportProgressSource.value, error: undefined }); }
 
   getExportProgress(): ExportProgressState {
     return this.exportProgressSource.value;
@@ -164,9 +174,10 @@ export class ExportService {
     element: HTMLElement[],
     exportNodeTable: boolean,
     exportLinkTable: boolean,
-    exportNodeShapeTable: boolean = false
+    exportNodeShapeTable: boolean = false,
+    imageExport?: InvestigationImageExport
   ): void {
-    this.exportRequestedSource.next({ element, exportNodeTable, exportLinkTable, exportNodeShapeTable });
+    this.exportRequestedSource.next({ element, exportNodeTable, exportLinkTable, exportNodeShapeTable, imageExport });
   }
 
   /**
@@ -182,9 +193,10 @@ export class ExportService {
     mainSVGString: string,
     exportNodeTable: boolean,
     exportLinkTable: boolean,
-    exportNodeShapeTable: boolean = false
+    exportNodeShapeTable: boolean = false,
+    imageExport?: InvestigationImageExport
   ): void {
-    this.exportSVGSource.next({ element, mainSVGString, exportNodeTable, exportLinkTable, exportNodeShapeTable });
+    this.exportSVGSource.next({ element, mainSVGString, exportNodeTable, exportLinkTable, exportNodeShapeTable, imageExport });
   }
 
   requestRendererRasterExport(
@@ -194,7 +206,8 @@ export class ExportService {
     element: HTMLTableElement[],
     exportNodeTable: boolean,
     exportLinkTable: boolean,
-    exportNodeShapeTable: boolean = false
+    exportNodeShapeTable: boolean = false,
+    imageExport?: InvestigationImageExport
   ): void {
     this.rendererRasterExportSource.next({
       canvas,
@@ -204,6 +217,7 @@ export class ExportService {
       exportNodeTable,
       exportLinkTable,
       exportNodeShapeTable,
+      imageExport,
     });
   }
 

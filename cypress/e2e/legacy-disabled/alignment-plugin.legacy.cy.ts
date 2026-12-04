@@ -1,7 +1,7 @@
 describe('Alignment View', () => {
     const selectors = {
       container: '.msa-viewer-container',
-      settingsBtn: 'a[title="Open Settings"]',
+      settingsBtn: 'button[title="Open Settings"]',
       settingsPane: '#alignment-settings-pane',
     };
   

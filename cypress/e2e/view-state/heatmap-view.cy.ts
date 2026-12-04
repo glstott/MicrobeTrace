@@ -43,7 +43,7 @@ const setSelectButtonValue = (controlSelector: string, value: 'Yes' | 'No'): voi
 };
 
 const openHeatmapExportDialog = (): void => {
-  cy.get('heatmapcomponent #tool-btn-container a[title="Export Screen"]:visible', { timeout: 30000 })
+  cy.get('heatmapcomponent #tool-btn-container-heatmap button[title="Export Screen"]:visible', { timeout: 30000 })
     .click({ force: true });
 
   cy.contains('.p-dialog-title', 'Export Heatmap', { timeout: 15000 })

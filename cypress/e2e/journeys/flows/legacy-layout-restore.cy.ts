@@ -96,7 +96,7 @@ describe('Journey Flow - Legacy session layout restore', () => {
       expect(map.SelectedZipCode).to.equal('zip');
     });
 
-    cy.get('#tool-btn-container-map a[title="Settings"]').click({ force: true });
+    cy.get('#tool-btn-container-map button[title="Settings"]').click({ force: true });
     cy.contains('.p-dialog-title', 'Geospatial Settings')
       .parents('.p-dialog')
       .as('mapSettingsDialog');

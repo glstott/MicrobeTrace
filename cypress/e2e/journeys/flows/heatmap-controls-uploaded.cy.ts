@@ -42,7 +42,7 @@ function setColorInput(inputSelector: string, color: string): void {
 }
 
 function openHeatmapExportDialog(): void {
-  cy.get('heatmapcomponent #tool-btn-container a[title="Export Screen"]:visible').click({ force: true });
+  cy.get('heatmapcomponent #tool-btn-container-heatmap button[title="Export Screen"]:visible').click({ force: true });
   cy.contains('.p-dialog-title', 'Export Heatmap')
     .should('be.visible')
     .parents('.p-dialog')
@@ -184,7 +184,7 @@ describe('Journey Flow - Heatmap controls and export on uploaded data', () => {
 
     zoomHeatmapViewport();
 
-    cy.get('heatmapcomponent #tool-btn-container a[title="Center Screen"]:visible').click({ force: true });
+    cy.get('heatmapcomponent #tool-btn-container-heatmap button[title="Center Screen"]:visible').click({ force: true });
 
     cy.window().should((win: any) => {
       const graphDiv = win.document.getElementById('heatmap') as any;

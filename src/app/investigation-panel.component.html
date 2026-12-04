@@ -1,48 +1,26 @@
 <div data-testid="investigation-panel">
   <div class="investigation-save">
-    <p><strong>Save everything together.</strong> All loaded data, settings, cohorts, relationship layers, notes, completed results, and exported images are included. No individual selections are needed.</p>
-    <button class="btn btn-primary" data-testid="investigation-save" [disabled]="saving" (click)="saveInvestigation.emit()">Save investigation</button>
-    <p class="muted">Choose <strong>Investigation bundle (.zip)</strong> in the Save dialog to include the session, manifest, and readable report.</p>
-    <p class="muted">{{ workspace.figures?.length || 0 }} exported image{{ workspace.figures?.length === 1 ? '' : 's' }} included. Export an image from a view or the dashboard to add it to the report.</p>
-    <p class="muted">New images retain their supporting data and saved calculation records, even after later edits or reruns.</p>
-  </div>
-  <details data-testid="investigation-image-review" [open]="imagesOpen" (toggle)="imagesOpen = $any($event.currentTarget).open">
-    <summary #imageReviewSummary>Review exported images ({{ workspace.figures?.length || 0 }})</summary>
-    @if (imagesOpen) {
-      <p>All retained images are included automatically. Change their report order or remove accidental exports here.</p>
-      <p class="muted" id="investigation-image-text-help">Add an optional title and caption to explain findings and limitations. Your text is included when you save the investigation.</p>
-      <ol #imageReviewList class="image-review-list" aria-label="Exported images in report order">
-        @for (figure of workspace.figures || []; track figure.id; let index = $index) {
-          <li class="image-review-card" data-testid="investigation-image" [attr.data-figure-id]="figure.id">
-            <img [src]="figure.dataUrl" [alt]="figure.title?.trim() || figure.view + ' export: ' + figure.filename" loading="lazy" decoding="async">
-            <div>
-              <strong>Image {{ index + 1 }} · {{ figure.view }}</strong>
-              <p>{{ figure.filename }}</p>
-              <p class="muted">{{ figure.width }} × {{ figure.height }} pixels · Exported <time [attr.datetime]="figure.exportedAt">{{ figure.exportedAt | date:'medium':'UTC' }}</time> UTC</p>
-              <div class="figure-description">
-                <label class="mt-2" [for]="'figure-title-' + figure.id">Title (optional)</label>
-                <input [id]="'figure-title-' + figure.id" class="form-control" type="text" data-testid="investigation-image-title" [attr.aria-label]="'Title for image ' + (index + 1) + ': ' + figure.filename" aria-describedby="investigation-image-text-help" [placeholder]="figure.view" [ngModel]="figure.title || ''" (ngModelChange)="setImageText(figure.id, 'title', $event)" [disabled]="saving">
-                <label class="mt-2" [for]="'figure-caption-' + figure.id">Caption (optional)</label>
-                <textarea [id]="'figure-caption-' + figure.id" class="form-control" rows="3" data-testid="investigation-image-caption" [attr.aria-label]="'Caption for image ' + (index + 1) + ': ' + figure.filename" aria-describedby="investigation-image-text-help" placeholder="Describe what this image shows and any limitations." [ngModel]="figure.caption || ''" (ngModelChange)="setImageText(figure.id, 'caption', $event)" [disabled]="saving"></textarea>
-              </div>
-              <div class="row-actions">
-                <button type="button" class="btn btn-light btn-sm" data-testid="investigation-image-up" [attr.aria-label]="'Move image ' + (index + 1) + ' up: ' + figure.filename" [disabled]="saving || index === 0" (click)="moveImage(figure.id, -1)">Move up</button>
-                <button type="button" class="btn btn-light btn-sm" data-testid="investigation-image-down" [attr.aria-label]="'Move image ' + (index + 1) + ' down: ' + figure.filename" [disabled]="saving || index === workspace.figures.length - 1" (click)="moveImage(figure.id, 1)">Move down</button>
-                <button type="button" class="btn btn-light btn-sm" data-testid="investigation-image-remove" [attr.aria-label]="'Remove image ' + (index + 1) + ': ' + figure.filename" [disabled]="saving" (click)="removeImage(figure.id)">Remove</button>
-              </div>
-            </div>
-          </li>
-        } @empty {
-          <li class="muted">No exported images yet. Export an image from a view or the dashboard to add it to the report.</li>
-        }
-      </ol>
+    <p>Save your complete investigation, report, and {{ workspace.figures?.length || 0 }} exported image{{ workspace.figures?.length === 1 ? '' : 's' }}.</p>
+    <div class="row-actions">
+      <button class="btn btn-primary" data-testid="investigation-save" [disabled]="saving" (click)="saveInvestigation.emit()">Download bundle (.zip)</button>
+      <button type="button" class="btn btn-light" data-testid="investigation-download-pdf" [disabled]="saving" [attr.aria-busy]="pdfSaving" (click)="downloadPdf.emit()">{{ pdfSaving ? 'Preparing PDF…' : 'Download report PDF' }}</button>
+    </div>
+    @if (!workspace.figures?.length) {
+      <p class="muted">Export images from a view or dashboard to include them.</p>
     }
-  </details>
+    <details data-testid="investigation-save-details">
+      <summary>What’s included?</summary>
+      <p>The bundle includes a reopenable session, HTML report, audit manifest, and original image files. The session retains all loaded data, settings, cohorts, relationship layers, notes, and completed results, including stale results and unlinked notes.</p>
+      <p>Images retain their supporting data and calculation records from export time, even after later edits or reruns.</p>
+      <p>The PDF provides a readable report. Reopen the bundle to continue the analysis.</p>
+    </details>
+    @if (pdfSaving) { <p role="status" aria-live="polite">Preparing the report and exported images for PDF…</p> }
+    @if (captionIssues.length) { <button type="button" class="btn btn-light" (click)="reviewCaptions.emit()">Review report images</button> }
+    @if (pdfError) { <p role="alert" class="text-danger" data-testid="investigation-pdf-error">{{ pdfError }}</p> }
+    @if (pdfError || captionIssues.length) { <button type="button" class="btn btn-light" [disabled]="saving" (click)="standaloneSave.emit()">Save standalone session instead</button> }
+  </div>
   <section aria-label="Investigation status" data-testid="investigation-summary">
     <p role="status" aria-live="polite" aria-atomic="true">{{ summary.completed }} completed result{{ summary.completed === 1 ? '' : 's' }} · {{ summary.stale }} stale result{{ summary.stale === 1 ? '' : 's' }} · <button type="button" class="btn btn-link p-0 align-baseline" aria-controls="investigation-note-review" data-testid="investigation-linked-notes" (click)="showNotes('linked')">{{ summary.linkedNotes }} linked note{{ summary.linkedNotes === 1 ? '' : 's' }}</button> · <button type="button" class="btn btn-link p-0 align-baseline" aria-controls="investigation-note-review" data-testid="investigation-unlinked-notes" (click)="showNotes('unlinked')">{{ summary.unlinkedNotes }} unlinked note{{ summary.unlinkedNotes === 1 ? '' : 's' }}</button></p>
-    @if (summary.stale || summary.unlinkedNotes) {
-      <p class="muted">Saved results and notes are retained. You can save the complete investigation with these items included.</p>
-    }
     @if (staleResults.length) {
       <details data-testid="investigation-stale-details">
         <summary>Why results are stale</summary>
@@ -52,15 +30,87 @@
       </details>
     }
   </section>
+  @if (recovery.label(common.session); as action) {
+    <div class="row-actions"><button type="button" class="btn btn-light" data-testid="investigation-undo" [disabled]="saving" (click)="undoLastChange()">Undo {{ action }}</button><small class="muted">Recovery for the last 10 removals or membership replacements is available while this investigation remains open.</small></div>
+  }
   @if (error) { <p role="alert" class="text-danger">{{ error }}</p> }
   @if (status) { <p role="status">{{ status }}</p> }
   <details class="investigation-tools" data-testid="investigation-tools" [open]="toolsOpen" (toggle)="setToolsOpen($any($event.currentTarget).open)">
     <summary>Optional tools</summary>
-    <p class="muted">Use these tools to edit your investigation or run an analysis. They do not choose what gets saved.</p>
+    <p class="muted">Review images, edit your investigation, or run an analysis.</p>
+    @if (downloadMessages.length) {
+      <details><summary>Recent download messages</summary><ul>@for (message of downloadMessages; track $index) { <li>{{ message }}</li> }</ul><p class="muted">These messages remain available while this investigation is open; your browser also keeps its download list.</p></details>
+    }
+  <details data-testid="investigation-report-details">
+    <summary id="investigation-report-details-title">Report title and summary</summary>
+    <section aria-labelledby="investigation-report-details-title">
+      <p class="muted" id="investigation-report-details-help">Add optional context for the HTML and PDF reports. Use the summary for the investigation question, key findings, and limitations. Your text is saved with the investigation.</p>
+      <label for="investigation-report-title">Report title (optional)</label>
+      <input id="investigation-report-title" data-testid="investigation-report-title" class="form-control" type="text"
+        placeholder="Use the default report title" aria-describedby="investigation-report-details-help"
+        [ngModel]="workspace.report?.title || ''" (ngModelChange)="setReportText('title', $event)" [disabled]="saving">
+      <label class="mt-2" for="investigation-report-summary">Investigation summary (optional)</label>
+      <textarea id="investigation-report-summary" data-testid="investigation-report-summary" class="form-control" rows="5" [attr.lang]="workspace.report?.summaryLanguage || 'en'"
+        placeholder="Describe the question, findings, and limitations." aria-describedby="investigation-report-details-help"
+        [ngModel]="workspace.report?.summary || ''" (ngModelChange)="setReportText('summary', $event)" [disabled]="saving"></textarea>
+      <app-report-text-language label="Summary language" [language]="workspace.report?.summaryLanguage" (languageChange)="setSummaryLanguage($event)" [disabled]="saving"></app-report-text-language>
+    </section>
+  </details>
+  <details data-testid="investigation-image-review" [open]="imagesOpen" (toggle)="imagesOpen = $any($event.currentTarget).open">
+    <summary #imageReviewSummary id="investigation-image-review-title">Review exported images ({{ workspace.figures?.length || 0 }})</summary>
+    @if (imagesOpen) {
+      <p>All retained images are included automatically. Change their report order or remove accidental exports here.</p>
+      <p class="muted" id="investigation-image-text-help">Explain the figure’s purpose, important labels, selections, patterns and legend meanings. Reports also include captured data and labels when available; the caption must explain view-specific findings and any missing important words. Complete captions and image review before publishing accessible reports. Exports with outstanding checks require a response to an accessibility warning. For faint labels, download the original for your audit record, remove it here, and export a readable replacement. Original pixels are never silently changed.</p>
+      <ol #imageReviewList class="image-review-list" aria-label="Exported images in report order">
+        @for (figure of workspace.figures || []; track figure.id; let index = $index) {
+          <li class="image-review-card" data-testid="investigation-image" [attr.data-figure-id]="figure.id">
+            <img [src]="figure.dataUrl" [alt]="'Image ' + (index + 1) + ': ' + (figure.title?.trim() || figure.view) + '. Read the caption for a full description.'" [attr.aria-describedby]="'image-description-' + figure.id" loading="lazy" decoding="async">
+            <span class="sr-only" [attr.lang]="figure.captionLanguage || 'en'" [id]="'image-description-' + figure.id">{{ figure.caption?.trim() || 'No caption yet. Enter a caption and accessible description before exporting a report.' }}</span>
+            <div>
+              <strong>Image {{ index + 1 }} · {{ figure.view }}</strong>
+              <p>{{ figure.filename }}</p>
+              <p class="muted">{{ figure.width }} × {{ figure.height }} pixels · Exported <time [attr.datetime]="figure.exportedAt">{{ figure.exportedAt | date:'medium':'UTC' }}</time> UTC</p>
+              <details (toggle)="setImagePreview(figure.id, $any($event.currentTarget).open)">
+                <summary>View image {{ index + 1 }} at full size</summary>
+                @if (fullSizeImages.has(figure.id)) {
+                  <div role="region" tabindex="0" [attr.aria-label]="'Full-size image ' + (index + 1) + ': ' + figure.filename" style="overflow:auto;max-height:60vh;border:1px solid #ccd5df">
+                    <img [src]="figure.dataUrl" [alt]="'Image ' + (index + 1) + '. Read the caption for its description.'" [attr.aria-describedby]="'image-description-' + figure.id" style="width:auto;height:auto;max-width:none;object-fit:initial">
+                  </div>
+                }
+              </details>
+              <div class="figure-description">
+                <label class="mt-2" [for]="'figure-title-' + figure.id">Title (optional)</label>
+                <input [id]="'figure-title-' + figure.id" class="form-control" type="text" data-testid="investigation-image-title" [attr.aria-label]="'Title for image ' + (index + 1) + ': ' + figure.filename" aria-describedby="investigation-image-text-help" [placeholder]="figure.view" [ngModel]="figure.title || ''" (ngModelChange)="setImageText(figure.id, 'title', $event)" [disabled]="saving">
+                <label class="mt-2" [for]="'figure-caption-' + figure.id">Caption and accessible description — required for reports</label>
+                <textarea [id]="'figure-caption-' + figure.id" class="form-control" rows="3" data-testid="investigation-image-caption" [attr.lang]="figure.captionLanguage || 'en'" [attr.aria-label]="'Caption for image ' + (index + 1) + ': ' + figure.filename" [attr.aria-describedby]="'investigation-image-text-help' + (captionError(figure.id) ? ' figure-caption-error-' + figure.id : '')" [attr.aria-invalid]="!!captionError(figure.id)" placeholder="Describe what this image shows and any limitations." [ngModel]="figure.caption || ''" (ngModelChange)="setImageText(figure.id, 'caption', $event)" [disabled]="saving"></textarea>
+                @if (captionError(figure.id)) { <p class="text-danger" [id]="'figure-caption-error-' + figure.id">{{ captionError(figure.id) }}</p> }
+                <app-report-text-language [label]="'Caption language for image ' + (index + 1)" [language]="figure.captionLanguage" (languageChange)="setImageCaptionLanguage(figure.id, $event)" [disabled]="saving"></app-report-text-language>
+                <label class="mt-2" [for]="'figure-review-' + figure.id">
+                  <input type="checkbox" [id]="'figure-review-' + figure.id" data-testid="investigation-image-reviewed" [checked]="imageReviewed(figure)" (change)="setImageReview(figure.id, $any($event.target).checked)" [disabled]="saving || !hasReportCaption(figure)" [attr.aria-invalid]="!!reviewError(figure.id)" [attr.aria-describedby]="'investigation-image-text-help' + (reviewError(figure.id) ? ' figure-review-error-' + figure.id : '')">
+                  Image {{ index + 1 }} review: I checked this image and description. Important labels are readable, normal text meets 4.5:1 contrast, and essential meanings are available without color.
+                </label>
+                @if (reviewError(figure.id)) { <p class="text-danger" [id]="'figure-review-error-' + figure.id">{{ reviewError(figure.id) }}</p> }
+                <p class="muted">{{ imageReviewed(figure) ? 'Review recorded. Changing the title or caption requires review again.' : 'Add a meaningful caption, inspect the full-size image, and confirm review before exporting a report.' }} This author review does not certify Section 508 compliance.</p>
+              </div>
+              <div class="row-actions">
+                <button type="button" class="btn btn-light btn-sm" [attr.aria-label]="'Download image ' + (index + 1) + ' with description: ' + figure.filename" [disabled]="saving || !hasReportCaption(figure) || !imageReviewed(figure)" aria-describedby="investigation-image-text-help" (click)="downloadDescribedImage(figure.id)">Download with description</button>
+                <button type="button" class="btn btn-light btn-sm" [attr.aria-label]="'Download original image ' + (index + 1) + ': ' + figure.filename" [disabled]="saving" (click)="downloadImage(figure.id)">Download original</button>
+                <button type="button" class="btn btn-light btn-sm" data-testid="investigation-image-up" [attr.aria-label]="'Move image ' + (index + 1) + ' up: ' + figure.filename" [disabled]="saving || index === 0" (click)="moveImage(figure.id, -1)">Move up</button>
+                <button type="button" class="btn btn-light btn-sm" data-testid="investigation-image-down" [attr.aria-label]="'Move image ' + (index + 1) + ' down: ' + figure.filename" [disabled]="saving || index === workspace.figures.length - 1" (click)="moveImage(figure.id, 1)">Move down</button>
+                <button type="button" class="btn btn-light btn-sm" data-testid="investigation-image-remove" [attr.aria-label]="'Remove image ' + (index + 1) + ': ' + figure.filename" [disabled]="saving" (click)="removeImage(figure.id)">Remove</button>
+              </div>
+            </div>
+          </li>
+        } @empty {
+          <li class="muted">No exported images yet.</li>
+        }
+      </ol>
+    }
+  </details>
   <details data-testid="investigation-cohort-tools">
     <summary id="investigation-cohorts-title">Edit cohorts</summary>
   <section aria-labelledby="investigation-cohorts-title">
-    <p class="muted">Create a fixed cohort from selected nodes. Checked cohorts form a union for cohort calculations; filters do not change membership.</p>
+    <p class="muted">Create a fixed cohort from selected nodes, or filter the Nodes table and use its <strong>Create cohort</strong> button. Checked cohorts form a union for calculations; later filter changes do not change membership.</p>
     <div class="row-actions">
       <input class="form-control name" aria-label="New cohort name" placeholder="Cohort name" [(ngModel)]="cohortName">
       <button class="btn btn-primary btn-sm" (click)="createCohort()" data-testid="investigation-create-cohort">Create from selection</button>
@@ -68,12 +118,12 @@
     @for (cohort of workspace.cohorts; track cohort) {
       <div class="entry">
         <div class="row-actions">
-          <label><input type="checkbox" [attr.aria-label]="'Use cohort ' + cohort.name" [checked]="workspace.selectedCohortIds.includes(cohort.id)" (change)="toggleCohort(cohort.id, $any($event.target).checked)"> Use for calculations</label>
-          <input class="form-control name" aria-label="Cohort name" [ngModel]="cohortNameDrafts.get(cohort) ?? cohort.name" (ngModelChange)="cohortNameDrafts.set(cohort, $event)" (blur)="renameCohort(cohort)" [attr.aria-invalid]="cohortNameErrors.has(cohort)" [attr.aria-describedby]="cohortNameErrors.has(cohort) ? 'cohort-name-error-' + cohort.id : null" required>
+          <label><input type="checkbox" [attr.aria-label]="'Use cohort ' + cohortLabel(cohort)" [checked]="workspace.selectedCohortIds.includes(cohort.id)" (change)="toggleCohort(cohort.id, $any($event.target).checked)"> Use for calculations</label>
+          <input class="form-control name" [attr.aria-label]="'Rename cohort ' + cohortLabel(cohort)" data-testid="cohort-name" [ngModel]="cohortNameDrafts.get(cohort) ?? cohort.name" (ngModelChange)="cohortNameDrafts.set(cohort, $event)" (blur)="renameCohort(cohort)" [attr.aria-invalid]="cohortNameErrors.has(cohort)" [attr.aria-describedby]="cohortNameErrors.has(cohort) ? 'cohort-name-error-' + cohort.id : null" required>
           <span>{{ cohort.nodeIds.length }} members</span>
-          <button class="btn btn-light btn-sm" (click)="selectMembers(cohort)">Select members</button>
-          <button class="btn btn-light btn-sm" (click)="replaceMembership(cohort)">Replace from selection</button>
-          <button class="btn btn-light btn-sm" (click)="deleteCohort(cohort.id)">Delete</button>
+          <button class="btn btn-light btn-sm" [attr.aria-label]="'Select members of cohort ' + cohortLabel(cohort)" (click)="selectMembers(cohort)">Select members</button>
+          <button class="btn btn-light btn-sm" [attr.aria-label]="'Replace membership of cohort ' + cohortLabel(cohort) + ' from selection'" (click)="replaceMembership(cohort)">Replace from selection</button>
+          <button class="btn btn-light btn-sm" [attr.aria-label]="'Delete cohort ' + cohortLabel(cohort)" (click)="deleteCohort(cohort.id)">Delete</button>
         </div>
         @if (cohortNameErrors.get(cohort); as message) { <p role="alert" class="text-danger" [id]="'cohort-name-error-' + cohort.id">{{ message }}</p> }
         <small class="muted">ID: {{ cohort.id }}</small>
@@ -88,13 +138,13 @@
     @for (layer of workspace.edgeLayers; track layer.id; let index = $index) {
       <div class="entry">
         <div class="row-actions">
-          <label><input type="checkbox" [attr.aria-label]="'Enable layer ' + layer.name" [(ngModel)]="layer.enabled" (change)="changed(true)"> Enabled</label>
-          <input class="form-control name" aria-label="Layer name" [(ngModel)]="layer.name" (change)="changed(false, false)">
-          <input type="color" [attr.aria-label]="'Color for ' + layer.name" [value]="layer.color || '#94a3b8'" (input)="layer.color = $any($event.target).value; changed(true)">
-          <label>Opacity <input type="range" min="0" max="1" step="0.05" [value]="layer.opacity ?? 1" (change)="layerOpacity(layer, $any($event.target).value)"></label>
-          <button class="btn btn-light btn-sm" (click)="clearLayerStyle(layer)">Reset style</button>
-          <button class="btn btn-light btn-sm" aria-label="Move layer up" [disabled]="index === 0" (click)="moveLayer(layer, -1)">↑</button>
-          <button class="btn btn-light btn-sm" aria-label="Move layer down" [disabled]="index === workspace.edgeLayers.length - 1" (click)="moveLayer(layer, 1)">↓</button>
+          <label><input type="checkbox" [attr.aria-label]="'Enable layer ' + layerLabel(layer)" [(ngModel)]="layer.enabled" (change)="changed(true)"> Enabled</label>
+          <input class="form-control name" [attr.aria-label]="'Rename layer ' + layerLabel(layer)" data-testid="layer-name" [(ngModel)]="layer.name" (change)="changed(false, false)">
+          <input type="color" [attr.aria-label]="'Color for ' + layerLabel(layer)" [value]="layer.color || '#94a3b8'" (input)="layer.color = $any($event.target).value; changed(true)">
+          <label>Opacity <input type="range" [attr.aria-label]="'Opacity for layer ' + layerLabel(layer)" min="0" max="1" step="0.05" [value]="layer.opacity ?? 1" (change)="layerOpacity(layer, $any($event.target).value)"></label>
+          <button class="btn btn-light btn-sm" [attr.aria-label]="'Reset style for layer ' + layerLabel(layer)" (click)="clearLayerStyle(layer)">Reset style</button>
+          <button class="btn btn-light btn-sm" [attr.aria-label]="'Move layer ' + layerLabel(layer) + ' up'" [disabled]="index === 0" (click)="moveLayer(layer, -1)">↑</button>
+          <button class="btn btn-light btn-sm" [attr.aria-label]="'Move layer ' + layerLabel(layer) + ' down'" [disabled]="index === workspace.edgeLayers.length - 1" (click)="moveLayer(layer, 1)">↓</button>
         </div>
         <small class="muted">Source: {{ layer.source }}</small>
       </div>
@@ -112,18 +162,15 @@
       <label>Target <select class="form-control" aria-label="Note target type" [ngModel]="noteTargetType" (ngModelChange)="setNoteTargetType($event)"><option value="investigation">Investigation</option><option value="node">Node</option><option value="edge">Edge</option><option value="cohort">Cohort</option></select></label>
       @if (noteTargetType !== 'investigation') {
         <div class="name">
-          <p-multi-select data-testid="note-target-picker" ariaLabel="Choose note targets" ariaFilterLabel="Search note targets"
-            [options]="noteTargetOptions" [(ngModel)]="noteTargetIds" optionLabel="label" optionValue="id"
-            [filter]="true" filterBy="label,id" filterPlaceHolder="Search names or IDs" placeholder="Choose targets by name"
-            [showToggleAll]="false" [showClear]="true" [maxSelectedLabels]="2" selectedItemsLabel="{0} targets selected"
-            [virtualScroll]="noteTargetOptions.length > 100" [virtualScrollItemSize]="44"
-            [style]="{ width: '100%' }" [panelStyle]="{ maxWidth: 'min(720px, 95vw)' }" appendTo="body"
-            (onPanelShow)="noteTargetPickerOpen = true; refreshNoteTargets()" (onPanelHide)="noteTargetPickerOpen = false"></p-multi-select>
+          <app-report-checkbox-picker data-testid="note-target-picker" label="Note targets"
+            [options]="noteTargetOptions" [selectedIds]="noteTargetIds" (selectionChange)="noteTargetIds = $event"
+            (openChange)="noteTargetPickerOpen = $event; $event && refreshNoteTargets()"></app-report-checkbox-picker>
         </div>
       }
     </div>
     @if (noteTargetType !== 'investigation') { <p class="muted">Find targets by name or ID, including hidden items. A separate note is saved for each chosen target.</p> }
-    <textarea aria-label="New annotation" [(ngModel)]="noteText" placeholder="Investigation note"></textarea>
+    <textarea aria-label="New annotation" [attr.lang]="noteLanguage || 'en'" [(ngModel)]="noteText" placeholder="Investigation note"></textarea>
+    <app-report-text-language label="New note language" [language]="noteLanguage" (languageChange)="noteLanguage = $event" [disabled]="saving"></app-report-text-language>
     <button class="btn btn-primary btn-sm" (click)="addNote()">{{ noteTargetType !== 'investigation' && noteTargetIds.length > 1 ? 'Save notes (' + noteTargetIds.length + ')' : 'Save note' }}</button>
     <div id="investigation-note-review">
     <div class="row-actions">
@@ -134,11 +181,12 @@
     <p class="muted" role="status" aria-live="polite" data-testid="investigation-note-count">Showing {{ filteredNotes.length }} of {{ workspace.annotations.length }} notes. All notes are included when saving.</p>
     @for (entry of filteredNotes; track entry.note) {
       @let note = entry.note;
-      <div class="entry">
-        <label>{{ entry.targetLabel }} @if (!entry.linked) { <strong class="text-warning">Unlinked note</strong> }</label>
-        <textarea [attr.aria-label]="'Edit note ' + note.id" [ngModel]="noteDrafts.get(note) ?? note.text" (ngModelChange)="noteDrafts.set(note, $event)" (blur)="updateNote(note)" [attr.aria-invalid]="noteErrors.has(note)" [attr.aria-describedby]="noteErrors.has(note) ? 'note-text-error-' + note.id : null"></textarea>
+      <div class="entry" role="group" [attr.aria-labelledby]="'note-heading-' + note.id">
+        <h3 class="h6" [id]="'note-heading-' + note.id">Note {{ entry.number }} · {{ entry.targetLabel }} @if (!entry.linked) { <strong class="text-warning">Unlinked note</strong> }</h3>
+        <textarea data-testid="edit-investigation-note" [attr.lang]="note.language || 'en'" [attr.data-note-id]="note.id" [attr.aria-label]="'Edit note ' + entry.number + ' for ' + entry.targetLabel" [ngModel]="noteDrafts.get(note) ?? note.text" (ngModelChange)="noteDrafts.set(note, $event)" (blur)="updateNote(note)" [attr.aria-invalid]="noteErrors.has(note)" [attr.aria-describedby]="noteErrors.has(note) ? 'note-text-error-' + note.id : null"></textarea>
         @if (noteErrors.get(note); as message) { <p role="alert" class="text-danger" [id]="'note-text-error-' + note.id">{{ message }}</p> }
-        <div class="row-actions"><small class="muted">Updated {{ note.updatedAt }}</small><button class="btn btn-light btn-sm" (click)="deleteNote(note.id)">Delete note</button></div>
+        <app-report-text-language [label]="'Language for note ' + entry.number" [language]="note.language" (languageChange)="setNoteLanguage(note, $event)" [disabled]="saving"></app-report-text-language>
+        <div class="row-actions"><small class="muted">Updated {{ note.updatedAt }}</small><button class="btn btn-light btn-sm" [attr.aria-label]="'Delete note ' + entry.number + ' for ' + entry.targetLabel" (click)="deleteNote(note.id)">Delete note</button></div>
       </div>
     } @empty {
       <p class="muted">{{ workspace.annotations.length ? 'No notes match these filters.' : 'No notes saved yet.' }}</p>
@@ -149,17 +197,46 @@
   <details data-testid="investigation-calculation-tools" (toggle)="setCalculationsOpen($any($event.currentTarget).open)">
     <summary id="investigation-calculations-title">Run or change calculations</summary>
   <section aria-labelledby="investigation-calculations-title">
-    <p class="muted">Full and cohort scopes ignore display filters and retain enabled relationship layers and applicable analysis settings. Visible scope uses the current filtered graph. Each run captures its inputs before starting.</p>
+    <div class="mb-3" data-testid="investigation-cohort-selection">
+      <app-report-checkbox-picker data-testid="investigation-cohort-picker" label="Cohorts for calculations"
+        [options]="cohortOptions" [selectedIds]="workspace.selectedCohortIds" (selectionChange)="setSelectedCohorts($event)"
+        [disabled]="saving || !cohortOptions.length"></app-report-checkbox-picker>
+      <p class="muted mt-2" data-testid="investigation-cohort-selection-summary" role="status" aria-live="polite">{{ workspace.selectedCohortIds.length }} cohort{{ workspace.selectedCohortIds.length === 1 ? '' : 's' }} selected · {{ selectedCohortNodeCount }} unique node{{ selectedCohortNodeCount === 1 ? '' : 's' }}. Used by “Selected cohorts combined.” Overlapping members count once, including hidden nodes.</p>
+      @if (!cohortOptions.length) { <p class="muted">Save filtered rows as a cohort in the Nodes table, or create one under Edit cohorts.</p> }
+    </div>
+    <p class="muted">Full and cohort scopes ignore display filters and retain enabled relationship layers and applicable analysis settings. Visible scope uses the current filtered graph. Choose individual cohorts to keep and compare their results; each run captures its inputs before starting.</p>
     @for (operation of operations; track operation.id) {
       <div class="scope-row">
         <label [for]="'scope-' + operation.id">{{ operation.label }}</label>
-        <select class="form-control" [id]="'scope-' + operation.id" [ngModel]="scope(operation.id)" (ngModelChange)="setScope(operation.id, $event)"><option value="full">Full</option><option value="visible">Visible</option><option value="cohort">Cohort</option></select>
-        <small>{{ previews[operation.id] }} @if (workspace.calculations[operation.id]; as run) { <br>Saved result: {{ run.status }} · {{ run.completedAt }} }</small>
-        <button class="btn btn-light btn-sm" [disabled]="!!running" (click)="run(operation.id)">{{ running === operation.id ? 'Running…' : 'Run' }}</button>
+        <div>
+        <select class="form-control" [id]="'scope-' + operation.id" [disabled]="saving || !!running" [attr.aria-describedby]="'preview-' + operation.id" [ngModel]="scope(operation.id)" (ngModelChange)="setScope(operation.id, $event)"><option value="full">Full</option><option value="visible">Visible</option><option value="cohort">Cohort</option></select>
+        @if (scope(operation.id) === 'cohort') {
+          <label class="muted mt-2" [for]="'calculation-cohort-' + operation.id">Cohort for {{ operation.label }}</label>
+          <select class="form-control" [id]="'calculation-cohort-' + operation.id" [disabled]="saving || !!running" [attr.aria-describedby]="'preview-' + operation.id" [ngModel]="calculationCohort(operation.id)" (ngModelChange)="setCalculationCohort(operation.id, $event)">
+            <option value="">Selected cohorts combined</option>
+            @for (cohort of cohortOptions; track cohort.id) { <option [value]="cohort.id">{{ cohort.label }}</option> }
+          </select>
+        }
+        </div>
+        <small [id]="'preview-' + operation.id">{{ previews[operation.id] }} @if (savedResult(operation.id); as run) { <br>Saved result: {{ run.status }} · {{ run.completedAt }} }</small>
+        <button class="btn btn-light btn-sm" [disabled]="saving || !!running" [attr.aria-label]="'Run ' + operation.label" [attr.aria-describedby]="'preview-' + operation.id" (click)="run(operation.id)">{{ running === operation.id ? 'Running…' : 'Run' }}</button>
         @if (outcome(operation.id); as attempt) {
           @if (attempt.status !== 'completed' && attempt.status !== 'running') {
             <p style="grid-column: 1 / -1; margin: 0" data-testid="investigation-run-outcome">Last attempt {{ attempt.status }}: {{ attempt.reason }}</p>
           }
+        }
+        @if (cohortComparisons[operation.id]; as comparison) {
+          <details class="cohort-comparison" data-testid="investigation-cohort-comparison">
+            <summary>Compare saved cohort results for {{ operation.label }} ({{ comparison.cohorts.length }})</summary>
+            <p class="muted">Latest successful result for each individually chosen cohort. Failed runs keep the previous result. Exact inputs and outputs are included in saved sessions and reports.</p>
+            <div class="cohort-comparison-scroll" role="region" tabindex="0" [attr.aria-labelledby]="'cohort-comparison-' + operation.id">
+              <table class="table table-striped">
+                <caption [id]="'cohort-comparison-' + operation.id">{{ operation.label }}: saved results by cohort</caption>
+                <thead><tr><th scope="col">Finding</th>@for (cohort of comparison.cohorts; track cohort.id) { <th scope="col">{{ cohort.label }}</th> }</tr></thead>
+                <tbody>@for (row of comparison.rows; track row.label) { <tr><th scope="row">{{ row.label }}</th>@for (value of row.values; track $index) { <td>{{ value }}</td> }</tr> }</tbody>
+              </table>
+            </div>
+          </details>
         }
       </div>
     }

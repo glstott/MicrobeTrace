@@ -32,7 +32,7 @@ describe('Journey Flow - Map zipcode rendering and threshold round-trip', () => 
     setMapNodeCollapsing('Off');
     cy.closeSettingsPane('Geospatial Settings');
 
-    cy.get('#tool-btn-container-map a[title="Nodes without Location Data"]')
+    cy.get('#tool-btn-container-map button[title="Nodes without Location Data"]')
       .should('contain.text', String(EXCLUDED_NODE_IDS.length))
       .click({ force: true });
 

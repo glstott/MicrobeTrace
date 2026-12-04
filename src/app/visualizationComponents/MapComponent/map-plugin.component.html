@@ -16,16 +16,16 @@
 
 <div id="tool-btn-container-map" class="tool-btn-container m-portlet">
     <span style="overflow: visible; position: relative; width: 110px;">
-        <a title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+        <button type="button" title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Settings"><i class="flaticon-settings primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-        <a title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></a>
+        <button type="button" appExportTrigger aria-label="Export Map" title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-        <a id="centerMapButton" title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()"><i class="flaticon-eye primary"></i></a>
+        <button type="button" id="centerMapButton" title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()" aria-label="Center Screen"><i class="flaticon-eye primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-        <a data-testid="map-nodes-without-location-button" title="Nodes without Location Data" aria-label="Nodes without Map Location Data" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" [ngStyle]="{ color: nodesWithoutLoc.length === 0 ? '#005DAA': 'red' }" (click)="showPopup()">{{ nodesWithoutLoc.length }}</a>
+        <button type="button" data-testid="map-nodes-without-location-button" title="Nodes without Location Data" aria-label="Nodes without Map Location Data" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" [ngStyle]="{ color: nodesWithoutLoc.length === 0 ? '#005DAA': 'red' }" (click)="showPopup()">{{ nodesWithoutLoc.length }}</button>
     </span>
 </div>
 <div #mapContainer class="map-container">
@@ -130,7 +130,7 @@
 
 @if (viewActive) {
   <p-dialog id="map-settings-pane" [position]="NodeMapSettingsExportDialogSettings.mapRight" [(visible)]="NodeMapSettingsExportDialogSettings.isVisible"
-    header="Geospatial Settings" [contentStyle]="{'max-height': '70vh'}" appendTo="body">
+    header="Geospatial Settings" [contentStyle]="{'max-height': '70vh'}" appendTo="body" closeAriaLabel="Close Geospatial Settings" styleClass="view-settings-dialog">
     <tabset class="tab-container tabbable-line">
       <tab heading="{{'Data' | localize}}" customClass="m-tabs__item">
         <!-- <div class="form-group row">
@@ -653,7 +653,7 @@
 
 
 @if (viewActive) {
-  <p-dialog id="network-export-modal" [(visible)]="ShowGEOMapExportPane" header="Export Geospatial Data"
+  <p-dialog appExportDialog closeAriaLabel="Close Export Geospatial Data" styleClass="report-export-dialog" id="network-export-modal" [(visible)]="ShowGEOMapExportPane" header="Export Geospatial Data"
     (onHide)="onCloseExport()" appendTo="body">
     <div class="modal-dialog" role="document">
       <div class="modal-content">
@@ -664,11 +664,11 @@
           <div class="form-group row">
             <div class="col-8">
               <input type="text" id="map-export-filename" class="form-control form-control-sm"
-                placeholder="Filename" [(ngModel)]="SelectedNetworkExportFilenameVariable">
+                placeholder="Filename" [(ngModel)]="SelectedNetworkExportFilenameVariable" aria-label="Filename for Export Geospatial Data">
               </div>
               <div class="col-3">
                 <p-select id="map-export-filetype" [options]="NetworkExportFileTypeList" appendTo="body"
-                [(ngModel)]="SelectedNetworkExportFileTypeListVariable"></p-select>
+                [(ngModel)]="SelectedNetworkExportFileTypeListVariable" ariaLabel="Export Geospatial Data format" panelStyleClass="report-export-options"></p-select>
               </div>
             </div>
             <div>
@@ -722,7 +722,7 @@
       <div id="mapTooltip"></div>
 
       @if (viewActive) {
-        <p-dialog header="Excluded Nodes" [(visible)]="showPopupMessage" [style]="{ 'width': '35rem', 'max-height': '40rem' }">
+        <p-dialog header="Excluded Nodes" [(visible)]="showPopupMessage" [style]="{ 'width': '35rem', 'max-height': '40rem' }" closeAriaLabel="Close Excluded Nodes">
           @if (nodesWithoutLoc.length == 0) {
             <span class="text-surface-500 dark:text-surface-400 block mb-8">All nodes contain map location data.</span>
           } @else {

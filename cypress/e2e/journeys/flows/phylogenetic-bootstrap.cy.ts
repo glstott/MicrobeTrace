@@ -17,7 +17,7 @@ type WinWithMT = Window & {
 };
 
 const SELECTORS = {
-  settingsButton: '#tool-btn-container-phylo a[title="Settings"]',
+  settingsButton: '#tool-btn-container-phylo button[title="Settings"]',
   internalNodeLabels: '#phylocanvas svg g.tidytree-node-internal text',
 };
 const BOOTSTRAP_CONFIRMATION_TEXT = 'Bootstrap support generates replicate trees by resampling columns from the alignment';

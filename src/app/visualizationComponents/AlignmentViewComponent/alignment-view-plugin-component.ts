@@ -1772,7 +1772,7 @@ export class AlignmentViewComponent extends BaseComponentDirective implements On
       await Promise.all([iTop.decode(), iMain.decode()]);
       ctx.drawImage(iTop, 0, 0); ctx.drawImage(iMain, 0, 140);
       await imageExport.save(exportCanvas.toDataURL("image/png"), this.AlignmentExportFileName + '.png');
-    } catch (error) { imageExport.cancel(); this.exportService.failExport(); console.error('Alignment image export failed', error); }
+    } catch (error) { imageExport.cancel(); this.exportService.failExport(error instanceof Error ? error.message : undefined); console.error('Alignment image export failed', error); }
   }
 
   /**
@@ -1798,7 +1798,7 @@ export class AlignmentViewComponent extends BaseComponentDirective implements On
         const content = this.exportService.unparseSVG(top);
         const blob = new Blob([content], { type: 'image/svg+xml;charset=utf-8' });
         await imageExport.save(blob, this.AlignmentExportFileName + '.svg');
-      } catch (error) { imageExport.cancel(); this.exportService.failExport(); console.error('Alignment image export failed', error); }
+      } catch (error) { imageExport.cancel(); this.exportService.failExport(error instanceof Error ? error.message : undefined); console.error('Alignment image export failed', error); }
     }
     $("body").css("cursor", "default");
   }

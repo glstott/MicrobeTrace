@@ -1,13 +1,13 @@
   <div class="crosstab-wrapper">
-  <div id="tool-btn-container" class="m-portlet">
+  <div id="tool-btn-container-crosstab" class="m-portlet tool-btn-container">
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a data-testid="crosstab-settings-button" title="Open Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+      <button type="button" data-testid="crosstab-settings-button" title="Open Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Open Settings"><i class="flaticon-settings primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a data-testid="crosstab-export-button" title="Export Crosstab Data" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></a>
+      <button type="button" appExportTrigger aria-label="Export Crosstab" data-testid="crosstab-export-button" title="Export Crosstab Data" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a data-testid="crosstab-pivot-button" title="Pivot Crosstab" class="btn btn-clean btn-icon btn-icon-md" style="float:left; padding: 2px 5px 3px 5px" (click)="pivotCrosstab()">
+      <button type="button" data-testid="crosstab-pivot-button" title="Pivot Crosstab" class="btn btn-clean btn-icon btn-icon-md" style="float:left; padding: 2px 5px 3px 5px" (click)="pivotCrosstab()" aria-label="Pivot Crosstab">
         <svg fill="none" width="20px" height="20px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg" version="1.1" xmlns:xlink="http://www.w3.org/1999/xlink">
           <path d="M35.5 20 H20 V35.5" stroke="#005DAA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
           <path d="M15.5 31.5 L20 36 L24.5 31.5" stroke="#005DAA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"></path>
@@ -15,16 +15,16 @@
           <path d="M10 4L10 44" stroke="#005DAA" stroke-width="2" stroke-linecap="round"></path>
           <path d="M4 10.0378L44 10" stroke="#005DAA" stroke-width="2" stroke-linecap="round"></path>
         </svg>
-      </a>
+      </button>
     </span>
     <!--span style="overflow: visible; position: relative; width: 110px;">
-    <a title="Pivot Crosstab" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="pivotCrosstab()">
+    <button type="button" title="Pivot Crosstab" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="pivotCrosstab()" aria-label="Pivot Crosstab">
       <svg width="14px" height="14px" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
         <path stroke="#005DAA" d="M20.92,6.62a1,1,0,0,0-.21-.33l-3-3a1,1,0,0,0-1.42,1.42L17.59,6H9A3,3,0,0,0,6,9v8.59l-1.29-1.3a1,1,0,0,0-1.42,1.42l3,3a1,1,0,0,0,.33.21.94.94,0,0,0,.76,0,1,1,0,0,0,.33-.21l3-3a1,1,0,0,0-1.42-1.42L8,17.59V9A1,1,0,0,1,9,8h8.59l-1.3,1.29a1,1,0,0,0,0,1.42,1,1,0,0,0,1.42,0l3-3a1,1,0,0,0,.21-.33A1,1,0,0,0,20.92,6.62Z"/>
-      </svg></a>
+      </svg></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Pivot Crosstab" class="btn btn-clean btn-icon btn-icon-md" style="float:left; padding: 2px 5px 3px 5px" (click)="pivotCrosstab()">
+      <button type="button" title="Pivot Crosstab" class="btn btn-clean btn-icon btn-icon-md" style="float:left; padding: 2px 5px 3px 5px" (click)="pivotCrosstab()" aria-label="Pivot Crosstab">
         <svg fill="none" width="20px" height="20px" viewBox="0 0 48 48" xmlns="http://www.w3.org/2000/svg">
           <path d="M18.0088 34.0083H33.5005V18.0083" stroke="#005DAA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
           <path d="M22.5 38.5L21 37L18 34L21 31L22.5 29.5" stroke="#005DAA" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
@@ -32,7 +32,7 @@
           <path d="M10 4L10 44" stroke="#005DAA" stroke-width="2" stroke-linecap="round"/>
           <path d="M4 10.0378L44 10" stroke="#005DAA" stroke-width="2" stroke-linecap="round"/>
         </svg>
-      </a>
+      </button>
     </span-->
   </div>
 
@@ -87,15 +87,15 @@
 
   @if (viewActive) {
     <p-dialog id="crosstab-settings-pane" data-testid="crosstab-settings-dialog" [(visible)]="settingsOpen"
-      header="Crosstab Settings" [contentStyle]="{'max-height': '70vh', 'width': '400px'}" appendTo="body">
+      header="Crosstab Settings" [contentStyle]="{'max-height': '70vh', 'width': '400px'}" appendTo="body" closeAriaLabel="Close Crosstab Settings" styleClass="view-settings-dialog">
       <div class="form-group row" title="">
-        <div class="col-3"><a>X</a></div>
+        <div class="col-3"><label for="crosstab-x-variable">X</label></div>
         <div class="col-9">
           <p-select id="crosstab-x-variable" [options]="fieldList"  class="width-percent-100" [(ngModel)]="xVariable" (ngModelChange)="onDataChange()" appendTo="body"></p-select>
         </div>
       </div>
       <div class="form-group row" title="">
-        <div class="col-3"><a>Y</a></div>
+        <div class="col-3"><label for="crosstab-y-variable">Y</label></div>
         <div class="col-9">
           <p-select id="crosstab-y-variable" [options]="fieldList" class="width-percent-100" [(ngModel)]="yVariable" (ngModelChange)="onDataChange()" appendTo="body"></p-select>
         </div>
@@ -116,22 +116,24 @@
   }
 
   @if (viewActive) {
-    <p-dialog data-testid="crosstab-export-dialog" [(visible)]="exportOpen" header="Export Crosstab" appendTo="body">
+    <p-dialog appExportDialog closeAriaLabel="Close Export Crosstab" styleClass="report-export-dialog" data-testid="crosstab-export-dialog" [(visible)]="exportOpen" header="Export Crosstab" appendTo="body">
+      @if (exporting) { <p role="status">Preparing Crosstab export…</p> }
+      @if (exportError) { <p role="alert" class="crosstab-export-error">{{ exportError }}</p> }
       <div class="modal-dialog" role="document">
         <div class="modal-content">
           <div class="modal-body" style='width: 400px; height: 100%;'>
             <div class="form-group row">
               <div class="col-8">
-                <input id="crosstab-export-filename" type="text" style="height:42px" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="SelectedCrossTabExportFilename">
+                <input id="crosstab-export-filename" type="text" style="height:42px" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="SelectedCrossTabExportFilename" aria-label="Filename for Export Crosstab">
               </div>
               <div class="col-4">
-                <p-select id="crosstab-export-filetype" [options]="CrossTabExportFileTypeList" [(ngModel)]="SelectedCrossTabExportFileType" appendTo="body"></p-select>
+                <p-select id="crosstab-export-filetype" [options]="CrossTabExportFileTypeList" [(ngModel)]="SelectedCrossTabExportFileType" appendTo="body" ariaLabel="Export Crosstab format" panelStyleClass="report-export-options"></p-select>
               </div>
             </div>
           </div>
           <div class="modal-footer">
             <button type="button" class="btn btn-error" (click)="exportOpen = !exportOpen">Cancel</button>
-            <button id="crosstab-export-submit" type="button" class="btn btn-primary" (click)="exportVisualization()">Export</button>
+            <button id="crosstab-export-submit" type="button" class="btn btn-primary" [disabled]="exporting" (click)="exportVisualization()">Export</button>
           </div>
         </div><!-- /.modal-dialog -->
       </div>

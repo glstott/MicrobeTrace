@@ -3,6 +3,7 @@ import {
   InvestigationWorkspace, INVESTIGATION_OPERATIONS, investigationChecksum, investigationNodeId, investigationEdgeId,
   investigationEndpointId, investigationOutputSummary, investigationCopy, investigationEvidencePath, canonicalInvestigationJson,
 } from './investigation-state';
+import { investigationResults, summarizeCohortResults, validateCohortResults } from './investigation-cohort-results';
 
 const object = (value: any) => value && typeof value === 'object' && !Array.isArray(value);
 const ids = (value: any) => Array.isArray(value) && value.every(id => typeof id === 'string' && !!id);
@@ -28,7 +29,7 @@ export function validateFigureEvidence(archives: InvestigationWorkspace['figureE
       || !same(context.selectedCohortIds, evidence.selectedCohortIds)
       || !Array.isArray(evidence.edgeLayers) || !object(evidence.calculations)
       || !same(context.enabledLayerIds, evidence.edgeLayers.filter(layer => layer.enabled).map(layer => layer.id))
-      || !same(context.calculationIds, Object.values(evidence.calculations).map(run => run?.id))) throw new Error('A figure does not match its supporting records.');
+      || !same(context.calculationIds, investigationResults(evidence).map(run => run?.id))) throw new Error('A figure does not match its supporting records.');
     referenced.add(figure.evidenceId);
   }
   for (const [id, evidence] of Object.entries(archives)) {
@@ -51,7 +52,9 @@ export function validateFigureEvidence(archives: InvestigationWorkspace['figureE
       || (layer.opacity !== undefined && (!Number.isFinite(layer.opacity) || layer.opacity < 0 || layer.opacity > 1)))) throw new Error('A historical figure relationship layer is invalid.');
     if (Object.entries(evidence.scopes).some(([operation, scope]) => !operations.has(operation) || !['full', 'visible', 'cohort'].includes(scope))) throw new Error('A historical figure calculation scope is invalid.');
     const runIds = new Set<string>();
-    for (const [operation, run] of Object.entries(evidence.calculations)) {
+    validateCohortResults(evidence, operations, cohorts);
+    for (const run of investigationResults(evidence)) {
+      const operation = run.operation;
       if (!run || !operations.has(operation) || operation !== run.operation || !run.id || runIds.has(run.id)
         || !['completed', 'stale'].includes(run.status) || !['full', 'visible', 'cohort'].includes(run.scope)
         || !ids(run.nodeIds) || !ids(run.edgeIds) || !ids(run.cohortIds) || !object(run.parameters)
@@ -69,7 +72,7 @@ export async function verifyFigureEvidence(archives: InvestigationWorkspace['fig
   for (const [id, evidence] of Object.entries(archives || {})) {
     if (await investigationChecksum(evidence) !== id) throw new Error('The figure supporting-record checksum does not match its contents.');
     checksums.set(id, await investigationChecksum(evidence.data));
-    for (const run of Object.values(evidence.calculations)) {
+    for (const run of investigationResults(evidence)) {
       const { __scopeOptions, ...parameters } = run.parameters;
       if (await investigationChecksum({ inputs: run.inputs, parameters }) !== run.inputChecksum) throw new Error('A figure calculation input checksum does not match its retained inputs.');
     }
@@ -90,5 +93,7 @@ export async function summarizeFigureEvidence(id: string, evidence: Investigatio
       return { name: String(file.name ?? 'Unnamed input'), sha256: contents === undefined ? 'not recorded' : await investigationChecksum(contents),
         representation: contents === undefined ? 'not recorded' : 'canonical saved content (including binary encoding)' };
     })), cohorts: evidence.cohorts, selectedCohortIds: evidence.selectedCohortIds, edgeLayers: evidence.edgeLayers,
-    scopes: evidence.scopes, calculations });
+    scopes: evidence.scopes, calculations,
+    ...(evidence.calculationCohorts !== undefined ? { calculationCohorts: evidence.calculationCohorts } : {}),
+    ...(evidence.cohortResults !== undefined ? { cohortResults: await summarizeCohortResults(evidence.cohortResults) } : {}) });
 }

@@ -133,6 +133,9 @@ export async function benchmarkInvestigationReport(win: Window & { commonService
       const blob = await generatedImage(win, scenario, index); imageBytes += blob.size;
       const start = win.performance.now();
       await component.exportService.beginImageExport('2D Network', { benchmark: scenario.id, image: index }).record(blob, `synthetic-${index + 1}.png`);
+      common.session.investigation.figures[index].caption = `Synthetic performance image ${index + 1}: seeded random pixel noise, not an analytical visualization. No legend or epidemiological meaning is implied.`;
+      const retained = common.session.investigation.figures[index];
+      retained.accessibilityReview = win.JSON.parse(JSON.stringify({ reviewedAt: new Date().toISOString(), imageSha256: retained.sha256, title: retained.title || '', caption: retained.caption }));
       retainMs += win.performance.now() - start;
       progress('images', index + 1);
     }

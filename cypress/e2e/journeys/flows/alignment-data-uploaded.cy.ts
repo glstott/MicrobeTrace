@@ -113,7 +113,7 @@ describe('Journey Flow - Alignment uploaded data controls', () => {
         expect(alignment.lengthString, 'length string').to.equal('51 nt');
       });
 
-      cy.contains('#tool-btn-container', 'Position: 10-60').should('be.visible');
+      cy.contains('#tool-btn-container-alignmentview', 'Position: 10-60').should('be.visible');
 
       cy.get('#alignmentTop svg text').then(($texts) => {
         const visibleTicks = [...$texts].map((node) => String(node.textContent || '').trim());

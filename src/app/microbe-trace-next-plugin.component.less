@@ -55,6 +55,21 @@
   }
 }
 
+#top-toolbar {
+  flex-wrap: wrap;
+  height: auto;
+  min-height: 64px;
+  padding-top: 4px;
+  padding-bottom: 4px;
+
+  .menu-items {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-top: 0;
+  }
+}
+
 .partner-dataset-name {
   border-left: 1px solid rgba(255, 255, 255, 0.45);
   display: inline-block;
@@ -127,7 +142,7 @@
   position: absolute;
   width: 100%;
   z-index: 10;
-  background-color: #f00;
+  background-color: #a11c2f;
   color: #fff;
   font-weight: 600;
   font-size: 14px;
@@ -183,6 +198,8 @@
 
 #search-form {
   display: none;
+  flex-shrink: 0;
+  max-width: 100%;
   float: right;
   z-index: 2;
   position: relative;
@@ -1373,7 +1390,7 @@ label.disabled {
 
 @media (prefers-reduced-motion: reduce) {
   .export-progress-spinner {
-    animation-duration: 1.8s;
+    animation: none;
   }
 
   .export-progress-value {
@@ -1385,3 +1402,14 @@ label.disabled {
 #local-session-unavailable-dialog {
   z-index: 1400;
 }
+
+// Local report/save/cohort palette; avoid changing unrelated view styles.
+.report-feature-dialog, .report-cohort-dialog {
+  color: #203345;
+  .btn-primary { background: #145976; border-color: #145976; color: #fff; }
+  .btn-link { color: #145976; }
+  .text-danger { color: #a11c2f!important; }
+  :is(button,input,select,textarea,a):focus-visible { outline: 3px solid #145976; outline-offset: 3px; }
+}
+.report-save-options .p-select-option { color: #203345; }
+.report-save-options .p-select-option.p-select-option-selected { color: #173d55; background: #e1edf2; }

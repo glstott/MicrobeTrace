@@ -37,6 +37,7 @@ export interface InvestigationAnnotation {
   id: string;
   target: { type: 'investigation' | 'node' | 'edge' | 'cohort'; id?: string };
   text: string;
+  language?: string;
   createdAt: string;
   updatedAt: string;
 }
@@ -53,6 +54,9 @@ export interface InvestigationFigure {
   /** Optional author-written report text; independent of the original image and analytical records. */
   title?: string;
   caption?: string;
+  captionLanguage?: string;
+  /** Author review of these exact pixels and description; not a compliance certification. */
+  accessibilityReview?: { reviewedAt: string; imageSha256: string; title: string; caption: string; captionLanguage?: string };
   mimeType: 'image/png' | 'image/jpeg' | 'image/svg+xml';
   dataUrl: string;
   sha256: string;
@@ -88,6 +92,8 @@ export interface InvestigationFigureEvidence {
   edgeLayers: InvestigationLayer[];
   scopes: Partial<Record<InvestigationOperation, CalculationScope>>;
   calculations: Partial<Record<InvestigationOperation, InvestigationCalculation>>;
+  calculationCohorts?: Partial<Record<InvestigationOperation, string>>;
+  cohortResults?: InvestigationCalculation[];
 }
 export type InvestigationCalculationSummary = Omit<InvestigationCalculation, 'inputs' | 'output'> & { outputChecksum: string; outputSummary?: InvestigationOutputSummary };
 export interface InvestigationFigureEvidenceSummary {
@@ -100,12 +106,16 @@ export interface InvestigationFigureEvidenceSummary {
   edgeLayers: InvestigationLayer[];
   scopes: Partial<Record<InvestigationOperation, CalculationScope>>;
   calculations: Partial<Record<InvestigationOperation, InvestigationCalculationSummary>>;
+  calculationCohorts?: Partial<Record<InvestigationOperation, string>>;
+  cohortResults?: InvestigationCalculationSummary[];
 }
 export interface InvestigationCalculation {
   id: string;
   operation: InvestigationOperation;
   scope: CalculationScope;
   cohortIds: string[];
+  /** Names at run time, retained if a cohort is renamed or deleted. */
+  cohortNames?: string[];
   nodeIds: string[];
   edgeIds: string[];
   parameters: Record<string, any>;
@@ -133,13 +143,26 @@ export interface InvestigationChangeBaseline {
   selection: string;
   tree: string;
 }
+/** Optional author-written context, separate from recorded analytical results. */
+export interface InvestigationReportDetails {
+  title?: string;
+  summary?: string;
+  summaryLanguage?: string;
+  /** Explicit author decision; applies only to the exact retained image descriptions. */
+  accessibilityOverride?: { reason: string; acknowledgedAt: string; figureState: string };
+}
 export interface InvestigationWorkspace {
+  report?: InvestigationReportDetails;
   cohorts: InvestigationCohort[];
   selectedCohortIds: string[];
   edgeLayers: InvestigationLayer[];
   annotations: InvestigationAnnotation[];
   scopes: Partial<Record<InvestigationOperation, CalculationScope>>;
   calculations: Partial<Record<InvestigationOperation, InvestigationCalculation>>;
+  /** Named cohort for each operation; absent means the selected cohorts' union. */
+  calculationCohorts?: Partial<Record<InvestigationOperation, string>>;
+  /** Latest successful independent run per operation/cohort, including historical inputs. */
+  cohortResults?: InvestigationCalculation[];
   viewStates: InvestigationViewStates;
   figures?: InvestigationFigure[];
   figureEvidence?: Record<string, InvestigationFigureEvidence>;
@@ -170,10 +193,11 @@ export interface InvestigationManifest {
   counts: { nodes: number; edges: number; visibleNodes: number; visibleEdges: number };
   /** Resolution at capture time, including edge targets omitted from this compact manifest. */
   annotationResolution?: Record<string, boolean>;
-  investigation: Omit<InvestigationState, 'calculations' | 'figures' | 'figureEvidence'> & {
+  investigation: Omit<InvestigationState, 'calculations' | 'cohortResults' | 'figures' | 'figureEvidence'> & {
     figures?: InvestigationFigureSummary[];
     figureEvidence?: Record<string, InvestigationFigureEvidenceSummary>;
     calculations: Partial<Record<InvestigationOperation, InvestigationCalculationSummary>>;
+    cohortResults?: InvestigationCalculationSummary[];
   };
   historicalProvenance: 'recorded' | 'not recorded';
 }
@@ -220,7 +244,17 @@ export function createInvestigationWorkspace(): InvestigationWorkspace {
   return { cohorts: [], selectedCohortIds: [], edgeLayers: [], annotations: [], scopes: {}, calculations: {}, viewStates: {}, figures: [], figureEvidence: {} };
 }
 export function investigationEvidencePath(id: string): string { return `figure-evidence/${id}.json`; }
-export function investigationFigurePath(figure: Pick<InvestigationFigure, 'id' | 'mimeType'>): string {
+/** Keep the chosen basename; each stable ID gets a folder so repeated names never overwrite images. */
+export function investigationFigurePath(figure: Pick<InvestigationFigure, 'id' | 'mimeType' | 'filename'>): string {
+  const fallback = investigationLegacyFigurePath(figure).split('/').pop()!;
+  let filename = String(figure.filename || '').split(/[/\\]/).pop()!
+    .replace(/[<>:"|?*\u0000-\u001f\u007f]/g, '_').replace(/[. ]+$/g, '');
+  if (!filename || /^\.+$/.test(filename)) filename = fallback;
+  if (/^(con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(filename)) filename = '_' + filename;
+  return `figures/${figure.id}/${filename}`;
+}
+/** Schema 4/5 files saved before chosen filenames were retained must still validate unchanged. */
+export function investigationLegacyFigurePath(figure: Pick<InvestigationFigure, 'id' | 'mimeType'>): string {
   return `figures/${figure.id}.${figure.mimeType === 'image/svg+xml' ? 'svg' : figure.mimeType === 'image/jpeg' ? 'jpeg' : 'png'}`;
 }
 export function investigationFigureSummary(figure: InvestigationFigure): InvestigationFigureSummary {
@@ -356,9 +390,10 @@ export function investigationDistanceSourceEnabled(session: any, workspace: Inve
 }
 
 export function resolveInvestigationInputs(session: any, workspace: InvestigationWorkspace, operation: InvestigationOperation,
-  options: { sequence?: boolean; sweep?: boolean; unpruned?: boolean; nodes?: any[]; allowEmpty?: boolean } = {}): ResolvedInvestigationInputs {
-  const scope = investigationScope(workspace, operation);
-  const cohortIds = scope === 'cohort' ? [...workspace.selectedCohortIds] : [];
+  options: { sequence?: boolean; sweep?: boolean; unpruned?: boolean; nodes?: any[]; allowEmpty?: boolean; cohortId?: string } = {}): ResolvedInvestigationInputs {
+  const scope = options.cohortId !== undefined ? 'cohort' : investigationScope(workspace, operation);
+  const target = options.cohortId ?? workspace.calculationCohorts?.[operation];
+  const cohortIds = scope === 'cohort' ? target !== undefined ? [target] : [...workspace.selectedCohortIds] : [];
   const members = new Set<string>();
   for (const id of cohortIds) {
     const cohort = workspace.cohorts.find(item => item.id === id);

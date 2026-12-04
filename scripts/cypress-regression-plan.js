@@ -9,7 +9,19 @@ function specsIn(root, directory) {
     ? specsIn(root, `${directory}/${entry.name}`) : entry.name.endsWith('.cy.ts') && !entry.name.includes('.legacy.') ? [`${directory}/${entry.name}`] : []);
 }
 function regressionPlan(root, suite = 'all') {
-  if (!['all', 'flows', 'view-state', 'contracts'].includes(suite)) throw new Error(`Unknown regression suite: ${suite}`);
+  if (!['all', 'flows', 'view-state', 'contracts', 'report-pdf', 'report-accessibility'].includes(suite)) throw new Error(`Unknown regression suite: ${suite}`);
+  if (suite === 'report-pdf') {
+    const spec = 'cypress/e2e/view-state/investigation-pdf.cy.ts';
+    if (!fs.existsSync(path.join(root, spec))) throw new Error('Report PDF spec is missing');
+    return [{ suite: 'view-state', specs: [spec] }];
+  }
+  if (suite === 'report-accessibility') {
+    const specs = ['investigation-accessibility', 'investigation-capture', 'investigation-exported-images',
+      'investigation-pdf', 'investigation-session-roundtrip', 'investigation-table-cohorts']
+      .map(name => `cypress/e2e/view-state/${name}.cy.ts`).sort();
+    for (const spec of specs) if (!fs.existsSync(path.join(root, spec))) throw new Error(`Report coverage spec is missing: ${spec}`);
+    return [{ suite: 'view-state', specs }];
+  }
   const flows = specsIn(root, 'cypress/e2e/journeys/flows');
   const suites = {
     flows: [...specsIn(root, 'cypress/e2e/ingestion'), ...flows.filter(file => !contract(path.basename(file)) && !large.has(path.basename(file)))],

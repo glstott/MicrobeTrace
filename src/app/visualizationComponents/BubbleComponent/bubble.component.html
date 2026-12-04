@@ -1,21 +1,21 @@
 <div class="bubble-wrapper">
   <span #bubbleTooltip id="bubbleTooltip" style="background-color: white;"></span>
-  <div id="tool-btn-container" class="m-portlet">
+  <div id="tool-btn-container-bubble" class="m-portlet tool-btn-container">
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Open Settings" data-testid="bubble-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+      <button type="button" title="Open Settings" data-testid="bubble-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Open Settings"><i class="flaticon-settings primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Export Bubble Data" data-testid="bubble-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></a>
+      <button type="button" appExportTrigger aria-label="Export Bubble" title="Export Bubble Data" data-testid="bubble-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Center Screen" data-testid="bubble-center-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()"><i class="flaticon-eye primary"></i></a>
+      <button type="button" title="Center Screen" data-testid="bubble-center-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()" aria-label="Center Screen"><i class="flaticon-eye primary"></i></button>
     </span>
   </div>
 
   <div #cyBubble id="cyBubble" data-testid="bubble-canvas" [style.width.px]="viewWidth" [style.height.px]="viewHeight"></div>
 
   @if (viewActive) {
-    <p-dialog id="bubble-settings-dialog" data-testid="bubble-settings-dialog" [(visible)]="settingsOpen" header="Bubble Settings" [contentStyle]="{'max-height': '70vh', 'width': '400px'}" appendTo="body">
+    <p-dialog id="bubble-settings-dialog" data-testid="bubble-settings-dialog" [(visible)]="settingsOpen" header="Bubble Settings" [contentStyle]="{'max-height': '70vh', 'width': '400px'}" appendTo="body" closeAriaLabel="Close Bubble Settings" styleClass="view-settings-dialog">
       <div class="form-group row" title="">
         <div class="col-3"><a>X</a></div>
         <div class="col-7">
@@ -65,16 +65,16 @@
   }
 
   @if (viewActive) {
-    <p-dialog id="bubble-export-dialog" data-testid="bubble-export-dialog" [(visible)]="exportOpen" appendTo="body" header="Export Bubble View">
+    <p-dialog appExportDialog closeAriaLabel="Close Export Bubble View" styleClass="report-export-dialog" id="bubble-export-dialog" data-testid="bubble-export-dialog" [(visible)]="exportOpen" appendTo="body" header="Export Bubble View">
       <div class="modal-dialog" role="document">
         <div class="modal-content">
           <div class="modal-body" style='min-width: 400px; height: 100%;'>
             <div class="form-group row">
               <div class="col-9">
-                <input id="bubble-export-filename" type="text" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="BubbleExportFileName">
+                <input id="bubble-export-filename" type="text" class="form-control form-control-sm" placeholder="Filename" [(ngModel)]="BubbleExportFileName" aria-label="Filename for Export Bubble View">
               </div>
               <div class="col-3">
-                <select id="bubble-export-filetype" [(ngModel)]="BubbleExportFileType" class="form-control form-control-sm">
+                <select id="bubble-export-filetype" [(ngModel)]="BubbleExportFileType" class="form-control form-control-sm" aria-label="Export Bubble View format">
                   <option>svg</option>
                   <option>png</option>
                 </select>

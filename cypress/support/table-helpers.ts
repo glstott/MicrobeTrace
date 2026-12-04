@@ -32,7 +32,7 @@ const sessionKeyByDataset: Record<TableDataset, 'nodes' | 'links' | 'clusters'> 
 const normalizeText = (value: string): string => String(value || '').replace(/\s+/g, ' ').trim();
 
 export function openTableSettingsDialog(): void {
-  cy.get(`${TABLE_ROOT} a[title="Settings"]`, { timeout: 15000 })
+  cy.get(`${TABLE_ROOT} button[title="Settings"]`, { timeout: 15000 })
     .should('exist')
     .click({ force: true });
 
@@ -43,7 +43,7 @@ export function openTableSettingsDialog(): void {
 }
 
 export function openTableExportDialog(): void {
-  cy.get(`${TABLE_ROOT} a[title="Export Screen"]`, { timeout: 15000 })
+  cy.get(`${TABLE_ROOT} button[title="Export Screen"]`, { timeout: 15000 })
     .should('exist')
     .click({ force: true });
 
@@ -54,11 +54,10 @@ export function openTableExportDialog(): void {
 }
 
 export function openTableColumnPicker(): void {
-  cy.get(`${TABLE_ROOT} p-multi-select`, { timeout: 15000 })
-    .should('exist')
-    .click({ force: true });
+  cy.get(`${TABLE_ROOT} app-report-checkbox-picker > button`, { timeout: 15000 })
+    .should('exist').then(button => { if (button.attr('aria-expanded') !== 'true') cy.wrap(button).click({force:true}); });
 
-  cy.get('.p-multiselect-overlay:visible', { timeout: 15000 })
+  cy.get(`${TABLE_ROOT} .picker-popup:visible`, { timeout: 15000 })
     .should('exist')
     .as('tableColumnPicker');
 }
@@ -272,13 +271,13 @@ export function setVisibleTableColumns(desiredHeaders: string[]): void {
     currentHeaders
       .filter((header) => !desiredSet.has(header))
       .forEach((header) => {
-        cy.get('@tableColumnPicker').contains('li[role="option"]', header).click({ force: true });
+        cy.get('@tableColumnPicker').contains('label.picker-option', header).click({ force: true });
       });
 
     availableColumns.forEach((column) => {
       if (!desiredSet.has(column.label) || currentHeaders.includes(column.label) || column.disabled) return;
 
-      cy.get('@tableColumnPicker').contains('li[role="option"]', column.label).click({ force: true });
+      cy.get('@tableColumnPicker').contains('label.picker-option', column.label).click({ force: true });
     });
 
     const expectedHeaders = availableColumns
@@ -288,7 +287,7 @@ export function setVisibleTableColumns(desiredHeaders: string[]): void {
     cy.wrap(expectedHeaders, { log: false }).as('expectedTableHeaders');
   });
 
-  cy.get('body').click(5, 5);
+  cy.get('@tableColumnPicker').find('input[type=search]').type('{esc}');
 
   cy.get<string[]>('@expectedTableHeaders').then((expectedHeaders) => {
     assertVisibleTableHeaders(expectedHeaders);

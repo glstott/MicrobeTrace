@@ -1,0 +1,371 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Reproducibility Report — Wiki guide</title><style>
+body{margin:0;background:#fff;color:#1f2328;font:16px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif}main{max-width:1012px;margin:auto;padding:38px 42px 70px}h1{font-size:32px;line-height:1.25;border-bottom:1px solid #d1d9e0;padding-bottom:14px;margin:0 0 24px;font-weight:600}h3{font-size:21px;margin:34px 0 16px;line-height:1.35}h4{font-size:16px;margin:24px 0 12px}p{margin:0 0 16px}ol,ul{padding-left:30px;margin:0 0 18px}li{margin:5px 0}img{display:block;max-width:100%;height:auto;margin:20px 0 28px;border:1px solid #d1d9e0;border-radius:4px}a{color:#0969da;text-decoration:none}a:hover{text-decoration:underline}strong{font-weight:600}code{font:85% ui-monospace,SFMono-Regular,Consolas,monospace;background:#eff1f3;padding:2px 5px;border-radius:4px}table{border-collapse:collapse;margin:20px 0 28px;font-size:15px;width:100%}th,td{border:1px solid #d1d9e0;padding:10px 13px;text-align:left;vertical-align:top}th{background:#f6f8fa}tr:nth-child(even){background:#f6f8fa}@media(max-width:700px){main{padding:22px 18px}table{font-size:13px}th,td{padding:8px}}@media print{main{padding:0}img,tr{break-inside:avoid}h3,h4{break-after:avoid}}
+
+a:focus-visible,[tabindex]:focus-visible{outline:3px solid #145976;outline-offset:3px}.guide-scroll{overflow:auto;max-width:100%}caption{text-align:left;font-weight:600}th[scope=row]{font-weight:500}
+a:focus-visible,[tabindex]:focus-visible{outline:3px solid #145976;outline-offset:3px}.guide-scroll{overflow:auto;max-width:100%}caption{text-align:left;font-weight:600}th[scope=row]{font-weight:500}
+a:focus-visible,[tabindex]:focus-visible{outline:3px solid #145976;outline-offset:3px}.guide-scroll{overflow:auto;max-width:100%}caption{text-align:left;font-weight:600}th[scope=row]{font-weight:500}</style></head><body><main><h1>Reproducibility Report</h1><p>⚠️ <strong>Feature in development:</strong> These instructions and screenshots show the Reproducibility Report feature in a development build of MicrobeTrace.</p>
+<p>The Reproducibility Report saves your investigation together with a readable account of the analysis. Use it to:</p>
+<ol>
+<li>Reopen an investigation with its data, settings, views, and completed results preserved.</li>
+<li>Include exported visualizations, captions, and an investigation summary in a report.</li>
+<li>Keep a record of the samples, relationships, and calculation settings used for your findings.</li>
+</ol>
+<p>All screenshots use fictional samples. Your sample names, counts, and results will depend on your data.</p>
+<h3>Use case 1: Save and reopen an investigation</h3>
+<h4>Before you begin</h4>
+<p>Load your data and arrange the views you want to keep. Complete any calculations whose results you want to include. Saving preserves completed results; it does not run calculations for you.</p>
+<h4>Steps</h4>
+<ol>
+<li>Select <strong>Reproducibility Report</strong> in the top navigation, immediately to the left of <strong>Help</strong>.</li>
+<li>Review the summary of completed results, stale results, linked notes, and unlinked notes.</li>
+</ol>
+<img alt="Reproducibility Report beside Help, with Save investigation, Download report PDF, result and note counts, and collapsed Optional tools" src="images/reproducibility-report/01-open-report.png" />
+
+<ol start="3">
+<li>Select <strong>Download bundle (.zip)</strong>.</li>
+<li>Enter a name, keep <strong>Investigation bundle (.zip)</strong> selected, and select <strong>Save</strong>.</li>
+</ol>
+<img alt="Save Session dialog with the investigation bundle format selected and a filename of north-region-investigation" src="images/reproducibility-report/05-save-bundle.png" />
+
+<p>The bundle includes the session, a readable HTML report, detailed audit information, and any images you have exported. Data, threshold, filters, layout, grouping, selection, styling, cohorts, relationship layers, notes, and completed calculation results are saved together. You do not need to select individual features to include.</p>
+<ol start="5">
+<li>To reopen the investigation, use <strong>File → Add Data</strong> and choose the ZIP, or drop it onto the file-loading area. You can load the ZIP directly without extracting it.</li>
+</ol>
+<p>Opening a saved investigation replaces the current one, so save any open work you want to keep first. Reopening restores the saved settings and completed results without running replacement calculations.</p>
+<p><strong>File → Save</strong> saves the same complete investigation. Reproducibility Report also provides access to report text, exported-image review, and the PDF download.</p>
+<h4>What the investigation retains</h4>
+<div class="guide-scroll" role="region" tabindex="0" aria-labelledby="guide-table-1"><table><caption id="guide-table-1">What the investigation retains</caption>
+<thead>
+<tr>
+<th scope="col">Saved content</th>
+<th scope="col">What is preserved</th>
+</tr>
+</thead>
+<tbody><tr>
+<th scope="row"><strong>Threshold</strong></th>
+<td>The value, distance measure, display format, and nearest-neighbor setting.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Filters</strong></th>
+<td>Shared node and relationship rules, time filters, exclusions, minimum cluster size, and saved table and view filters.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Layout and selection</strong></th>
+<td>Dashboard panes and active tabs, view settings, node positions and pinning, selection, styling, and supported pan, zoom, and scroll positions.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Grouping</strong></th>
+<td>Grouping fields, display settings, collapsed groups, and group membership.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Cohorts</strong></th>
+<td>Names, exact membership, and the cohorts chosen for calculations.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Relationship layers</strong></th>
+<td>Sources, names, enabled state, order, and appearance overrides.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Notes</strong></th>
+<td>Text, targets, and creation and update times, including retained unlinked notes.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Calculations</strong></th>
+<td>Scope choices, recorded inputs and parameters, completed outputs, and run details.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Report content</strong></th>
+<td>The title, summary, exported images, captions, image order, and original figure supporting records.</td>
+</tr>
+</tbody></table></div>
+<p>Loaded analytical data and available source-file contents are included in the portable investigation. Changing your browser window size can change how a reopened layout fits on screen; retained exported images preserve their original appearance.</p>
+<h3>Use case 2: Prepare a report with visualizations</h3>
+<h4>Before you begin</h4>
+<p>Set the filters, threshold, labels, colors, and layout you want each image to show. Export each visualization while it shows the analysis you want to document.</p>
+<h4>Steps</h4>
+<ol>
+<li>Select the export button in a view. For a network image, this opens <strong>Export Network Image</strong>.</li>
+<li>Enter a filename, choose an image format such as PNG, JPEG, or SVG, and select <strong>Export</strong>. You can also use <strong>File → Export Dashboard</strong> to export the dashboard.</li>
+</ol>
+<img alt="Export Network Image dialog with the filename north-network, PNG format, and the filtered North network identified as the export scope" src="images/reproducibility-report/03-export-network.png" />
+
+<p>The downloaded image is automatically retained for the report, along with the data and calculation records available when it was exported.</p>
+<p>Image retention covers the 2D network, Map, Bubble, Phylogenetic Tree, Heatmap, Alignment View, Gantt Chart, Sankey, Epi Curve, dashboard, and key-table image exports. Use the image formats offered by each view. Data exports such as CSV files do not add an image to the gallery.</p>
+<ol start="3">
+<li>Open <strong>Reproducibility Report → Optional tools → Report title and summary</strong>.</li>
+<li>Optionally enter a title and a summary of the investigation question, key findings, and limitations. Both fields accept plain text. Leave them empty to use the default report heading without a summary.</li>
+</ol>
+<img alt="Optional report title and summary fields filled with a North region network review and separate question, findings, and limitations paragraphs" src="images/reproducibility-report/02-title-and-summary.png" />
+
+<ol start="5">
+<li>Open <strong>Optional tools → Review exported images</strong>. Add an optional title and complete <strong>Caption and accessible description — required for reports</strong> for each image. Explain its purpose, important labels, relationships, selections, patterns, and legend meanings. Open the full-size image, check readable labels and meanings without color, and confirm its review. Editing the title, caption, or caption language requires review again. Use <strong>Move up</strong> and <strong>Move down</strong> to change image order, or <strong>Remove</strong> to leave an accidental export out of future reports.</li>
+</ol>
+<img alt="Image review showing the retained network thumbnail and export metadata, title, caption and accessible description, caption language, recorded image review, download-with-description and original download buttons, and ordering/removal controls" src="images/reproducibility-report/04-review-images.png" />
+
+<ol start="6">
+<li>Select <strong>Download bundle (.zip)</strong> and save an investigation bundle again to include the new images and report text.</li>
+<li>Extract the downloaded ZIP and open <strong>investigation-record.html</strong> in a browser.</li>
+</ol>
+<img alt="The saved HTML report showing the custom North region network review title, network counts, section links, and investigation summary" src="images/reproducibility-report/06-read-report.png" />
+
+<p>Use the section links to move between the summary, images, findings, filters, cohorts, notes, and other recorded settings. Expand details when you need the exact sample memberships or settings. The HTML report works offline.</p>
+<img alt="Exported visualizations in the HTML report, with the retained North network image, its caption, and links to its supporting records" src="images/reproducibility-report/07-saved-image.png" />
+
+<p>The report preserves each image as it appeared when exported. Later filtering, layout changes, or calculation reruns do not update an earlier image. Export a new image when you want to show the revised analysis.</p>
+<h4>Download a PDF</h4>
+<ol>
+<li>Open <strong>Reproducibility Report</strong> and select <strong>Download report PDF</strong>.</li>
+<li>Open the downloaded PDF. It includes the report title, summary, exported images and captions, saved findings, and recorded analysis settings.</li>
+<li>Use the <strong>Sections</strong> index and heading bookmarks to jump to a section. Numbered audit-appendix links identify the figure or record, and <strong>Return to section index</strong> at the end returns to the index. Current PDFs omit repeated footer links to preserve reading order.</li>
+</ol>
+<img alt="The first page of the generated PDF, with a colored report banner, loaded and visible counts, a linked section index with page references, and an Audit appendix link" src="images/reproducibility-report/16-pdf-index.png" />
+
+<p>The PDF presents expandable HTML details in a linked <strong>Audit appendix</strong>. Its numbered return links take you to the figure or supporting-record reference. Original image files and exact supporting data remain in the investigation bundle.</p>
+<p>HTML and PDF reports are for reading and sharing. Keep the investigation bundle or <code>.microbetrace</code> session when you want to reopen and continue the analysis. Downloading a report does not rerun calculations.</p>
+<h3>Read saved findings and original figure records</h3>
+<h4>Review saved numerical findings</h4>
+<ol>
+<li>Open the HTML report or PDF and follow <strong>Findings</strong> in its section navigation.</li>
+<li>For <strong>Network statistics</strong>, check <strong>Scope when run</strong>, saved input counts, result status, completion time, and the threshold recorded with that result.</li>
+</ol>
+<img alt="Saved Full-network statistics for six samples and seven relationships, with the recorded SNP threshold and completed numerical results" src="images/reproducibility-report/10-saved-findings.png" />
+
+<p>The table includes components, clusters, singletons, density, degree, clustering, and path metrics when recorded. Components include isolated samples; clusters contain at least two connected samples. An <strong>approximate</strong> label identifies estimated metrics. Displayed decimals are formatted for readability; the saved session retains the recorded output precision.</p>
+<ol start="3">
+<li>For <strong>Threshold analysis</strong>, review the recorded sweep range and the saved recommendation.</li>
+<li>Expand <strong>All saved threshold results</strong> to compare the recorded counts and scores at every saved sweep point. In the PDF, follow its audit-appendix link instead.</li>
+</ol>
+<img alt="A saved threshold analysis with its recorded sweep range and recommendation, and All saved threshold results expanded to show seven sweep points" src="images/reproducibility-report/11-threshold-results.png" />
+
+<p>These are results from completed saved calculations. They are not recalculated when you open the report. <strong>Not run</strong> means no completed result was saved for that operation; <strong>Not recorded</strong> identifies unavailable historical details.</p>
+<p>Counts in the report header describe the loaded and visible graph. Calculation counts describe that run&#39;s eligible inputs, so they can differ. Threshold sweeps also consider their recorded range rather than only the currently displayed threshold.</p>
+<h4>Inspect the records behind an image</h4>
+<ol>
+<li>Follow <strong>Images</strong> and find the figure you want to check.</li>
+<li>Select <strong>Supporting data and calculation records preserved</strong> beneath it. This opens <strong>Supporting records for exported figures</strong>.</li>
+<li>Check the calculation&#39;s scope, input counts, saved findings, and status <strong>at image export</strong>.</li>
+<li>Expand the original-parameter and input-ID details when you need the exact inputs. The supporting record also retains the source data, cohort memberships, relationship layers, and scope choices present at export.</li>
+</ol>
+<img alt="A figure supporting record retaining the original selected-cohort calculation with four samples and two relationships, despite a later Full-network calculation" src="images/reproducibility-report/12-figure-records.png" />
+
+<p>In this example, the current Full-network result uses <strong>six samples and seven relationships</strong>. The earlier figure still retains its <strong>four-sample, two-relationship cohort result</strong>. A later run does not supply replacement findings for an earlier image. Images from older sessions can instead say that historical analytical records were not recorded.</p>
+<h4>Review settings, sources, and dates</h4>
+<ol>
+<li>Use <strong>Threshold</strong>, <strong>Filters</strong>, <strong>Layout</strong>, and <strong>Grouping</strong> to check the saved analytical and display settings. Expand membership or view-setting details where needed.</li>
+<li>Use <strong>Cohorts</strong>, <strong>Layers</strong>, and <strong>Notes</strong> to review saved groups, source availability, and investigation context.</li>
+<li>Under <strong>Calculations</strong>, distinguish <strong>Scope for next run</strong> from the scope recorded for an already completed result. Expand its recorded inputs and parameters for the original run details. Bootstrap records include completed replicate counts and early-stopping details when recorded.</li>
+<li>Open <strong>Sources</strong> and <strong>Audit references</strong> to find source names, software identity, the snapshot ID, and recorded content checksums.</li>
+</ol>
+<p>Report dates are labelled in <strong>UTC</strong>. The header&#39;s capture time, an image&#39;s export time, and a calculation&#39;s completion time describe different events. Resaving makes a new capture while retaining the original image and calculation times.</p>
+<p>The session, manifest, and HTML inside one bundle identify the same snapshot. A later save or a separately downloaded PDF is a new capture and may have a different snapshot ID. Older sessions can still be opened, but saving them cannot recover historical details that were never recorded.</p>
+<h3>Use case 3: Create a cohort using table filters</h3>
+<p>A cohort is a named group with fixed sample membership. Use one when you want to analyze the same group again after changing the displayed filters.</p>
+<h4>Before you begin</h4>
+<p>Load node data with the fields you want to filter. In this example, the network already has a <strong>Region = North</strong> filter, and the table&#39;s <strong>Ward</strong> field is filtered to <strong>Ward 1</strong>. Two samples match both conditions.</p>
+<h4>Steps</h4>
+<ol>
+<li>Open <strong>View → Table</strong> and choose the <strong>Nodes</strong> dataset.</li>
+<li>Apply the column filters for the group you want to keep.</li>
+<li>Select <strong>Save filtered rows as cohort</strong>. The number on the button counts all matching rows, including rows on other pages.</li>
+</ol>
+<img alt="The Nodes table filtered to Ward 1 within the North subset, showing samples A and C and Save filtered rows as cohort with a count of 2" src="images/reproducibility-report/08-table-cohort.png" />
+
+<ol start="4">
+<li>Review the matching-node count, enter a name such as <strong>Ward 1 review</strong>, and select <strong>Create cohort</strong>.</li>
+<li>Open <strong>Reproducibility Report → Optional tools → Run or change calculations</strong>.</li>
+<li>In <strong>Cohorts for calculations</strong>, search for the cohort name and select it. Clear other cohort choices if you want to use only this group.</li>
+<li>Set the calculation&#39;s scope to <strong>Cohort</strong> and review its eligible input count before running it.</li>
+</ol>
+<img alt="Calculation controls with Ward 1 review selected, a summary of 1 cohort and 2 unique nodes, and the Network statistics Cohort scope preview" src="images/reproducibility-report/09-cohort-scope.png" />
+
+<p>The example previews two eligible samples and one relationship. The previous result is marked <strong>stale</strong> because the cohort choice changed; it stays available until a replacement run succeeds.</p>
+<ol start="8">
+<li>Select <strong>Run</strong> when you want to calculate a result for those inputs. Save the investigation afterward to retain the cohort, scope choice, and completed result.</li>
+</ol>
+<p>Creating a cohort does not change ordinary node selection or automatically choose it for calculations. Its membership stays fixed when table or network filters change. Under <strong>Edit cohorts</strong>, you can rename it, select its members, explicitly <strong>Replace from selection</strong>, or delete it. <strong>Create from selection</strong> provides another way to make a cohort.</p>
+<p>If you select several cohorts, their members form one combined group. Overlapping members count once, and hidden members remain included.</p>
+<h4>Manage saved cohorts or create one from selection</h4>
+<ol>
+<li>Open <strong>Optional tools → Edit cohorts</strong>.</li>
+<li>To create a cohort from an ordinary node selection, select the nodes in a linked view, enter a cohort name, and choose <strong>Create from selection</strong>. The example below adds <strong>Exposure review</strong> from three selected samples.</li>
+<li>To rename a cohort, edit its name and click outside the field to apply a valid name.</li>
+<li>Choose <strong>Select members</strong> to make that cohort the ordinary node selection. You can then adjust the selection in a linked view.</li>
+<li>Choose <strong>Replace from selection</strong> only when you want the adjusted selection to become the cohort&#39;s new fixed membership. At least one node must be selected.</li>
+<li>Choose <strong>Delete</strong> to remove the cohort definition. This does not delete its nodes; notes targeting the removed cohort are retained as unlinked notes.</li>
+</ol>
+<img alt="Edit cohorts showing two existing review cohorts and a new three-member Exposure review cohort, with selection, replacement, renaming, and deletion controls" src="images/reproducibility-report/17-cohort-management.png" />
+
+<p><strong>Use for calculations</strong> changes the same saved cohort choice as the calculation picker. <strong>Select members</strong> changes ordinary node selection instead. Neither selecting members nor changing display filters replaces cohort membership automatically. Save the investigation to retain your edits.</p>
+<h3>Use case 4: Attach and review investigation notes</h3>
+<h4>Before you begin</h4>
+<p>Decide whether the note describes the whole investigation or particular nodes, relationships, or cohorts. Notes are plain text and can document methods, follow-up questions, or interpretation.</p>
+<h4>Steps</h4>
+<ol>
+<li>Open <strong>Reproducibility Report → Optional tools → Edit notes</strong>.</li>
+<li>Under <strong>Target</strong>, choose <strong>Investigation</strong>, <strong>Node</strong>, <strong>Edge</strong>, or <strong>Cohort</strong>.</li>
+<li>For a specific target type, search the picker by name or ID and choose one or more targets. Hidden items remain available. When shown, <strong>Use selected nodes</strong> or <strong>Use selected edges</strong> copies the current selection into the target list; otherwise use the searchable picker.</li>
+<li>Enter the note and select <strong>Save note</strong> or <strong>Save notes (number)</strong>. Choosing several targets creates a separate note for each.</li>
+</ol>
+<img alt="Creating a note for samples A and D, including a hidden sample, with two targets selected and Save notes (2) available" src="images/reproducibility-report/13-note-targets.png" />
+
+<ol start="5">
+<li>Use <strong>Show notes</strong> to display all, linked, or unlinked notes. <strong>Search notes</strong> matches note text, target names, and IDs.</li>
+<li>Edit a saved note and click outside its text field to apply the change. To remove it, use <strong>Delete note</strong>; clearing its text alone does not delete the saved note.</li>
+<li>Select <strong>Clear filters</strong> to return to the full note list, then save the investigation to retain your changes.</li>
+</ol>
+<img alt="The note list filtered to two linked follow-up notes out of six, with edited text, update times, Delete note buttons, and Clear filters" src="images/reproducibility-report/14-note-review.png" />
+
+<p>Filtering this list only changes what you see. All retained notes are included when saving. Renaming a target does not move its note to another item; if a target disappears, the note remains with an <strong>Unlinked note</strong> label. The status-summary note counts are shortcuts into these filtered lists.</p>
+<h3>Use case 5: Organize relationship layers</h3>
+<h4>Before you begin</h4>
+<p>Load the relationship sources you want to investigate, such as genetic distances, contact data, or imported relationships. The panel lists sources from the loaded data; import another relationship source when you need to add one.</p>
+<h4>Steps</h4>
+<ol>
+<li>Open <strong>Reproducibility Report → Optional tools → Edit relationship layers</strong>.</li>
+<li>Edit a layer&#39;s name to make its purpose clear. Renaming does not change which relationships belong to that source.</li>
+<li>Use <strong>Enabled</strong> to include or exclude that source from the shared graph and applicable calculations.</li>
+<li>Set its color or <strong>Opacity</strong> when you want an appearance override. These overrides take precedence over existing view styling.</li>
+<li>Use the up and down arrows to change the layer order. <strong>Reset style</strong> clears its color and opacity overrides.</li>
+<li>Review any stale-result messages after changing source availability, then save the investigation.</li>
+</ol>
+<img alt="Relationship layers with Contact tracing moved first and styled red, Genetic Distance disabled, and Imported relationships enabled" src="images/reproducibility-report/15-relationship-layers.png" />
+
+<p>Disabling a layer retains its underlying data. A relationship supported by both genetic and contact sources can remain visible through an eligible enabled contact source after the genetic layer is disabled. A relationship contributed by several sources is counted once.</p>
+<h3>Choose the calculation scope</h3>
+<p>Each calculation has its own saved scope choice:</p>
+<div class="guide-scroll" role="region" tabindex="0" aria-labelledby="guide-table-2"><table><caption id="guide-table-2">Choose the calculation scope</caption>
+<thead>
+<tr>
+<th scope="col">Scope</th>
+<th scope="col">Samples included</th>
+</tr>
+</thead>
+<tbody><tr>
+<th scope="row"><strong>Full</strong></th>
+<td>All loaded samples, ignoring display filters.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Visible</strong></th>
+<td>The filtered samples and relationships at the time the calculation starts.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Cohort</strong></th>
+<td>Members of the chosen cohorts, including hidden members, and eligible relationships between them.</td>
+</tr>
+</tbody></table></div>
+<p>Enabled relationship layers and applicable analysis settings still apply. Individual calculations also have input requirements; for example, sequence calculations exclude samples without eligible sequences. Review the displayed counts and explanations before selecting <strong>Run</strong>. An empty cohort or missing prerequisite does not automatically switch the calculation to a larger population.</p>
+<h4>Apply scope to other calculations</h4>
+<p>The controls cover these operations:</p>
+<div class="guide-scroll" role="region" tabindex="0" aria-labelledby="guide-table-3"><table><caption id="guide-table-3">Apply scope to other calculations</caption>
+<thead>
+<tr>
+<th scope="col">Group</th>
+<th scope="col">Operations</th>
+</tr>
+</thead>
+<tbody><tr>
+<th scope="row"><strong>Network and relationships</strong></th>
+<td>Network statistics, Threshold analysis, Minimum spanning tree, Nearest neighbors, Directionality.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Sequences and distances</strong></th>
+<td>Sequence alignment, Sequence ambiguity, Consensus sequence, Consensus distances, Genetic distances, Distance matrix.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Trees</strong></th>
+<td>Tree inference, Patristic distances, Bootstrap support.</td>
+</tr>
+</tbody></table></div>
+<ol>
+<li>Open <strong>Optional tools → Run or change calculations</strong> and find the operation.</li>
+<li>Choose its scope independently of other operations. For <strong>Cohort</strong>, select the intended cohorts in the shared picker.</li>
+<li>Review the eligible node, edge, or sequence count and any prerequisite explanation.</li>
+<li>Select <strong>Run</strong>, wait for the outcome message, and save after a new result completes.</li>
+</ol>
+<p>Some operations need more than a non-empty population. Minimum-spanning-tree and nearest-neighbor calculations need eligible weighted relationships. Sequence operations need suitable sequences. Tree inference needs suitable sequence or distance inputs; <strong>Patristic distances</strong> requires an imported Newick or Auspice tree. Open the <strong>Phylogenetic Tree</strong> view before running <strong>Bootstrap support</strong>, which needs eligible sequence inputs and a base tree matching the scoped taxa. A tree or distance-matrix file alone does not supply bootstrap sequence inputs.</p>
+<p>Threshold analysis uses its sweep range. Changing a display threshold alone does not restrict that sweep to a single point.</p>
+<p>A failed, skipped, or cancelled attempt is not a new completed result. Read its explanation before retrying; an earlier completed output remains available. The panel also identifies reuse of an eligible previously completed tree or distance matrix. A saved result is not refreshed simply by reopening the investigation.</p>
+<h3>Understand the status summary</h3>
+<ul>
+<li><strong>Completed results</strong> are retained calculation outputs.</li>
+<li><strong>Stale results</strong> were calculated before a relevant input or setting changed. The previous output stays available. Review <strong>Why results are stale</strong>, choose the intended scope, and run the calculation again if you need an updated result.</li>
+<li><strong>Linked notes</strong> refer to the investigation or a sample, relationship, or cohort that still exists. Hidden targets can still have linked notes.</li>
+<li><strong>Unlinked notes</strong> have targets that are no longer present. The notes are retained so their context is not lost. Select the note count to review them.</li>
+<li><strong>Not recorded</strong> means an older saved file does not contain that historical information.</li>
+</ul>
+<p>Stale results and unlinked notes do not prevent saving.</p>
+<h3>Choose a save format</h3>
+<div class="guide-scroll" role="region" tabindex="0" aria-labelledby="guide-table-4"><table><caption id="guide-table-4">Choose a save format</caption>
+<thead>
+<tr>
+<th scope="col">Format</th>
+<th scope="col">Use it for</th>
+</tr>
+</thead>
+<tbody><tr>
+<th scope="row"><strong>Investigation bundle (.zip)</strong></th>
+<td>A portable investigation with the reopenable session, HTML report, detailed audit information, original exported images, and their supporting records.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Session (.microbetrace)</strong></th>
+<td>The complete investigation in one reopenable file. It retains report text and exported images; choose the bundle for the separate HTML report and original image files.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Download report PDF</strong></th>
+<td>A readable report with images, colors, section links, and page numbers. Reopen the bundle or session to continue the analysis.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Style (.style)</strong></th>
+<td>Styling and view settings to reuse with other data.</td>
+</tr>
+<tr>
+<th scope="row"><strong>Local link</strong></th>
+<td>A bookmark that reopens the saved investigation in the same browser profile and on the same MicrobeTrace site. Clearing site data removes it; use a portable file to move the investigation elsewhere.</td>
+</tr>
+</tbody></table></div>
+<p>The bundle&#39;s <strong>investigation-manifest.json</strong> contains detailed audit information. It is included automatically; you do not need to open or edit it to use the report.</p>
+<h4>Create a local session link</h4>
+<ol>
+<li>Open <strong>File → Save</strong>, enter a name, and choose <strong>Local link</strong> under <strong>Save format</strong>.</li>
+<li>Select <strong>Save</strong>, then <strong>Copy link</strong>. Open or bookmark the resulting link in the same browser profile and on the same MicrobeTrace site.</li>
+<li>Save a bundle or session file when you need a portable copy. Clearing site data removes the locally stored investigation.</li>
+</ol>
+<h4>Include cluster files and check download status</h4>
+<p>With <strong>Investigation bundle (.zip)</strong> selected, optionally check <strong>Include cluster CSV files</strong> to add cluster exports alongside the complete investigation. The session and report remain complete.</p>
+<p>During preparation, wait for the save controls to become available again. <strong>Download prepared</strong> means MicrobeTrace has handed the file to the browser; use the browser&#39;s download list for its location and download status. The notice disappears after five seconds, or you can close it immediately. If preparation fails, the Save dialog keeps the filename and explains the problem so you can retry.</p>
+<h3>Helpful controls</h3>
+<ul>
+<li><strong>Optional tools:</strong> These controls are for editing and analysis. Everything retained in the investigation is included when saving, even if the tools remain closed.</li>
+<li><strong>Edit relationship layers:</strong> Name, enable, disable, reorder, or style existing relationship sources. A relationship supported by several enabled sources is counted once.</li>
+<li><strong>Edit notes:</strong> Attach plain-text notes to the investigation, samples, relationships, or cohorts. Search the note list or use the linked and unlinked counts to review a group.</li>
+<li><strong>Report text and captions:</strong> These explain your findings without changing completed calculations or the original exported images.</li>
+</ul>
+<h3>Accessible descriptions, recovery, and keyboard use</h3>
+<img alt="Reproducibility Report with Save investigation, Download report PDF, options to review images or save a standalone session, completed and stale result counts, linked and unlinked note counts, and collapsed Optional tools" src="images/reproducibility-report/18-accessible-controls.png" />
+
+<ul>
+<li><strong>Image review:</strong> Expand <strong>View image at full size</strong> and check readable labels, normal-text contrast of at least 4.5:1, and meanings that can be understood without color. After changing the title, caption, or caption language, inspect and record review again. Replace faint older images rather than silently changing their original pixels.</li>
+<li><strong>Image descriptions:</strong> For accessible reports, provide a meaningful caption and recorded image review for every retained image. A filename or view name alone is insufficient. If the warning appears, use <strong>Review images</strong> to reach the affected description. Use <strong>Save standalone session</strong> to preserve your work without producing a report; no report content is silently omitted from a requested bundle.</li>
+<li><strong>Share an original with its description:</strong> After captioning and reviewing an image, choose <strong>Download with description</strong>. Share the complete ZIP, containing the unchanged image, an offline readable description and data/key, a text description, and its historical supporting record when available. This image package does not reopen the investigation.</li>
+<li><strong>Undo:</strong> After deleting a cohort, note, or retained image, or replacing cohort membership, use the Undo control above Optional tools. The last ten such actions can be recovered while the same investigation is open, including when you close and reopen the panel. Opening another investigation or refreshing the page clears recovery history. Save a session for durable recovery.</li>
+<li><strong>Keyboard:</strong> Use Tab and Shift+Tab to move between controls. Enter or Space opens a disclosure or selects a checkbox. In a searchable picker, search, select multiple options, and move through result pages without losing selections. Results show at most 50 matches per page. Escape closes the picker and returns focus. In view settings, use arrow keys, Home, and End to switch tabs. Focus a scrollable report table and use the arrow keys to see wider content.</li>
+<li><strong>Text language:</strong> The report interface and headings are English. Optional language controls on the summary, each caption, and each note mark a passage for assistive technology, using codes such as <code>en</code>, <code>es</code>, or <code>fr</code>; they do not translate it. Put passages in different languages in separate notes. Unsupported PDF characters produce an explanation instead of a damaged download; save the HTML bundle or standalone session to retain the exact text.</li>
+<li><strong>Export with an accessibility warning:</strong> Missing image descriptions or unfinished reviews do not prevent exporting. Before each affected PDF or bundle export, respond to the popup: <strong>Export anyway</strong>, <strong>Review images</strong>, or <strong>Cancel</strong>. Export anyway records the acknowledgement and outstanding checks in that captured report; it does not change the open investigation or establish compliance. A previous export never approves the next one. Standalone session and local saves do not require this warning.</li>
+<li><strong>Download messages:</strong> The temporary notice can be dismissed; it does not take keyboard focus. Review <strong>Optional tools → Recent download messages</strong> or your browser&#39;s download list later. Table cohort creation also retains its latest outcome beside the table controls.</li>
+</ul>
+<img alt="Accessibility warning dialog explaining missing descriptions or unfinished image review, listing the affected image, and offering Cancel, Review images, and Export anyway" src="images/reproducibility-report/19-export-warning.png" />
+
+<p>Each numbered figure also has readable data/key tables from its saved capture. New exports include available view labels/tables and exact heatmap values. These supplement the caption; describe the actual view population, patterns, selections, units, and important legend meanings.</p>
+<p>Captions and automated validation cannot establish Section 508 compliance. Authors must also check the figures themselves and complete the documented screen-reader and PDF reading-order review.</p>
+<h3>Quick troubleshooting</h3>
+<ul>
+<li><strong>The report has no images:</strong> Export an image from a view or the dashboard, then save another bundle. Images downloaded before image retention was available are not recovered automatically.</li>
+<li><strong>An image shows an earlier filter or layout:</strong> That is the preserved export. Export the revised view and review the image list before saving again.</li>
+<li><strong>A saved result is stale:</strong> A relevant input or setting changed. Check the explanation and scope before deciding whether to rerun it.</li>
+<li><strong>Cohort scope has no eligible inputs:</strong> Select one or more cohorts and check the calculation&#39;s requirements. Changing display filters does not add members to an existing cohort.</li>
+<li><strong>A note is unlinked:</strong> Its target is no longer present. Review the retained note under <strong>Edit notes</strong>.</li>
+<li><strong>A local link does not work in another browser:</strong> Local links depend on the original browser profile and site. Transfer a bundle or session file instead.</li>
+<li><strong>The HTML or PDF does not reopen the analysis:</strong> Load the complete ZIP or <code>.microbetrace</code> session in MicrobeTrace. The HTML and PDF are readable reports.</li>
+</ul>
+<p>The report preserves completed results and their recorded inputs. It does not provide a chronological history of every action or promise identical reruns across different software versions.</p>
+</main></body></html>

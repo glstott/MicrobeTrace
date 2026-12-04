@@ -1,7 +1,7 @@
 describe('Table View', () => {
     const selectors = {
       container: '.table-wrapper',
-      settingsBtn: 'a[title="Settings"]',
+      settingsBtn: 'button[title="Settings"]',
       settingsPane: '#table-settings-pane',
     };
   

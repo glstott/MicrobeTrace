@@ -2,6 +2,7 @@
 
 import JSZip from 'jszip';
 import * as XLSX from 'xlsx';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
 
 import { getProfile } from '../datasets/profile';
 import {
@@ -129,9 +130,25 @@ describe('Journey Flow - Aggregate uploaded export ordering', () => {
     setAggregateExportFileName(pdfFileBase);
     selectAggregateExportType('pdf', 'pdf');
     cy.get('@aggregateExport').contains('button', 'Export').click({ force: true });
-    cy.readFile(`${downloadsFolder}/${pdfFileBase}.pdf`, 'binary', { timeout: 20000 }).should((binary) => {
+    cy.readFile(`${downloadsFolder}/${pdfFileBase}.pdf`, 'binary', { timeout: 20000 }).then(async (binary) => {
       expect(binary.startsWith('%PDF'), 'pdf signature').to.equal(true);
       expect(binary.length, 'pdf byte length').to.be.greaterThan(500);
+      const pdf = await PDFDocument.load(Uint8Array.from(String(binary), character => character.charCodeAt(0)));
+      expect(pdf.getTitle()).to.equal('Cluster Aggregation Snapshot');
+      expect(pdf.catalog.lookup(PDFName.of('Lang'), PDFString).decodeText()).to.equal('en');
+      const tree = pdf.catalog.lookup(PDFName.of('StructTreeRoot'), PDFDict), tags: PDFDict[] = [];
+      const visit = (value: any) => {
+        value = pdf.context.lookup(value);
+        if (value instanceof PDFArray) value.asArray().forEach(visit);
+        else if (value instanceof PDFDict) {
+          tags.push(value);
+          if (value.has(PDFName.of('K'))) visit(value.get(PDFName.of('K')));
+        }
+      };
+      visit(tree.get(PDFName.of('K')));
+      expect(tags.filter(element => element.get(PDFName.of('S'))?.toString() === '/Table')).to.have.length(3);
+      const headers = tags.filter(element => element.get(PDFName.of('S'))?.toString() === '/TH');
+      expect(headers.filter(header => header.lookup(PDFName.of('A'), PDFDict).get(PDFName.of('Scope'))?.toString() === '/Column')).to.have.length(9);
     });
     cy.closeSettingsPane('Aggregate Export');
   });

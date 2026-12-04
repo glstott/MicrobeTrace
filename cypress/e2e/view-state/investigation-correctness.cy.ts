@@ -8,8 +8,7 @@ import {
 
 const kit = 'cypress/fixtures/investigation/';
 const openPanel = () => {
-  cy.get('[data-testid="app-file-menu-button"]').click();
-  cy.get('[data-testid="app-file-menu-investigation"]').should('be.visible').click();
+  cy.get('[data-testid="app-reproducibility-report-button"]').should('be.visible').click();
   expandInvestigationTools();
   cy.get('[aria-label="New cohort name"]').should('be.visible');
 };
@@ -117,9 +116,9 @@ describe('Investigation correctness regressions', () => {
     loadKit();
     installSaveAsCaptureHook();
     openPanel();
-    cy.get('[aria-label="Cohort name"]').first().clear().blur();
+    cy.get('[data-testid="cohort-name"]').first().clear().blur();
     cy.contains('[role="alert"]', 'previous cohort name will be saved').scrollIntoView().should('be.visible');
-    cy.get('[aria-label="Edit note note-node-A"]').clear().blur();
+    cy.get('[data-note-id="note-node-A"]').clear().blur();
     cy.contains('[role="alert"]', 'previous note text will be saved').scrollIntoView().should('be.visible');
     cy.window().should((win: any) => {
       const investigation = win.commonService.session.investigation;
@@ -142,10 +141,10 @@ describe('Investigation correctness regressions', () => {
       expect(manifest.investigation.annotations.find((note: any) => note.id === 'note-node-A').text).to.equal('Review case A.');
     });
     openPanel();
-    cy.get('[aria-label="Cohort name"]').first().clear().type('Revised left review').blur();
-    cy.get('[aria-label="Edit note note-node-A"]').clear().type('Revised case A note').blur();
-    cy.get('[aria-label="Cohort name"]').first().should('have.attr', 'aria-invalid', 'false');
-    cy.get('[aria-label="Edit note note-node-A"]').should('have.attr', 'aria-invalid', 'false');
+    cy.get('[data-testid="cohort-name"]').first().clear().type('Revised left review').blur();
+    cy.get('[data-note-id="note-node-A"]').clear().type('Revised case A note').blur();
+    cy.get('[data-testid="cohort-name"]').first().should('have.attr', 'aria-invalid', 'false');
+    cy.get('[data-note-id="note-node-A"]').should('have.attr', 'aria-invalid', 'false');
     closePanel();
     const name = `investigation_corrected_${Date.now()}`;
     const sessionPath = `${Cypress.config('downloadsFolder')}/${name}.microbetrace`;

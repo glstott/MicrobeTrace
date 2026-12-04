@@ -24,7 +24,7 @@ context('Settings and Interactions (Alternative [Lat/Long] Dataset)', () => {
     cy.get('.mapStyle', { timeout: 15000 }).should('be.visible');
 
     // Open the settings pane
-    cy.get('#tool-btn-container-map a[title="Settings"]').click();
+    cy.get('#tool-btn-container-map button[title="Settings"]').click();
 
     // Verify it's open by finding the title anywhere on the page. This is robust.
     cy.contains('.p-dialog-title', 'Geospatial Settings').should('be.visible');
@@ -39,7 +39,7 @@ context('Settings and Interactions (Alternative [Lat/Long] Dataset)', () => {
     cy.get('#map-node-collapsing').contains('Off').click()
 
     cy.closeSettingsPane('Geospatial Settings');
-    cy.get('#tool-btn-container-map a[title="Center Screen"]').click();
+    cy.get('#tool-btn-container-map button[title="Center Screen"]').click();
   })
 
   // Lat-Lon selection renders nodes on map
@@ -58,7 +58,7 @@ context('Settings and Interactions (Alternative [Lat/Long] Dataset)', () => {
       });
     })
 
-    cy.get('#tool-btn-container-map a[title="Nodes without Location Data"]')
+    cy.get('#tool-btn-container-map button[title="Nodes without Location Data"]')
       .should('have.text', '0')
       .should('have.css', 'color', 'rgb(0, 93, 170)')
       .click();

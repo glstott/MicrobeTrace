@@ -36,7 +36,7 @@ describe('Journey Flow - Map export on uploaded data', () => {
       excludedNodes: EXCLUDED_NODE_IDS,
     });
 
-    cy.get('#tool-btn-container-map a[title="Export Screen"]').click({ force: true });
+    cy.get('#tool-btn-container-map button[title="Export Screen"]').click({ force: true });
     cy.contains('.p-dialog-title', 'Export Geospatial Data')
       .should('be.visible')
       .parents('.p-dialog')

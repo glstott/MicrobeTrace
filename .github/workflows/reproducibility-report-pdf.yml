@@ -1,0 +1,91 @@
+name: Reproducibility Report Checks
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/app/**'
+      - 'src/assets/fonts/**'
+      - 'src/styles.scss'
+      - 'src/export-accessibility.scss'
+      - 'cypress/**'
+      - 'cypress.config.ts'
+      - 'scripts/pdf-validation/**'
+      - 'scripts/*cypress*'
+      - 'scripts/generate-primeui-license.js'
+      - 'package*.json'
+      - '.github/workflows/reproducibility-report-pdf.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: report-pdf-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: pwsh
+
+jobs:
+  downloaded-report:
+    name: Report capture and accessibility (${{ matrix.browser }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chrome, edge]
+    env:
+      VERAPDF_HOME: ${{ github.workspace }}/tmp/verapdf/validator
+      WAIT_ON_TIMEOUT: '300000'
+      MICROBETRACE_TEST_BROWSER: ${{ matrix.browser }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+          cache: pip
+          cache-dependency-path: scripts/pdf-validation/requirements.txt
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install test dependencies
+        run: |
+          npm ci
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python -m pip install -r scripts/pdf-validation/requirements.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python scripts/pdf-validation/install_verapdf.py
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check validator failure handling and suite selection
+        run: |
+          npm run test:pdf-validation
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run test:regression-plan
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Check capture, accessibility and downloaded reports
+        run: |
+          Remove-Item Env:ELECTRON_RUN_AS_NODE -ErrorAction SilentlyContinue
+          npm run e2e:report:accessibility
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Retain report and validation evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: reproducibility-report-${{ matrix.browser }}-${{ github.run_id }}
+          path: |
+            cypress/downloads/investigation-pdf/**
+            cypress/downloads/report-capture/**
+            cypress/screenshots/**
+            cypress/videos/**
+            tmp/cypress-report-pdf/**
+            tmp/cypress-report-accessibility/**
+            tmp/verapdf/verapdf-install.log
+          if-no-files-found: warn
+          retention-days: 30

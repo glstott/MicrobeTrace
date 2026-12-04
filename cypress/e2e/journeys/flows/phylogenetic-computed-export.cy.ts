@@ -11,7 +11,7 @@ import {
 } from '../../../support/journey-helpers';
 
 const SELECTORS = {
-  exportButton: '#tool-btn-container-phylo a[title="Export Screen"]',
+  exportButton: '#tool-btn-container-phylo button[title="Export Screen"]',
 };
 
 type PhyloImageFileType = 'png' | 'svg';

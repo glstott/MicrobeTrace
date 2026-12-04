@@ -1,0 +1,6 @@
+.cohort-comparison { grid-column: 1 / -1; min-width: 0; }
+.cohort-comparison-scroll { overflow: auto; max-width: 100%; }
+.cohort-comparison-scroll:focus-visible { outline: 3px solid #145976; outline-offset: 3px; }
+.cohort-comparison table { min-width: 440px; margin-bottom: 8px; }
+.cohort-comparison :is(th, td) { min-width: 130px; max-width: 360px; overflow-wrap: anywhere; vertical-align: top; }
+.cohort-comparison caption { caption-side: top; color: #23364b; }

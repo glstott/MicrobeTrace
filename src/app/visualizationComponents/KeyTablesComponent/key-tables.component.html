@@ -26,10 +26,10 @@
           <div class="key-table-card__menu-anchor">
             <button
               type="button"
-              title="Settings"
+              title="Settings" aria-label="Node Colors settings"
               class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__settings-trigger"
               (click)="toggleSettingsMenu('node-color', $event)">
-              <i class="pi pi-cog"></i>
+              <i aria-hidden="true" class="pi pi-cog"></i>
             </button>
             <div
               class="dropdown-menu key-table-card__menu"
@@ -38,27 +38,27 @@
               (mouseleave)="hideSettingsMenu('node-color')">
               <button class="dropdown-item" (click)="toggleTableColumn('node-color', 'tableCounts', $event)">
                 <span>Show Counts</span>
-                <i [className]="widgets['node-color-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['node-color-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
               <button class="dropdown-item" (click)="toggleTableColumn('node-color', 'tableFreq', $event)">
                 <span>Show Frequencies</span>
-                <i [className]="widgets['node-color-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['node-color-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
             </div>
           </div>
           <button
             type="button"
-            [title]="getTableDockButtonTitle('node-color')"
+            [title]="getTableDockButtonTitle('node-color')" [attr.aria-label]="getTableDockButtonTitle('node-color')"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="toggleTableDocking('node-color', $event)">
-            <i class="pi pi-window-minimize"></i>
+            <i aria-hidden="true" class="pi pi-window-minimize"></i>
           </button>
           <button
             type="button"
-            [title]="nodeTableCollapsed ? 'Expand table' : 'Collapse table'"
+            [title]="nodeTableCollapsed ? 'Expand table' : 'Collapse table'" [attr.aria-label]="nodeTableCollapsed ? 'Expand table' : 'Collapse table'"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="toggleTableCollapsed('node-color', $event)">
-            <i [className]="nodeTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
+            <i aria-hidden="true" [className]="nodeTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
           </button>
         </div>
       </div>
@@ -116,10 +116,10 @@
           <div class="key-table-card__menu-anchor">
             <button
               type="button"
-              title="Settings"
+              title="Settings" aria-label="Link Colors settings"
               class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__settings-trigger"
               (click)="toggleSettingsMenu('link-color', $event)">
-              <i class="pi pi-cog"></i>
+              <i aria-hidden="true" class="pi pi-cog"></i>
             </button>
             <div
               class="dropdown-menu key-table-card__menu"
@@ -128,27 +128,27 @@
               (mouseleave)="hideSettingsMenu('link-color')">
               <button class="dropdown-item" (click)="toggleTableColumn('link-color', 'tableCounts', $event)">
                 <span>Show Counts</span>
-                <i [className]="widgets['link-color-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['link-color-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
               <button class="dropdown-item" (click)="toggleTableColumn('link-color', 'tableFreq', $event)">
                 <span>Show Frequencies</span>
-                <i [className]="widgets['link-color-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['link-color-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
             </div>
           </div>
           <button
             type="button"
-            [title]="getTableDockButtonTitle('link-color')"
+            [title]="getTableDockButtonTitle('link-color')" [attr.aria-label]="getTableDockButtonTitle('link-color')"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="toggleTableDocking('link-color', $event)">
-            <i class="pi pi-window-minimize"></i>
+            <i aria-hidden="true" class="pi pi-window-minimize"></i>
           </button>
           <button
             type="button"
-            [title]="linkTableCollapsed ? 'Expand table' : 'Collapse table'"
+            [title]="linkTableCollapsed ? 'Expand table' : 'Collapse table'" [attr.aria-label]="linkTableCollapsed ? 'Expand table' : 'Collapse table'"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="toggleTableCollapsed('link-color', $event)">
-            <i [className]="linkTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
+            <i aria-hidden="true" [className]="linkTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
           </button>
         </div>
       </div>
@@ -205,10 +205,10 @@
           <div class="key-table-card__menu-anchor">
             <button
               type="button"
-              title="Settings"
+              title="Settings" aria-label="Node Shapes settings"
               class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__settings-trigger"
               (click)="toggleSettingsMenu('node-shape', $event)">
-              <i class="pi pi-cog"></i>
+              <i aria-hidden="true" class="pi pi-cog"></i>
             </button>
             <div
               class="dropdown-menu key-table-card__menu"
@@ -217,27 +217,27 @@
               (mouseleave)="hideSettingsMenu('node-shape')">
               <button class="dropdown-item" (click)="toggleTableColumn('node-shape', 'tableCounts', $event)">
                 <span>Show Counts</span>
-                <i [className]="widgets['node-symbol-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['node-symbol-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
               <button class="dropdown-item" (click)="toggleTableColumn('node-shape', 'tableFreq', $event)">
                 <span>Show Frequencies</span>
-                <i [className]="widgets['node-symbol-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['node-symbol-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
             </div>
           </div>
           <button
             type="button"
-            [title]="getTableDockButtonTitle('node-shape')"
+            [title]="getTableDockButtonTitle('node-shape')" [attr.aria-label]="getTableDockButtonTitle('node-shape')"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="toggleTableDocking('node-shape', $event)">
-            <i class="pi pi-window-minimize"></i>
+            <i aria-hidden="true" class="pi pi-window-minimize"></i>
           </button>
           <button
             type="button"
-            [title]="nodeShapeTableCollapsed ? 'Expand table' : 'Collapse table'"
+            [title]="nodeShapeTableCollapsed ? 'Expand table' : 'Collapse table'" [attr.aria-label]="nodeShapeTableCollapsed ? 'Expand table' : 'Collapse table'"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="toggleTableCollapsed('node-shape', $event)">
-            <i [className]="nodeShapeTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
+            <i aria-hidden="true" [className]="nodeShapeTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
           </button>
         </div>
       </div>
@@ -311,7 +311,7 @@
               title="Settings"
               class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__settings-trigger"
               (click)="togglePolygonSettingsMenu($event)">
-              <i class="pi pi-cog"></i>
+              <i aria-hidden="true" class="pi pi-cog"></i>
             </button>
             <div
               class="dropdown-menu key-table-card__menu"
@@ -320,11 +320,11 @@
               (mouseleave)="hidePolygonSettingsMenu()">
               <button class="dropdown-item" (click)="togglePolygonTableColumn('tableCounts', $event)">
                 <span>Show Counts</span>
-                <i [className]="widgets['polygon-color-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['polygon-color-table-counts'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
               <button class="dropdown-item" (click)="togglePolygonTableColumn('tableFreq', $event)">
                 <span>Show Frequencies</span>
-                <i [className]="widgets['polygon-color-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
+                <i aria-hidden="true" [className]="widgets['polygon-color-table-frequencies'] ? 'pi pi-check' : 'pi pi-times'" style="line-height: 1.5"></i>
               </button>
             </div>
           </div>
@@ -333,14 +333,14 @@
             [title]="getPolygonColorTableDockButtonTitle()"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="togglePolygonColorTableDocking($event)">
-            <i class="pi pi-window-minimize"></i>
+            <i aria-hidden="true" class="pi pi-window-minimize"></i>
           </button>
           <button
             type="button"
-            [title]="polygonTableCollapsed ? 'Expand table' : 'Collapse table'"
+            [title]="polygonTableCollapsed ? 'Expand table' : 'Collapse table'" [attr.aria-label]="polygonTableCollapsed ? 'Expand table' : 'Collapse table'"
             class="btn btn-sm btn-clean btn-icon btn-icon-md key-table-card__collapse-trigger"
             (click)="togglePolygonTableCollapsed($event)">
-            <i [className]="polygonTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
+            <i aria-hidden="true" [className]="polygonTableCollapsed ? 'pi pi-chevron-down' : 'pi pi-chevron-up'"></i>
           </button>
         </div>
       </div>

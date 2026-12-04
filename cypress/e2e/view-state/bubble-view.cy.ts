@@ -13,7 +13,7 @@ const showFloatingNodeColorTable = (): void => {
 describe('Bubble View', () => {
   const selectors = {
     container: '#cyBubble',
-    settingsBtn: 'a[title="Open Settings"]',
+    settingsBtn: 'button[title="Open Settings"]',
     settingsPane: '.p-dialog-header:contains("Bubble Settings")',
   };
   

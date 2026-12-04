@@ -20,7 +20,7 @@
   <li>Save any investigation you want to keep. Open the build containing this feature. If running locally, start <code>npm.cmd start</code> from the project folder, then open <code>http://localhost:4200</code>. Accept the EULA and close the welcome panel.</li>
   <li>Use <strong>File → Add Data</strong> to reach the file-loading area. Choose the specified <code>.microbetrace</code> file, or drop it onto the file-loading area. Wait for the restored dashboard to appear. A saved session replaces the open investigation; it does not need a separate launch step.</li>
   <li>Begin each independent check with the file named in that check. This prevents a preceding calculation, disabled layer, or edited cohort from changing the expected counts.</li>
-  <li>Open <strong>File &rarr; Reproducibility Report</strong>. <strong>Save investigation</strong> saves all data, settings, notes, cohorts, layers, and completed results together; no feature selections are needed. For the editing and analysis checks below, expand <strong>Optional tools</strong>, then open the relevant section: <strong>Edit cohorts</strong>, <strong>Edit relationship layers</strong>, <strong>Edit notes</strong>, or <strong>Run or change calculations</strong>. Close the panel with its upper-right close button when you need to work in a dashboard pane. Allow about two seconds for input previews to refresh after edits.</li>
+  <li>Open <strong>Reproducibility Report</strong> beside <strong>Help</strong> in the top navigation. <strong>Download bundle (.zip)</strong> saves all data, settings, notes, cohorts, layers, and completed results together; no feature selections are needed. For the editing and analysis checks below, expand <strong>Optional tools</strong>, then open the relevant section: <strong>Report title and summary</strong>, <strong>Edit cohorts</strong>, <strong>Edit relationship layers</strong>, <strong>Edit notes</strong>, or <strong>Run or change calculations</strong>. Close the panel with its upper-right close button when you need to work in a dashboard pane. Allow about two seconds for input previews to refresh after edits.</li>
 </ol>
 <table class="files">
   <thead><tr><th>File</th><th>Purpose</th></tr></thead><tbody>
@@ -57,7 +57,7 @@
 <ol>
   <li>Load <code>02-configured.microbetrace</code>.</li>
   <li>Check the side-by-side 2D Network and Table panes. Only A/B/C should be visible. A/B are selected; D remains selected in the underlying data while hidden.</li>
-  <li>Open <strong>File &rarr; Reproducibility Report</strong>. Find Left review and Right review, each showing three members, both checked. Find three enabled relationship layers, four notes, and Network statistics set to Cohort with a saved completed result.</li>
+  <li>Open <strong>Reproducibility Report</strong>. Find Left review and Right review, each showing three members, both checked. Find three enabled relationship layers, four notes, and Network statistics set to Cohort with a saved completed result.</li>
   <li>Note the saved result's completion time. Wait several seconds and revisit the panel.</li>
 </ol>
 <p class="expected"><strong>Expected:</strong> no calculation starts automatically; the saved completion time remains unchanged. The summary shows <strong>3 linked notes · 1 unlinked note</strong>. The retained note for <code>deleted-review-cohort</code> says <strong>Unlinked note</strong>. The cohort statistics preview is 4 eligible nodes · 2 edges.</p>
@@ -66,11 +66,30 @@
 <ol>
   <li>Load <code>01-start.microbetrace</code>. A/B/D are already selected. In Reproducibility Report, enter <strong>Left review</strong> and click <strong>Create from selection</strong>.</li>
   <li>Close the panel. In the Table's Nodes dataset, hold Ctrl (Command on macOS) and click A to deselect it, then E to select it. Verify that the selected rows are B/D/E.</li>
-  <li>Reopen Reproducibility Report from File, create <strong>Right review</strong>, and check both cohort checkboxes. Set Network statistics to <strong>Cohort</strong>.</li>
+  <li>Reopen Reproducibility Report beside Help and create <strong>Right review</strong>. Open <strong>Run or change calculations</strong> and select both cohorts in <strong>Cohorts for calculations</strong>. Verify each option shows three members and the summary shows <strong>2 cohorts selected · 4 unique nodes</strong>. Set Network statistics to <strong>Cohort</strong>.</li>
   <li>Close the panel. Open top-toolbar <strong>Settings → Filtering</strong>. Under <strong>Subset Nodes</strong>, choose Region, equals, North. Click <strong>Apply Subset</strong>, then <strong>Done</strong>.</li>
-  <li>Reopen Reproducibility Report from File. Click Left review's <strong>Select members</strong>. Clear the subset using the banner's <strong>Clear</strong> button, then inspect the Nodes table.</li>
+  <li>Reopen Reproducibility Report beside Help. Click Left review's <strong>Select members</strong>. Clear the subset using the banner's <strong>Clear</strong> button, then inspect the Nodes table.</li>
 </ol>
 <p class="expected"><strong>Expected:</strong> each cohort stays at three members despite filtering. Both checked cohorts resolve to four unique nodes A/B/D/E. Select members selects exactly A/B/D; it does not change which cohort checkboxes are checked.</p>
+
+<h3><span class="check">□ M02b</span> Create a cohort with table filters</h3>
+<ol>
+  <li>Load <code>02-configured.microbetrace</code>. In the Table's Nodes dataset, filter <strong>Ward</strong> to <strong>Ward 1</strong>. The shared North subset stays active.</li>
+  <li>Choose <strong>Save filtered rows as cohort (2)</strong> below the table's toolbar. The preview should show <strong>2 matching nodes across all pages</strong>. Name it <strong>Ward 1 review</strong> and choose <strong>Create cohort</strong>.</li>
+  <li>Open <strong>Reproducibility Report → Optional tools → Edit cohorts</strong>. Verify the new cohort contains exactly A/C, while the ordinary selection remains A/B/D. Under <strong>Run or change calculations</strong>, open <strong>Cohorts for calculations</strong>, search for <strong>Ward 1</strong>, and choose it. Clear the search and uncheck Left review and Right review to use only A/C for cohort calculations. Verify <strong>1 cohort selected · 2 unique nodes</strong>; the editor checkboxes must match.</li>
+  <li>Clear or change the Table's Ward filter and the shared North subset. Confirm Ward 1 review still contains A/C. Save and reopen the session; confirm its ID and membership are retained.</li>
+  <li>Filter the Nodes table to a value with no matches, then open the cohort dialog. Confirm it explains the empty result and disables creation. Cancel, then switch Dataset to Links or Clusters; the cohort button must be absent.</li>
+</ol>
+<p class="expected"><strong>Expected:</strong> cohort creation uses filtered rows, not selected rows or just the current page. It does not change ordinary selection or enable the cohort for calculations automatically. Later filters never alter the saved membership.</p>
+
+<h3><span class="check">□ M02c</span> Choose calculation cohorts without opening the editor</h3>
+<ol>
+  <li>Load <code>02-configured.microbetrace</code>. Open <strong>Reproducibility Report → Optional tools → Run or change calculations</strong>, leaving <strong>Edit cohorts</strong> closed. Confirm both review cohorts are selected and the summary shows <strong>4 unique nodes</strong>.</li>
+  <li>Open <strong>Cohorts for calculations</strong>, search for <strong>Right</strong>, and uncheck Right review. Close the picker. Verify the summary shows <strong>1 cohort selected · 3 unique nodes</strong> and the Network statistics preview shows three eligible nodes, including hidden D.</li>
+  <li>Clear the picker. Confirm zero selected cohorts, zero unique nodes, and an explanation that Cohort scope has no eligible nodes. Do not click Run. The previous completed result, completion time, and ordinary A/B/D selection must remain intact; the saved result is now stale.</li>
+  <li>Select Right review only, save, and reopen. Confirm the same selected cohort and three-node preview return. Open <strong>Edit cohorts</strong> and verify only Right review is checked.</li>
+</ol>
+<p class="expected"><strong>Expected:</strong> search only narrows the choices; it does not clear other selections. The picker shares the saved calculation cohort selection, counts hidden members and deduplicates overlap, and never runs calculations automatically or widens an empty scope.</p>
 
 <h3><span class="check">□ M03</span> Rename, explicitly replace, and delete a cohort</h3>
 <ol>
@@ -87,7 +106,7 @@
   <li>Disable <strong>Genetic Distance</strong>. Check 6 nodes · 4 edges: BC/CD/EF/AF. Re-enable it.</li>
   <li>Disable <strong>Field contacts</strong>. Check 6 nodes · 5 edges: AB/AC/BC/DE/AF. BC survives through genetics; CD disappears. Re-enable it.</li>
   <li>Disable <strong>Imported relationships</strong>. Check 6 nodes · 6 edges. Re-enable it.</li>
-  <li>Close the panel. In <strong>Settings → Filtering</strong>, set <strong>Filtering Threshold</strong> to 1, then Done. Reopen Reproducibility Report from File: expect 6 nodes · 6 edges. Repeat with 0: expect 6 nodes · 4 edges. Restore 3: expect 6 nodes · 7 edges.</li>
+  <li>Close the panel. In <strong>Settings → Filtering</strong>, set <strong>Filtering Threshold</strong> to 1, then Done. Reopen Reproducibility Report beside Help: expect 6 nodes · 6 edges. Repeat with 0: expect 6 nodes · 4 edges. Restore 3: expect 6 nodes · 7 edges.</li>
   <li>Switch to Table's Links dataset or inspect link details to verify that BC/CD retain both source contributions. Use a saved snapshot's <code>_originAll</code> field if the current table column shows only contributing visible sources.</li>
 </ol>
 <p class="expected"><strong>Expected:</strong> source controls update shared visibility without deleting stored edges or source memberships. Mixed edges are counted once. Contact-only and imported-only edges are not removed by the genetic threshold.</p>
@@ -103,7 +122,7 @@
 
 <h3><span class="check">□ M06</span> Plain-text annotations and unlinked notes</h3>
 <ol>
-  <li>Load <code>02-configured.microbetrace</code>. Open <strong>File → Reproducibility Report → Optional tools → Edit notes</strong>. Leave Target as Investigation, enter <strong>Methods note &lt;check sources&gt;</strong>, and click <strong>Save note</strong>.</li>
+  <li>Load <code>02-configured.microbetrace</code>. Open <strong>Reproducibility Report → Optional tools → Edit notes</strong>. Leave Target as Investigation, enter <strong>Methods note &lt;check sources&gt;</strong>, and click <strong>Save note</strong>.</li>
   <li>Choose Node, open the target picker, search for A, and choose the entry for node <strong>A</strong>. Save a note. Repeat with Edge, searching for <strong>C-D</strong>, and Cohort, searching for <strong>Left review</strong>. Use names or IDs rather than copying IDs from another view.</li>
   <li>Click <strong>Use selected nodes</strong>. Inspect the chosen targets, including any hidden selected members, and save a distinctive note. Confirm one note is created per chosen node. Change filters or the node selection and confirm those saved targets remain fixed. When using a selected relationship in Waterfall or the 2D Cytoscape renderer, repeat with <strong>Use selected edges</strong>.</li>
   <li>Edit one note and click outside its text box. Observe the updated timestamp.</li>
@@ -144,9 +163,20 @@
   <li>Check software identity, source checksums, all eight state categories, calculation scope/status, input memberships, timestamps, and counts. Stored-edge counts can exceed visible/eligible-edge counts: the original six-node fixture stores 12 edges.</li>
   <li>Inspect <strong>Exported visualizations</strong>. Compare each embedded image against the original download, including its filename, view, export time, dimensions, and settings at export. Check the original files in <code>figures/</code>. Open the HTML offline and confirm the gallery still renders. Reopen the ZIP or session and save another bundle; verify every image is retained without re-exporting.</li>
   <li>Export a figure with the configured cohort statistics result. Change Network statistics to Full and run it again. Edit a source value or cohort membership, then save a bundle. Follow the figure's <strong>Supporting data and calculation records preserved</strong> link. Verify the original cohort, input IDs, run ID, parameters, and output counts remain, while the report's current Calculations section shows the replacement run. Inspect <code>figure-evidence/</code> for the exact original data, source contents, and completed outputs. Reopen and save again; the old figure's records must stay unchanged. Export two images without changing analytical state and verify they can share one archive. Older saved images must say their historical analytical records were not recorded.</li>
-  <li>Load the ZIP directly into MicrobeTrace and compare the restored state. Then use <strong>File &rarr; Reproducibility Report → Save investigation</strong>, keep <strong>Investigation bundle (.zip)</strong> selected, and inspect the resulting complete bundle.</li>
+  <li>Load the ZIP directly into MicrobeTrace and compare the restored state. Then use <strong>Reproducibility Report → Download bundle (.zip)</strong>, keep <strong>Investigation bundle (.zip)</strong> selected, and inspect the resulting complete bundle.</li>
+  <li>In <strong>Reproducibility Report</strong>, choose <strong>Download report PDF</strong>. Open the downloaded PDF offline. Check exported PNG/JPEG/SVG images, titles and captions, numerical findings, all eight state categories, page numbers, and snapshot references. Use the <strong>Sections</strong> index to visit each section, then <strong>Return to section index</strong> at the end to return. Follow an audit-appendix link, verify detailed settings and memberships, and use the numbered return link to return to the original reference. Compare the dark banner, count cards, green completed statuses, amber stale statuses and unlinked notes, and shaded notes/warnings with the HTML. Confirm long tables repeat their headers without clipping, and the saved calculation IDs/completion times and original images remain unchanged. Expandable HTML details appear in full in the PDF appendix. The PDF is for reading; reopen the bundle or session to continue the analysis and access original files.</li>
 </ol>
 <p class="expected"><strong>Expected:</strong> artifacts inside each bundle identify the same captured snapshot. Exported images match the original downloads and stay unchanged after later edits; repeated filenames produce separate figures. Their export settings and times remain distinct from the final saved state. The HTML works offline. A later save is a new capture and may have a different snapshot ID/checksum. The record contains summaries and output checksums; exact analytical inputs and completed outputs remain in the session. In a development build, commit identity can say development.</p>
+
+<h3><span class="check">□ M09b</span> Optional report title and summary</h3>
+<ol>
+  <li>Load <code>02-configured.microbetrace</code>. Open <strong>Reproducibility Report → Optional tools → Report title and summary</strong>. This section should be closed initially.</li>
+  <li>Enter <strong>Ward 1 investigation review</strong> as the title. In the summary, write the investigation question, a findings paragraph, and a limitations paragraph, with blank lines between them. Record the completed Network statistics run ID and completion time.</li>
+  <li>Save an investigation bundle and download a PDF. Inspect the HTML and PDF: both show the custom title and an <strong>Investigation summary</strong> before the images and findings, with paragraph breaks preserved. Use the <strong>Summary</strong> section link; the PDF index includes its page number. The HTML browser title and PDF document title should use the custom title too.</li>
+  <li>Reopen the bundle, then repeat with a <code>.microbetrace</code> session or local link. Confirm both fields are retained and the completed calculation ID, completion time, and status remain unchanged.</li>
+  <li>Clear both fields and save again. Confirm the report uses its default heading and omits the summary section and link. Load an older prepared session and verify it starts with empty fields. Text such as <code>&lt;script&gt;plain text&lt;/script&gt;</code> must be displayed literally when included in either field.</li>
+</ol>
+<p class="expected"><strong>Expected:</strong> report context is optional, retained in the session and manifest, and covered by the snapshot checksum. Text edits do not run calculations, mark results stale, or change earlier images and supporting records.</p>
 
 <h3><span class="check">□ M10</span> Local links and legacy sessions</h3>
 <ol>
@@ -169,7 +199,7 @@
 <h3><span class="check">□ M12</span> Stale results preserve their completed output</h3>
 <ol>
   <li>Load <code>02-configured.microbetrace</code>. Record the completed cohort statistics time. Change the global threshold to <strong>0</strong>.</li>
-  <li>Reopen Reproducibility Report from File and wait for its preview/status refresh. Do not click Run. Save and reopen this state.</li>
+  <li>Reopen Reproducibility Report beside Help and wait for its preview/status refresh. Do not click Run. Save and reopen this state.</li>
   <li>Inspect the saved record or session: the prior run still records A/B/D/E with AB/DE and its original output. Its status is stale.</li>
   <li>Click Run for Cohort statistics. The new input population is still four nodes, but now has zero eligible edges. Inspect the replacement time and four singleton components.</li>
 </ol>
@@ -229,6 +259,18 @@
 </ol>
 <p class="expected"><strong>Expected:</strong> cancellation leaves the earlier completed output intact. Late responses cannot overwrite a newer investigation or mark a cancelled run completed. The six-node replacement must never acquire support/results from the previous five-node run.</p>
 
+<h3><span class="check">□ M18</span> Accessible image descriptions and recovery</h3>
+<ol><li>Open 02-configured.microbetrace and export a network image. In Reproducibility Report try Download report PDF before describing it. Verify the accessibility warning, filename preservation, and explicit Export anyway / Review images / Cancel choices. Choose Review images to focus the affected description. Save a standalone session instead and reopen it.</li>
+<li>Open Optional tools → Review exported images. Enter a meaningful caption describing labels, selection, important relationships, and legend meanings; inspect the full-size image and record review. Check that PDF and bundle now export, without rerunning calculations.</li>
+<li>Choose Download with description. Extract this image package offline. Confirm original.svg/png is byte-for-byte the same export and image-description.html contains its caption, key and historical supporting data. Share the complete package, not just the image.</li>
+<li>Delete a note, cohort, or retained image, then choose Undo above Optional tools. Replace cohort membership and Undo. Verify original membership/selection order, image bytes, supporting records and note timestamps return. Close and reopen the panel: recovery remains. Load another investigation: it must not offer the previous investigation's Undo.</li></ol>
+<h3><span class="check">□ M19</span> Keyboard, language, draft and persistent feedback</h3>
+<ol><li>Use Tab/Shift+Tab, Enter/Space and Escape to operate report controls, searchable pickers and their pagination. Open Network Settings with the keyboard. Use arrows/Home/End to switch tabs, skipping disabled tabs. Confirm focus remains visible at actual 200% browser zoom. Focus wide report tables and scroll them with arrow keys.</li>
+<li>Search for an invalid regular expression such as [. Check the announced error and unchanged selection. Search for a value with punctuation and activate its matching-value button: it must select that literal value.</li>
+<li>Set a note, caption or summary language to fr and enter a French passage. An invalid code such as bad_tag must retain the previous saved language and explain the error. Save/reopen, then inspect HTML lang and PDF language tags. These controls mark language; they do not translate text.</li>
+<li>With an unreviewed image, request PDF and bundle exports. A modal must require a response before either download. Choose Cancel and verify no download and preserved filename. Choose Review images and verify caption/review focus. Retry and choose Export anyway: the resulting HTML/PDF must contain Accessibility review incomplete, the acknowledgement and outstanding checks. Reopen the saved bundle and request export again: it must warn again. Save a standalone session or local link without this warning. Neither Cancel nor Export anyway may alter original images, completed results or the open investigation.</li>
+<li>Wait for a download notice to disappear; find it again under Optional tools → Recent download messages. Create a table-filter cohort and find its persistent latest outcome by the table controls. Notifications must not take focus or remove a focused dismissal button.</li></ol>
+<p class="expected"><strong>Acceptance:</strong> record manual NVDA and PAC/Acrobat checks separately. Automated checks and author image review do not establish Section 508 compliance. Inspect figure contrast, color meanings, PDF reading order, table navigation, figures and links before release.</p>
 <h2>5. Record what happened</h2>
 <p>For each case, record browser/version, current build, Pass/Fail/Not exercised, actual counts, and a short explanation. Save the session plus the corresponding record bundle for any discrepancy, and include a screenshot when layout/visibility matters. <a href="manual-test-results.csv" download>The worksheet</a> has one row per case.</p>
 <p>Known failures from the earlier automated run concern dashboard resize/pane lifecycle, Map centering, and an OpenFreeMap bundle assertion. They also reproduced on the base revision. Record any manual reproduction separately from an investigation snapshot mismatch.</p>

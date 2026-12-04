@@ -1,12 +1,12 @@
 <div class="m-content">
-  <div id="tool-btn-container" class="m-portlet">
+  <div id="tool-btn-container-sankey" class="m-portlet tool-btn-container">
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Settings" data-testid="sankey-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
-        (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+      <button type="button" title="Settings" data-testid="sankey-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
+        (click)="openSettings()" aria-label="Settings"><i class="flaticon-settings primary"></i></button>
       </span>
       <span style="overflow: visible; position: relative; width: 110px;">
-        <a title="Export Screen" data-testid="sankey-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
-          (click)="openExport()"><i class="flaticon-download primary"></i></a>
+        <button type="button" appExportTrigger aria-label="Export Sankey" title="Export Screen" data-testid="sankey-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
+          (click)="openExport()"><i class="flaticon-download primary"></i></button>
         </span>
       </div>
       <div class="m-portlet__body" style="height: 100%">
@@ -51,7 +51,7 @@
       <div class="view-controls">
         @if (viewActive) {
           <p-dialog id="sankey-settings-pane" data-testid="sankey-settings-dialog" [(visible)]="SankeyExportDialogSettings.isVisible"
-            [contentStyle]="{'overflow': 'visible'}" header="Sankey Chart Settings" appendTo="body">
+            [contentStyle]="{'overflow': 'visible'}" header="Sankey Chart Settings" appendTo="body" closeAriaLabel="Close Sankey Chart Settings" styleClass="view-settings-dialog">
             <tabset class="tab-container tabbable-line">
               <tab heading="{{'Variables' | localize}}" [active]="true" customClass="m-tabs__item" style="width: 400px; padding: 10px 10px 0px 10px;">
                 <div>
@@ -119,7 +119,7 @@
       </div>
 
       @if (viewActive) {
-        <p-dialog data-testid="sankey-export-dialog" [(visible)]="ShowSankeyExportPane" header="Export Sankey Chart" appendTo="body">
+        <p-dialog appExportDialog closeAriaLabel="Close Export Sankey Chart" styleClass="report-export-dialog" data-testid="sankey-export-dialog" [(visible)]="ShowSankeyExportPane" header="Export Sankey Chart" appendTo="body">
           <div class="modal-dialog" role="document">
             <div class="modal-content">
               <div class="modal-body" style='min-width: 500px; height: 100%;'>
@@ -130,7 +130,7 @@
                     </div>
                     <div class="col-4">
                       <p-select id="sankey-export-filetype" [options]="NetworkExportFileTypeList"
-                      [(ngModel)]="SelectedNetworkExportFileTypeListVariable"></p-select>
+                      [(ngModel)]="SelectedNetworkExportFileTypeListVariable" ariaLabel="Export Sankey Chart format" panelStyleClass="report-export-options"></p-select>
                     </div>
                   </div>
                   <div [hidden]="SelectedNetworkExportFileTypeListVariable=='svg'">

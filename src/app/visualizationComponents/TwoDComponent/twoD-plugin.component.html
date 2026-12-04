@@ -2,26 +2,27 @@
 
 <span id="tooltip" style="background-color: white;"></span>
 
-<div id="tool-btn-container" class="m-portlet">
+<div class="network-controls-bar">
+<div id="tool-btn-container" class="m-portlet tool-btn-container">
   <span style="overflow: visible; position: relative; width: 110px;">
-    <a title="Settings" data-testid="twod-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+    <button type="button" title="Settings" data-testid="twod-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Settings"><i class="flaticon-settings primary"></i></button>
   </span>
   @if (!canvasFallbackSuppressed) {
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Export Screen" data-testid="twod-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></a>
+      <button type="button" appExportTrigger aria-label="Export 2D Network" title="Export Screen" data-testid="twod-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()"><i class="flaticon-eye primary"></i></a>
+      <button type="button" title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()" aria-label="Center Screen"><i class="flaticon-eye primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Pin All Nodes" data-testid="twod-pin-all-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="pinNodes()"
+      <button type="button" title="Pin All Nodes" data-testid="twod-pin-all-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="pinNodes()"
         [style.background]="commonService.session.network.allPinned ? 'lightblue': null"
-        ><i class="flaticon-pin primary"></i></a>
+         aria-label="Pin All Nodes"><i class="flaticon-pin primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Recalculate Layout. Disabled when nodes are pinned." data-testid="twod-recalculate-layout-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="updateLayout()"
-        [ngClass]="commonService.session.network.allPinned ? 'disabled' : ''">
-        <i class="flaticon-refresh primary"></i></a>
+      <button type="button" title="Recalculate Layout. Disabled when nodes are pinned." data-testid="twod-recalculate-layout-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="updateLayout()"
+        [disabled]="commonService.session.network.allPinned" aria-label="Recalculate Layout. Disabled when nodes are pinned.">
+        <i class="flaticon-refresh primary"></i></button>
     </span>
   }
 </div>
@@ -95,6 +96,7 @@
   </div>
 }
 
+</div>
     <!-- <div #cy id="cy" style="width: 100%; height: 100%;"></div> -->
 
     <div #exportContainer class="cytoscape-container" style="position: relative;">
@@ -186,7 +188,7 @@
           <p-dialog id="network-settings-pane" data-testid="twod-settings-dialog"
             [(visible)]="Node2DNetworkExportDialogSettings.isVisible"
             header="2D Network Settings" appendTo="body"
-            >
+             closeAriaLabel="Close 2D Network Settings" styleClass="view-settings-dialog">
             <tabset class="tab-container tabbable-line">
               <tab heading="{{'Nodes' | localize}}" [active]="true" customClass="m-tabs__item">
                 <p-accordion [value]="null" [multiple]="true">
@@ -212,12 +214,11 @@
                         </div>
                         <div class="form-group row" title="What node data should be displayed as a tooltip for the node?">
                           <div class="col-4">
-                            <label for="node-tooltip-variable">Tooltip</label>
+                            <span>Tooltip</span>
                           </div>
                           <div class="col-8">
-                            <p-multi-select [options]="commonService.session.data['nodeFields']" appendTo="body" [showToggleAll]=false [showHeader]=false class="width-percent-100"
-                              [(ngModel)]="commonService.session.style.widgets['node-tooltip-variable']" (onChange)="onNodeTooltipVariableChange($event.value)"
-                            ></p-multi-select>
+                            <app-report-checkbox-picker label="Node tooltip fields" [options]="nodeTooltipOptions"
+                              [selectedIds]="commonService.session.style.widgets['node-tooltip-variable'] || []" (selectionChange)="onNodeTooltipVariableChange($event)"></app-report-checkbox-picker>
                           </div>
                         </div>
                       </div>
@@ -265,7 +266,7 @@
                         </div>
                       </div>
                       <div class="form-group row" title="What should the width of the node border be?">
-                        <div class="col-4"><label for="node-radius-variable">Border Width</label></div>
+                        <div class="col-4"><label for="node-border-width">Border Width</label></div>
                         <div class="col-8">
                           <input type="number" class="form-control form-control-sm" id="node-border-width" min="0" step="0.1" value="2" [(ngModel)]="nodeBorderWidth" (ngModelChange)="onNodeBorderWidthChange($event)">
                         </div>
@@ -303,11 +304,10 @@
                 <p-accordion-header>Labels and Tooltips</p-accordion-header>
                 <p-accordion-content><div #linkcontrolslabels>
                   <div class="form-group row" title="What data should be displayed when you hover over a link?">
-                    <div class="col-4"><label for="link-tooltip-variable">Tooltip</label></div>
+                    <div class="col-4"><span>Tooltip</span></div>
                     <div class="col-8">
-                      <p-multi-select [options]="LinkToolTipList" appendTo="body" [showToggleAll]=false [showHeader]=false class="width-percent-100"
-                        [(ngModel)]="commonService.session.style.widgets['link-tooltip-variable']" (onChange)="onLinkTooltipVariableChange($event.value)"
-                      ></p-multi-select>
+                      <app-report-checkbox-picker label="Relationship tooltip fields" [options]="linkTooltipOptions"
+                        [selectedIds]="commonService.session.style.widgets['link-tooltip-variable'] || []" (selectionChange)="onLinkTooltipVariableChange($event)"></app-report-checkbox-picker>
                       <!--mat-select multiple [(value)]="commonService.session.style.widgets['link-tooltip-variable']" (valueChange)="onLinkTooltipVariableChange($event)">
                       <mat-option *ngFor="let option of LinkToolTipList" [value]="option.value">
                         {{option.label}}
@@ -536,7 +536,7 @@
 </div>
 
 @if (!isPolygonColorTableDocked && viewActive) {
-  <p-dialog id="polygon-color-table-wrapper"
+  <p-dialog ariaLabel="Group Color Table" closeAriaLabel="Close Group Color Table" id="polygon-color-table-wrapper"
     [positionLeft]="PolygonColorTableWrapperDialogSettings.left"
     [positionTop]="PolygonColorTableWrapperDialogSettings.top"
     [(visible)]="PolygonColorTableWrapperDialogSettings.isVisible"
@@ -592,7 +592,7 @@
   </p-dialog>
 }
 
-<!-- <p-dialog id="polygon-color-table-wrapper" class="floater">
+<!-- <p-dialog ariaLabel="Group Color Table" closeAriaLabel="Close Group Color Table" id="polygon-color-table-wrapper" class="floater">
 <div id="polygon-color-table-draghandle"><span class="oi oi-move"></span></div>
 <table id="polygon-color-table"></table>
 </p-dialog> -->
@@ -616,7 +616,7 @@
 </div>
 
 
-<p-dialog id="network-attribute-table-wrapper" [(visible)]="ShowNetworkAttributes" header="Node Attributes" [style]="{'width': '40vw', 'max-height': '60vw'}" >
+<p-dialog id="network-attribute-table-wrapper" [(visible)]="ShowNetworkAttributes" header="Node Attributes" [style]="{'width': '40vw', 'max-height': '60vw'}"  closeAriaLabel="Close Node Attributes">
   <div class="col-12" style="width:100%;">
     <table id="network-attribute-table" style="width:100%">
       @for (item of ContextSelectedNodeAttributes; track item) {
@@ -636,7 +636,7 @@
 
 
 @if (viewActive) {
-  <p-dialog
+  <p-dialog appExportDialog closeAriaLabel="Close Export Network Image" styleClass="report-export-dialog"
     id="network-export-modal"
     [(visible)]="Show2DExportPane"
     header="Export Network Image"
@@ -659,7 +659,7 @@
                 placeholder="Filename"
                 [(ngModel)]="SelectedNetworkExportFilenameVariable"
                 (ngModelChange)="onDataChange($event)"
-                />
+                aria-label="Filename for Export Network Image" />
               </div>
               <div class="col-4">
                 <p-select
@@ -667,7 +667,7 @@
                   [options]="NetworkExportFileTypeList"
                   [(ngModel)]="SelectedNetworkExportFileTypeListVariable"
                   (ngModelChange)="onNetworkExportFiletypeChange($event)"
-                ></p-select>
+                 ariaLabel="Export Network Image format" panelStyleClass="report-export-options"></p-select>
               </div>
             </div>
             <div>

@@ -4,7 +4,7 @@ MicrobeTrace investigation snapshots: synthetic manual test kit
 2. Open manual-testing.html in your browser for the full step-by-step checklist.
 3. Open the MicrobeTrace build containing the investigation feature.
 4. In MicrobeTrace, use File > Add Data to load 02-configured.microbetrace.
-5. Open File > Reproducibility Report and follow case M01. Use 01-start.microbetrace for authoring.
+5. Open Reproducibility Report beside Help in the top navigation and follow case M01. Use 01-start.microbetrace for authoring.
 6. Record Pass / Fail / Not exercised in manual-test-results.csv.
 
 Save investigation includes everything without individual feature selections.
@@ -25,3 +25,5 @@ separate import checks; fresh import can assign different source names/IDs.
 The fixtures and expectations were checked with the current branch's snapshot
 capture/validation, scope-resolution, and statistics code. The manual cases are
 for execution by the tester and have not been pre-marked as passed.
+
+M18-M19 cover required captions/review, standalone-save recovery, described-image packages, Undo, keyboard navigation, passage languages and explicit export-warning responses.

@@ -4,8 +4,8 @@ import { ComponentContainer } from 'golden-layout';
 import { SelectItem } from 'primeng/api';
 import { Table } from 'primeng/table';
 import { saveAs } from 'file-saver';
-// import pdfMake from 'pdfmake/build/pdfmake.js';
-// import pdfFonts from 'pdfmake/build/vfs_fonts.js'
+import { CrosstabPdfService } from '@app/contactTraceCommonServices/crosstab-pdf.service';
+import { PdfUnsupportedTextError } from '@app/contactTraceCommonServices/pdf-fonts';
 
 import { BaseComponentDirective } from '@app/base-component.directive';
 import { MicobeTraceNextPluginEvents } from '../../helperClasses/interfaces';
@@ -45,6 +45,8 @@ export class CrosstabComponent extends BaseComponentDirective implements OnInit,
 
   SelectedCrossTabExportFilename: string = "";
   SelectedCrossTabExportFileType = 'csv';
+  exporting = false;
+  exportError = '';
   CrossTabExportFileTypeList: any = [
     { label: 'xlsx', value: 'xlsx' },
     { label: 'csv', value: 'csv' },
@@ -72,7 +74,8 @@ export class CrosstabComponent extends BaseComponentDirective implements OnInit,
     @Inject(BaseComponentDirective.GoldenLayoutContainerInjectionToken) private container: ComponentContainer, 
     elRef: ElementRef,
     private cdref: ChangeDetectorRef,
-    private store: CommonStoreService) {
+    private store: CommonStoreService,
+    private crosstabPdf: CrosstabPdfService) {
 
       super(elRef.nativeElement);
 
@@ -433,6 +436,7 @@ export class CrosstabComponent extends BaseComponentDirective implements OnInit,
    * Opens the export menu
    */
   openExport() {
+    this.exportError = '';
     this.exportOpen = true;
   }
 
@@ -440,6 +444,9 @@ export class CrosstabComponent extends BaseComponentDirective implements OnInit,
    * Exports visualization as csv file or calls saveAsExcelFile to save as Excel
    */
   async exportVisualization() {
+    if (this.exporting) return;
+    this.exporting = true; this.exportError = '';
+    const filename = this.SelectedCrossTabExportFilename;
     try {
       if (this.SelectedCrossTabExportFileType == 'xlsx') {
         this.saveAsExcelFile();
@@ -464,70 +471,21 @@ export class CrosstabComponent extends BaseComponentDirective implements OnInit,
         let blob = new Blob([JSON.stringify(data)], { type: "application/json;charset=utf-8"});
         saveAs(blob, this.SelectedCrossTabExportFilename +'.json');
       } else {
-        let columns = ['col']
-        this.SelectedTableData.tableColumns.forEach(col => {
-          if (col.header != '') {
-            columns.push(col.header)
-          }
-        })
-
-        let dataBody = [this.SelectedTableData.tableColumns.map(col => {
-          if (col.header == '') return this.commonService.capitalize(this.yVariable)      
-          return this.commonService.capitalize(col.header);
-        })].concat(this.SelectedTableData.data.map(formatData)).concat([formatData(this.totalRow)]);
-        
-        function formatData(dataRow) {
-          return columns.map(header => dataRow[header])
-        }
-
-      const { default: pdfMake } = await import('pdfmake/build/pdfmake.js');
-      const { default: pdfFonts } = await import('pdfmake/build/vfs_fonts.js');
-      pdfMake.vfs = pdfFonts;
-      pdfMake.createPdf({
-        content: [ 
-          { image: this.commonService.watermark },
-          { 
-            text: "Cluster Crosstab Snapshot:",
-            style: "header",
-            alignment: "center"
-          },
-          {
-            text: `${this.commonService.capitalize(this.xVariable)} vs ${this.commonService.capitalize(this.yVariable)}`,
-            style: "fontSize: 18",
-            alignment: "center"
-          },
-          {
-            style: "paddedTable",
-            table: {
-              headerRows: 1,
-              widths: this.SelectedTableData.tableColumns.map(col => "*"),
-              body: dataBody,
-            }
-          }
-        ],
-        footer: function(currentPage, pageCount) {
-          return [
-            {
-              text: `Page ${currentPage.toString()} of ${pageCount}`,
-              alignment: "center"
-            }
-          ];
-        },
-        styles: {
-          header: {
-            fontSize: 22,
-            bold: true
-          },
-          paddedTable: {
-            margin: [10, 10, 10, 10]
-          }
-        }
-      }).download(this.SelectedCrossTabExportFilename + '.pdf');
+        const columns = this.SelectedTableData.tableColumns;
+        const rows = [...this.SelectedTableData.data, ...(this.totalRow ? [this.totalRow] : [])];
+        const blob = await this.crosstabPdf.create({
+          title: `${this.commonService.capitalize(this.xVariable)} vs ${this.commonService.capitalize(this.yVariable)}`,
+          headers: columns.map(column => String(column.header || this.commonService.capitalize(this.yVariable) || 'Row')),
+          rows: rows.map(row => columns.map(column => String(row[column.field] ?? ''))),
+        }, this.commonService.watermark);
+        saveAs(blob, filename + '.pdf');
       }
     } catch (error) {
-      console.error('Unable to export crosstab: ', error); 
+      console.error('Unable to export crosstab: ', error);
+      this.exportError = error instanceof PdfUnsupportedTextError ? error.message : 'The export could not be prepared. Your data and export settings are still available. Try again.';
     } finally {
-      this.exportOpen = false;
+      this.exporting = false;
+      if (!this.exportError) this.exportOpen = false;
       this.cdref.detectChanges();
     }
   }

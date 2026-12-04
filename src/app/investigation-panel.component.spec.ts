@@ -1,3 +1,5 @@
+import { ReportCheckboxPickerComponent } from './report-checkbox-picker.component';
+import { ReportTextLanguageComponent } from './report-text-language.component';
 import { ComponentFixture, TestBed, fakeAsync, tick } from '@angular/core/testing';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -22,23 +24,189 @@ describe('Investigation text editing', () => {
     common = { session: { investigation, data: { nodes: [{ _id: 'A', seq: 'ACGT', selected: true, visible: true }], links: [] },
       style: { widgets: { 'link-threshold': 3 } }, state: {}, files: [], meta: {}, network: {} },
       investigationSessions: snapshots, investigationCalculations: new InvestigationCalculationService(snapshots) };
-    await TestBed.configureTestingModule({ imports: [DatePipe, FormsModule, MultiSelectModule, NoopAnimationsModule], declarations: [InvestigationPanelComponent],
+    await TestBed.configureTestingModule({ imports: [ReportTextLanguageComponent, ReportCheckboxPickerComponent, DatePipe, FormsModule, MultiSelectModule, NoopAnimationsModule], declarations: [InvestigationPanelComponent],
       providers: [{ provide: CommonService, useValue: common }] }).compileComponents();
     fixture = TestBed.createComponent(InvestigationPanelComponent);
     fixture.detectChanges();
     await fixture.whenStable();
   });
   afterEach(() => fixture?.destroy());
+  it('runs named cohorts independently and exposes labelled comparisons without changing the combined selection', async () => {
+    const panel = fixture.componentInstance, state = common.session.investigation;
+    common.visuals = {};
+    common.session.data.nodes.push({ _id: 'B', seq: 'ACGT', visible: false });
+    state.cohorts.push({ id: 'second', name: 'Second cohort', nodeIds: ['A', 'B'] });
+    state.scopes['network-statistics'] = 'cohort'; state.selectedCohortIds = ['review', 'second'];
+    common.computeInvestigationStatistics = () => common.investigationCalculations.run(common.session, 'network-statistics',
+      async input => ({ summary: { nodeCount: input.nodes.length, linkCount: input.links.length } }));
+    panel.setToolsOpen(true); panel.setCalculationsOpen(true);
+    panel.setCalculationCohort('network-statistics', 'review'); fixture.detectChanges();
+    expect(panel.previews['network-statistics']).toContain('1 eligible nodes');
+    await panel.run('network-statistics');
+    panel.setCalculationCohort('network-statistics', 'second'); fixture.detectChanges();
+    expect(panel.savedResult('network-statistics')).toBeUndefined();
+    expect(panel.previews['network-statistics']).toContain('2 eligible nodes');
+    await panel.run('network-statistics'); fixture.detectChanges();
+    expect(state.selectedCohortIds).toEqual(['review', 'second']);
+    expect(state.cohortResults.map(run => run.nodeIds)).toEqual([['A'], ['A', 'B']]);
+    expect(panel.summary.completed).toBe(2);
+    const table = fixture.nativeElement.querySelector('[data-testid="investigation-cohort-comparison"] table');
+    expect(table.querySelectorAll('thead th').length).toBe(3);
+    expect(table.textContent).toContain('Saved cohort'); expect(table.textContent).toContain('Second cohort');
+    const picker = fixture.nativeElement.querySelector('#calculation-cohort-network-statistics');
+    expect(fixture.nativeElement.querySelector('label[for="'+picker.id+'"]').textContent).toContain('Network statistics');
+    panel.setCalculationCohort('network-statistics', 'review');
+    expect(panel.savedResult('network-statistics').nodeIds).toEqual(['A']);
+    expect(state.cohortResults.every(run => run.status === 'completed')).toBeTrue();
+  });
+  it('removes deleted cohort targets, retains stale results and restores the target on Undo', async () => {
+    const panel = fixture.componentInstance, state = common.session.investigation;
+    state.scopes.consensus = 'cohort'; panel.setCalculationCohort('consensus', 'review');
+    await common.investigationCalculations.run(common.session, 'consensus', async () => ({ value: 'ACGT' }), undefined, { sequence: true });
+    panel.deleteCohort('review');
+    expect(state.calculationCohorts.consensus).toBeUndefined();
+    expect(state.cohortResults[0].status).toBe('stale');
+    expect(panel.cohortComparisons.consensus.cohorts[0].label).toContain('deleted cohort');
+    const snapshot = await common.investigationSessions.capture({ session: common.session, tabs: [] });
+    await common.investigationSessions.prepare(snapshot);
+    panel.undoLastChange();
+    expect(state.calculationCohorts.consensus).toBe('review');
+    expect(state.cohortResults[0].output).toEqual({ value: 'ACGT' });
+  });
+  it('distinguishes same-target note actions and restores deletion or cohort membership without losing selections',()=>{
+    const panel=fixture.componentInstance, workspace=common.session.investigation;
+    workspace.annotations.push({...workspace.annotations[0],id:'another'});panel.changed(false,false);fixture.detectChanges();
+    const labels=Array.from(fixture.nativeElement.querySelectorAll('[data-testid="edit-investigation-note"]')).map((el:HTMLElement)=>el.getAttribute('aria-label'));
+    expect(new Set(labels).size).toBe(2);
+    const note=workspace.annotations[0];panel.deleteNote(note.id);expect(workspace.annotations.length).toBe(1);panel.undoLastChange();expect(workspace.annotations[0]).toBe(note);
+    workspace.selectedCohortIds=['review'];panel.deleteCohort('review');expect(workspace.cohorts.length).toBe(0);panel.undoLastChange();expect(workspace.cohorts[0].nodeIds).toEqual(['A']);expect(workspace.selectedCohortIds).toEqual(['review']);
+    const original=workspace.cohorts[0].nodeIds;common.session.data.nodes.push({_id:'B',selected:true});panel.replaceMembership(workspace.cohorts[0]);panel.undoLastChange();expect(workspace.cohorts[0].nodeIds).toBe(original);
+  });
 
-  it('offers one save action with all editing and calculation controls collapsed', () => {
+  it('keeps report context optional under collapsed tools, saves as typed, and leaves completed calculations unchanged', async () => {
+    await common.investigationCalculations.run(common.session, 'network-statistics', async () => ({ value: 'completed output' }));
+    const previous = JSON.stringify(common.session.investigation.calculations);
+    const resolve = spyOn(common.investigationCalculations, 'resolve').and.callThrough();
+    const details = fixture.nativeElement.querySelector('[data-testid="investigation-report-details"]') as HTMLDetailsElement;
+    expect(details.closest('[data-testid="investigation-tools"]')).not.toBeNull();
+    expect(details.open).toBeFalse();
+    const title = fixture.nativeElement.querySelector('[data-testid="investigation-report-title"]') as HTMLInputElement;
+    const summary = fixture.nativeElement.querySelector('[data-testid="investigation-report-summary"]') as HTMLTextAreaElement;
+    title.value = 'Ward 1 investigation'; title.dispatchEvent(new Event('input'));
+    summary.value = 'Question\n\nFindings and limitations'; summary.dispatchEvent(new Event('input'));
+    fixture.detectChanges(); await fixture.whenStable();
+    expect(common.session.investigation.report).toEqual({ title: title.value, summary: summary.value });
+    expect(JSON.stringify(common.session.investigation.calculations)).toBe(previous);
+    expect(resolve).not.toHaveBeenCalled();
+    const saved = await common.investigationSessions.capture({ session: common.session, tabs: [] });
+    expect(saved.provenance.investigation.report.summary).toBe(summary.value);
+  });
+
+  it('disables report edits while saving, clears both fields back to defaults, and never carries text to a replacement session', async () => {
+    const panel = fixture.componentInstance;
+    panel.setReportText('title', 'Draft title'); panel.setReportText('summary', 'Draft summary');
+    fixture.componentRef.setInput('saving', true); fixture.detectChanges(); await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-report-title"]').disabled).toBeTrue();
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-report-summary"]').disabled).toBeTrue();
+    panel.setReportText('title', 'Ignored'); expect(common.session.investigation.report.title).toBe('Draft title');
+    fixture.componentRef.setInput('saving', false); fixture.detectChanges(); await fixture.whenStable();
+    panel.setReportText('title', ''); panel.setReportText('summary', '');
+    expect(common.session.investigation.report).toBeUndefined();
+    panel.setReportText('title', 'Old investigation');
+    common.session = { ...common.session, investigation: createInvestigationWorkspace() };
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-report-title"]').value).toBe('');
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-report-summary"]').value).toBe('');
+  });
+
+  it('shows named cohort choices and deduplicates overlapping hidden members without changing node selection or scopes', () => {
+    common.session.data.nodes.push({ _id: 'B', visible: false, selected: false }, { _id: 'C', visible: true, selected: true }, { _id: 'D', visible: false, selected: false });
+    common.session.investigation.cohorts = [{ id: 'left', name: 'Northern review', nodeIds: ['A', 'B', 'C'] }, { id: 'right', name: 'Southern review', nodeIds: ['B', 'C', 'D'] }];
+    common.session.investigation.scopes = { consensus: 'full', 'network-statistics': 'visible' };
+    fixture.componentInstance.changed();
+    const selection = common.session.data.nodes.map(node => node.selected), scopes = JSON.stringify(common.session.investigation.scopes);
+    const panel = fixture.componentInstance;
+    expect(panel.cohortOptions.map(item => item.label)).toEqual(['Northern review (3 members)', 'Southern review (3 members)']);
+    panel.setSelectedCohorts(['left', 'right', 'left']); fixture.detectChanges();
+    expect(common.session.investigation.selectedCohortIds).toEqual(['left', 'right']);
+    expect(panel.selectedCohortNodeCount).toBe(4);
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-cohort-selection-summary"]').textContent).toContain('2 cohorts selected · 4 unique nodes');
+    expect(common.session.data.nodes.map(node => node.selected)).toEqual(selection);
+    expect(JSON.stringify(common.session.investigation.scopes)).toBe(scopes);
+    panel.toggleCohort('right', false); fixture.detectChanges();
+    expect(common.session.investigation.selectedCohortIds).toEqual(['left']);
+    expect(panel.selectedCohortNodeCount).toBe(3);
+    panel.setSelectedCohorts(null); fixture.detectChanges();
+    expect(common.session.investigation.selectedCohortIds).toEqual([]);
+    expect(panel.selectedCohortNodeCount).toBe(0);
+  });
+
+  it('refreshes picker labels and membership counts after cohort edits, deletion, and investigation replacement', async () => {
+    const panel = fixture.componentInstance;
+    panel.setSelectedCohorts(['review']);
+    const cohort = common.session.investigation.cohorts[0];
+    panel.cohortNameDrafts.set(cohort, 'Updated review'); panel.renameCohort(cohort);
+    expect(panel.cohortOptions[0].label).toBe('Updated review (1 member)');
+    panel.deleteCohort('review');
+    expect(panel.cohortOptions).toEqual([]); expect(panel.selectedCohortNodeCount).toBe(0);
+    common.session = { ...common.session, investigation: createInvestigationWorkspace() };
+    fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    panel.setSelectedCohorts(['review']);
+    expect(common.session.investigation.selectedCohortIds).toEqual([]);
+    expect(fixture.nativeElement.textContent).toContain('create one under Edit cohorts');
+  });
+
+  it('preserves a previous cohort result when picker changes make its recorded inputs stale', async () => {
+    const panel = fixture.componentInstance;
+    common.session.data.nodes.push({ _id: 'B', visible: false, selected: false });
+    common.session.investigation.cohorts.push({ id: 'other', name: 'Other population', nodeIds: ['B'] });
+    common.session.investigation.scopes['network-statistics'] = 'cohort';
+    panel.setSelectedCohorts(['review']);
+    const execute = jasmine.createSpy('execute').and.resolveTo({ value: 'original completed output' });
+    await common.investigationCalculations.run(common.session, 'network-statistics', execute);
+    const record = common.session.investigation.calculations['network-statistics'];
+    const before = JSON.stringify(record.output), id = record.id;
+    panel.setSelectedCohorts(['other']);
+    expect(common.session.investigation.calculations['network-statistics'].id).toBe(id);
+    expect(common.session.investigation.calculations['network-statistics'].status).toBe('stale');
+    expect(JSON.stringify(common.session.investigation.calculations['network-statistics'].output)).toBe(before);
+    expect(execute).toHaveBeenCalledTimes(1);
+    const saved = await common.investigationSessions.capture({ session: common.session, tabs: [] });
+    expect(saved.investigation.selectedCohortIds).toEqual(['other']);
+  });
+
+  it('offers a complete save and PDF download with all optional controls collapsed', () => {
     const tools = fixture.nativeElement.querySelector('[data-testid="investigation-tools"]') as HTMLDetailsElement;
     expect(tools.open).toBeFalse();
-    expect(fixture.nativeElement.textContent).toContain('No individual selections are needed.');
+    expect(fixture.nativeElement.textContent).toContain('Save your complete investigation, report, and 0 exported images.');
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-save-details"]').open).toBeFalse();
     const button = fixture.nativeElement.querySelector('[data-testid="investigation-save"]') as HTMLButtonElement;
-    expect(button.textContent.trim()).toBe('Save investigation');
+    expect(button.textContent.trim()).toBe('Download bundle (.zip)');
     for (const control of fixture.nativeElement.querySelectorAll('input[type="checkbox"], .scope-row select')) {
       expect((control as HTMLElement).closest('[data-testid="investigation-tools"]')).toBe(tools);
     }
+  });
+
+  it('requests a PDF without changing the investigation and prevents duplicate requests while preparing it', () => {
+    const before = JSON.stringify(common.session);
+    const download = jasmine.createSpy('download');
+    fixture.componentInstance.downloadPdf.subscribe(download);
+    const button = fixture.nativeElement.querySelector('[data-testid="investigation-download-pdf"]') as HTMLButtonElement;
+    button.click();
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(common.session)).toBe(before);
+    fixture.componentRef.setInput('saving', true);
+    fixture.componentRef.setInput('pdfSaving', true);
+    fixture.detectChanges(); button.click();
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(button.disabled).toBeTrue();
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    fixture.componentRef.setInput('saving', false);
+    fixture.componentRef.setInput('pdfSaving', false);
+    fixture.componentRef.setInput('pdfError', 'PDF could not be prepared. Try again.');
+    fixture.detectChanges();
+    expect(button.disabled).toBeFalse();
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-pdf-error"]').textContent).toContain('Try again');
   });
 
   it('requests a complete save without opening tools or changing existing investigation state', async () => {
@@ -64,7 +232,7 @@ describe('Investigation text editing', () => {
     const summary = fixture.nativeElement.querySelector('[data-testid="investigation-summary"]');
     expect(summary.textContent).toContain('1 completed result · 1 stale result · 1 linked note · 1 unlinked note');
     expect(summary.textContent).toContain('Calculation scope changed.');
-    expect(summary.textContent).toContain('You can save the complete investigation');
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-save-details"]').textContent).toContain('including stale results and unlinked notes');
     expect(summary.closest('[data-testid="investigation-tools"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="investigation-save"]').disabled).toBeFalse();
     const captured = await common.investigationSessions.capture({ session: common.session, tabs: [] });
@@ -100,6 +268,12 @@ describe('Investigation text editing', () => {
   }
   function imageCards(): HTMLElement[] { return Array.from(fixture.nativeElement.querySelectorAll('[data-testid="investigation-image"]')); }
   function openImageReview(): void {
+    const tools = fixture.nativeElement.querySelector('[data-testid="investigation-tools"]');
+    if (!tools.open) {
+      tools.querySelector(':scope > summary').click();
+      tools.dispatchEvent(new Event('toggle'));
+      fixture.detectChanges();
+    }
     const review = fixture.nativeElement.querySelector('[data-testid="investigation-image-review"]');
     review.querySelector('summary').click();
     review.dispatchEvent(new Event('toggle'));
@@ -109,6 +283,9 @@ describe('Investigation text editing', () => {
   it('keeps image review collapsed until opened and renders thumbnails with export metadata and boundary controls', async () => {
     const images = await addReviewImages();
     const review = fixture.nativeElement.querySelector('[data-testid="investigation-image-review"]');
+    const tools = fixture.nativeElement.querySelector('[data-testid="investigation-tools"]');
+    expect(review.closest('[data-testid="investigation-tools"]')).toBe(tools);
+    expect(tools.open).toBeFalse();
     expect(review.open).toBeFalse();
     expect(review.querySelector('summary').textContent).toContain('Review exported images (3)');
     expect(review.querySelector('img')).toBeNull();
@@ -117,13 +294,15 @@ describe('Investigation text editing', () => {
     expect(imageCards().map(card => card.dataset.figureId)).toEqual(images.map(image => image.id));
     const thumbnail = imageCards()[0].querySelector('img');
     expect(thumbnail.getAttribute('src')).toBe(images[0].dataUrl);
-    expect(thumbnail.alt).toBe('2D Network export: same.svg');
+    expect(thumbnail.alt).toBe('Image 1: 2D Network. Read the caption for a full description.');
+    expect(document.getElementById(thumbnail.getAttribute('aria-describedby')!)!.textContent).toContain('No caption yet');
     expect(review.textContent).toContain('32 × 20 pixels');
     expect(review.textContent).toContain('UTC');
     expect(review.querySelector('time').getAttribute('datetime')).toBe(images[0].exportedAt);
     expect(imageCards()[0].querySelector<HTMLButtonElement>('[data-testid="investigation-image-up"]').disabled).toBeTrue();
     expect(imageCards()[2].querySelector<HTMLButtonElement>('[data-testid="investigation-image-down"]').disabled).toBeTrue();
-    expect(fixture.nativeElement.querySelector('[data-testid="investigation-tools"]').open).toBeFalse();
+    expect(tools.open).toBeTrue();
+    expect(fixture.nativeElement.querySelector('[data-testid="investigation-calculation-tools"]').open).toBeFalse();
   });
 
   it('reorders duplicate filenames by stable image ID without resolving calculations or changing the image bytes', async () => {
@@ -177,7 +356,9 @@ describe('Investigation text editing', () => {
     expect(first.caption).toBe(caption);
     expect(second.title).toBeUndefined();
     expect(second.caption).toBeUndefined();
-    expect(imageCards()[0].querySelector('img').alt).toBe(title);
+    const thumbnail = imageCards()[0].querySelector('img');
+    expect(thumbnail.alt).toContain(title);
+    expect(document.getElementById(thumbnail.getAttribute('aria-describedby')!)!.textContent).toBe(caption);
     expect(imageCards()[0].querySelector('script')).toBeNull();
     expect(JSON.stringify(first.context)).toBe(context);
     expect(JSON.stringify(common.session.data)).toBe(data);
@@ -190,6 +371,21 @@ describe('Investigation text editing', () => {
     expect(imageCards()[1].dataset.figureId).toBe(first.id);
     expect(imageCards()[1].querySelector<HTMLInputElement>('[data-testid="investigation-image-title"]').value).toBe(title);
     expect(imageCards()[1].querySelector<HTMLTextAreaElement>('[data-testid="investigation-image-caption"]').value).toBe(caption);
+  });
+
+  it('focuses missing image review, records review from a native checkbox, and resets it after a description edit', async () => {
+    const [first] = await addReviewImages();
+    first.caption='Three cases with labelled relationships. Essential legend meanings are described.';
+    fixture.componentInstance.focusCaptionIssues([{figureId:first.id,filename:first.filename,kind:'review',message:'Review image contrast and its description.'}]);
+    await fixture.whenStable();fixture.detectChanges();
+    const checkbox=imageCards()[0].querySelector<HTMLInputElement>('[data-testid="investigation-image-reviewed"]');
+    expect(document.activeElement).toBe(checkbox);
+    expect(checkbox.getAttribute('aria-describedby')).toContain('figure-review-error-'+first.id);
+    checkbox.click();await fixture.whenStable();fixture.detectChanges();
+    expect(first.accessibilityReview.imageSha256).toBe(first.sha256);
+    await edit('[data-testid="investigation-image-caption"]',first.caption+' Changed finding.',false);
+    expect(first.accessibilityReview).toBeUndefined();
+    expect(checkbox.checked).toBeFalse();
   });
 
   it('prevents image edits during save and resets review when another investigation opens', async () => {
@@ -260,7 +456,7 @@ describe('Investigation text editing', () => {
     panel.changed(false, false); panel.showNotes('linked');
     const search = async (query: string, ids: string[]) => {
       await edit('[aria-label="Search notes"]', query, false);
-      expect(reviewNotes().map(input => input.getAttribute('aria-label').replace('Edit note ', ''))).toEqual(ids);
+      expect(reviewNotes().map(input => input.getAttribute('data-note-id'))).toEqual(ids);
     };
     await search('  FOLLOW UP  ', ['hidden-note']);
     await search('case beta', ['hidden-note', 'edge-note']);
@@ -329,33 +525,33 @@ describe('Investigation text editing', () => {
   }
 
   it('keeps an empty cohort-name draft from invalidating file or local-link snapshots', async () => {
-    const input = await edit('[aria-label="Cohort name"]', '   ');
+    const input = await edit('[data-testid="cohort-name"]', '   ');
     expect(common.session.investigation.cohorts[0].name).toBe('Saved cohort');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     expect(fixture.nativeElement.textContent).toContain('previous cohort name will be saved');
     const saved = await common.investigationSessions.capture({ session: common.session, tabs: [] });
     const restored = await common.investigationSessions.prepare(JSON.parse(JSON.stringify(saved)));
     expect(restored.session.investigation.cohorts[0].name).toBe('Saved cohort');
-    await edit('[aria-label="Cohort name"]', '  Revised cohort  ');
+    await edit('[data-testid="cohort-name"]', '  Revised cohort  ');
     expect(common.session.investigation.cohorts[0].name).toBe('Revised cohort');
     expect(input.getAttribute('aria-invalid')).toBe('false');
   });
   it('keeps empty note drafts out of saved state and changes timestamps only on valid edits', async () => {
-    const input = await edit('[aria-label="Edit note note"]', '');
+    const input = await edit('[data-note-id="note"]', '');
     const note = common.session.investigation.annotations[0];
     expect(note.text).toBe('Saved note');
     expect(note.updatedAt).toBe('2026-01-01T00:00:00Z');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     const saved = await common.investigationSessions.capture({ session: common.session, tabs: [] });
     expect(saved.investigation.annotations[0].text).toBe('Saved note');
-    await edit('[aria-label="Edit note note"]', 'Revised note');
+    await edit('[data-note-id="note"]', 'Revised note');
     expect(note.text).toBe('Revised note');
     expect(Date.parse(note.updatedAt)).toBeGreaterThan(Date.parse('2026-01-01T00:00:00Z'));
     expect(input.getAttribute('aria-invalid')).toBe('false');
   });
   it('does not persist uncommitted edits or reuse their drafts in another investigation', async () => {
-    await edit('[aria-label="Cohort name"]', 'Uncommitted name', false);
-    await edit('[aria-label="Edit note note"]', 'Uncommitted note', false);
+    await edit('[data-testid="cohort-name"]', 'Uncommitted name', false);
+    await edit('[data-note-id="note"]', 'Uncommitted note', false);
     const saved = await common.investigationSessions.capture({ session: common.session, tabs: [] });
     expect(saved.investigation.cohorts[0].name).toBe('Saved cohort');
     expect(saved.investigation.annotations[0].text).toBe('Saved note');
@@ -364,8 +560,8 @@ describe('Investigation text editing', () => {
     fixture.componentRef.changeDetectorRef.markForCheck();
     fixture.detectChanges();
     await fixture.whenStable();
-    expect(fixture.nativeElement.querySelector('[aria-label="Cohort name"]').value).toBe('Saved cohort');
-    expect(fixture.nativeElement.querySelector('[aria-label="Edit note note"]').value).toBe('Saved note');
+    expect(fixture.nativeElement.querySelector('[data-testid="cohort-name"]').value).toBe('Saved cohort');
+    expect(fixture.nativeElement.querySelector('[data-note-id="note"]').value).toBe('Saved note');
   });
 
   it('offers names and distinct stable IDs for duplicate names, including hidden targets', async () => {
@@ -466,6 +662,7 @@ describe('Investigation text editing', () => {
     panel.setNoteTargetType('node'); panel.noteTargetIds = ['A'];
     fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
     const picker = fixture.nativeElement.querySelector('[data-testid="note-target-picker"]');
+    picker.querySelector('button').click(); fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
     expect(picker.textContent).toContain('<img src=x onerror=alert(1)>');
     expect(picker.querySelector('img')).toBeNull();
   });

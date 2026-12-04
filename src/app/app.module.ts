@@ -88,6 +88,10 @@ import * as PlotlyJS from 'plotly.js-dist-min';
 import { PlotlyModule } from 'angular-plotly.js';
 import { GlobalErrorHandler } from './runtime-security/global-error-handler';
 import { InvestigationPanelComponent } from './investigation-panel.component';
+import { ReportCheckboxPickerComponent } from './report-checkbox-picker.component';
+import { ExportTriggerDirective, ExportDialogFocusDirective } from './export-focus.directive';
+import { AccessibleSettingsTabsDirective, SettingsTabIdentityDirective, SettingsSelectionLabelDirective } from './accessible-settings.directive';
+import { ReportTextLanguageComponent } from './report-text-language.component';
 
 PlotlyModule.plotlyjs = PlotlyJS;
 // It is required to have JQuery as global in the window object.
@@ -138,7 +142,9 @@ export class TestedComponent {
     exports: [
         SelectButtonModule
     ],
-    bootstrap: [AppComponent], imports: [BrowserModule,
+    bootstrap: [AppComponent], imports: [BrowserModule, ReportCheckboxPickerComponent, ExportTriggerDirective, ExportDialogFocusDirective,
+        AccessibleSettingsTabsDirective, SettingsTabIdentityDirective, SettingsSelectionLabelDirective,
+        ReportTextLanguageComponent,
         BrowserAnimationsModule,
         FormsModule,
         MatButtonModule,

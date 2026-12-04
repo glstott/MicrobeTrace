@@ -1912,7 +1912,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
     const blob = this.dataUrlToBlob(dataUrl);
     await imageExport.record(blob, `${this.BubbleExportFileName}.png`);
     this.saveGeneratedFile(blob, `${this.BubbleExportFileName}.png`);
-    } catch (error) { imageExport.cancel(); this.exportService.failExport(); console.error('Bubble image export failed', error); }
+    } catch (error) { imageExport.cancel(); this.exportService.failExport(error instanceof Error ? error.message : undefined); console.error('Bubble image export failed', error); }
   }
 
   exportVisualization() {

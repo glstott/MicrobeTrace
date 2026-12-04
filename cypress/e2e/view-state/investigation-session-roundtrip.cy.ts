@@ -177,8 +177,7 @@ describe('Investigation snapshots', () => {
     installSaveAsCaptureHook();
     cy.contains('[aria-label="Network feature summary"]', '33 network nodes').should('be.visible');
     cy.get('[role="application"][aria-label="Network visualization"]').focus().type('{home}{enter}{rightarrow}{enter}');
-    cy.get('[data-testid="app-file-menu-button"]').click();
-    cy.get('[data-testid="app-file-menu-investigation"]').should('be.visible').click();
+    cy.get('[data-testid="app-reproducibility-report-button"]').should('be.visible').click();
     expandInvestigationTools();
     cy.get('[aria-label="New cohort name"]').type('Publication cohort');
     cy.get('[data-testid="investigation-create-cohort"]').click();
@@ -248,8 +247,7 @@ describe('Investigation snapshots', () => {
       expected = JSON.parse(JSON.stringify({ cohorts, selectedCohortIds, edgeLayers, annotations, scopes,
         outputs: Object.fromEntries(Object.entries(calculations).map(([operation, record]: [string, any]) => [operation, record.output])) }));
     });
-    cy.get('[data-testid="app-file-menu-button"]').click();
-    cy.get('[data-testid="app-file-menu-investigation"]').click();
+    cy.get('[data-testid="app-reproducibility-report-button"]').click();
     cy.get('[data-testid="investigation-tools"]').should('not.have.attr', 'open');
     cy.get('[aria-label="New cohort name"]').should('not.be.visible');
     cy.get('#scope-network-statistics').should('not.be.visible');

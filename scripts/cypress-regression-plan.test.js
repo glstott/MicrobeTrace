@@ -20,3 +20,21 @@ test('suite selection is explicit and invalid suites fail before launching a bro
   assert.ok(regressionPlan(root, 'view-state').every(batch => batch.suite === 'view-state'));
   assert.throws(() => regressionPlan(root, 'typo'), /Unknown/);
 });
+
+test('the report PDF check selects only the browser-generated PDF spec without duplicating standard coverage', () => {
+  const spec = 'cypress/e2e/view-state/investigation-pdf.cy.ts';
+  assert.deepEqual(regressionPlan(root, 'report-pdf'), [{ suite: 'view-state', specs: [spec] }]);
+  assert.equal(regressionPlan(root).flatMap(batch => batch.specs).filter(file => file === spec).length, 1);
+  assert.throws(() => regressionPlan(__dirname, 'report-pdf'), /spec is missing/);
+});
+
+test('report coverage always includes accessibility, capture, PDF, image, cohort and restore cases once', () => {
+  const [batch] = regressionPlan(root, 'report-accessibility');
+  assert.equal(batch.specs.length, 6);
+  assert.deepEqual(batch.specs, [...batch.specs].sort());
+  assert.ok(batch.specs.includes('cypress/e2e/view-state/investigation-accessibility.cy.ts'));
+  assert.ok(batch.specs.includes('cypress/e2e/view-state/investigation-capture.cy.ts'));
+  const standard = regressionPlan(root).flatMap(item => item.specs);
+  for (const spec of batch.specs) assert.equal(standard.filter(file => file === spec).length, 1);
+  assert.throws(() => regressionPlan(__dirname, 'report-accessibility'), /coverage spec is missing/);
+});

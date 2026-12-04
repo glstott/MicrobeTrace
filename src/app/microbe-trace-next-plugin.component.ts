@@ -17,8 +17,13 @@ import { GoldenLayoutHostComponent } from './golden-layout-host.component';
 import * as Papa from 'papaparse';
 import JSZip from 'jszip';
 import html2canvas from 'html2canvas';
+import { applyRasterExportImages, captureRasterNetwork, captureRasterSwatches, visibleNetworkExportHost, waitForRasterExportReady } from './contactTraceCommonServices/raster-export-capture';
+import type { InvestigationImageExport } from './contactTraceCommonServices/investigation-figure.service';
 import { CommonStoreService } from './contactTraceCommonServices/common-store.services';
 import { ExportService, ExportOptions } from './contactTraceCommonServices/export.service';
+import { InvestigationPdfService } from './contactTraceCommonServices/investigation-pdf.service';
+import { InvestigationPanelComponent } from './investigation-panel.component';
+import { InvestigationReportNotReadyError, investigationReportReadiness, ReportReadinessIssue } from './contactTraceCommonServices/investigation-report-readiness';
 import { investigationFigureBytes, investigationFigurePath, investigationEvidencePath, canonicalInvestigationJson } from './contactTraceCommonServices/investigation-state';
 import { GraphMLService } from './contactTraceCommonServices/graphml.service';
 import { sanitizeExportRows } from './contactTraceCommonServices/export-sanitization';
@@ -512,7 +517,8 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         private embedHandoffService: EmbedHandoffService,
         private localSessionLinkService: LocalSessionLinkService,
         private colorAssignmentService: ColorAssignmentService,
-        private analyticsService: AnalyticsService
+        private analyticsService: AnalyticsService,
+        private investigationPdf: InvestigationPdfService
     ) {
 
 
@@ -562,11 +568,11 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         console.log('common serivceeeee: ', (window as any).commonService );
          // Subscribe to export requests
         this.exportService.exportRequested$.subscribe((info) => {
-            this.performExport(info.element, info.exportNodeTable, info.exportLinkTable, info.exportNodeShapeTable);
+            this.performExport(info.element, info.exportNodeTable, info.exportLinkTable, info.exportNodeShapeTable, info.imageExport);
         });
 
         this.exportService.exportSVG$.subscribe((info) => {
-            this.performExportSVG(info.element, info.mainSVGString, info.exportNodeTable, info.exportLinkTable, info.exportNodeShapeTable);
+            this.performExportSVG(info.element, info.mainSVGString, info.exportNodeTable, info.exportLinkTable, info.exportNodeShapeTable, info.imageExport);
         });
 
         this.exportService.rendererRasterExport$.subscribe((info) => {
@@ -577,7 +583,8 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
                 info.element,
                 info.exportNodeTable,
                 info.exportLinkTable,
-                info.exportNodeShapeTable
+                info.exportNodeShapeTable,
+                info.imageExport
             );
         });
 
@@ -858,6 +865,17 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         this.onLinkThresholdChanged(newThreshold);
     }
 
+    private filesLaunchSource?: any;
+    private bindFilesLaunch(instance: any): void {
+        if (!instance?.LoadDefaultVisualizationEvent || (instance === this.filesLaunchSource && !this.subscription?.closed)) return;
+        this.subscription?.unsubscribe();
+        this.filesLaunchSource = instance;
+        this.subscription = instance.LoadDefaultVisualizationEvent.subscribe((view: string) => {
+            this.loadDefaultVisualization(view);
+            this.publishLoadNewData();
+            this.getGlobalSettingsData();
+        });
+    }
     addComponent( component: string ) {
 
         console.log('--- addComponent called');
@@ -880,6 +898,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
             : this._goldenLayoutHostComponent.goldenLayout.newComponent(component);
 
         const componentRef = this._goldenLayoutHostComponent.getComponentRef(goldenLayoutComponent.container);
+        if (component === 'Files') this.bindFilesLaunch(componentRef?.instance);
         
         this.addTab(component, component + this.activeTabIndex, this.activeTabIndex, componentRef);
         this.analyticsService.trackView(component);
@@ -894,6 +913,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
             this.clearLoadingInformationModal();
             this.cdref.detectChanges();
             this.setActiveTabProperties();
+            if (component === 'Files') this.bindFilesLaunch(this.homepageTabs.find(tab => tab.label === 'Files')?.componentRef?.instance);
 
             // logpolygon color sh
             if(!this.store.settingsLoadedValue) {
@@ -1045,6 +1065,9 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
             // Mark the restored session ready only after its views are attached.
             this.commonService.session.tabLoaded = true;
             this.commonService.session.network.isFullyLoaded = true;
+            // The active restored pane may be Map or a table. Loading must not
+            // wait for an inactive 2D renderer to receive a nonzero container.
+            this.store.setNetworkRendered(true);
             this.clearLoadingInformationModal();
             this.publishLoadNewData();
             this.cdref.detectChanges();
@@ -1229,25 +1252,40 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         elementsForExport: HTMLElement[] = [this.visualWrapperRef.nativeElement],
         exportNodeTable: boolean = false,
         exportLinkTable: boolean = false,
-        exportNodeShapeTable: boolean = false
+        exportNodeShapeTable: boolean = false,
+        sourceExport?: InvestigationImageExport
     ): Promise<void> {
-        const options: ExportOptions = { ...this.exportService.getExportOptions() };
-        const imageExport = this.exportService.beginImageExport(options.view || 'Dashboard', options);
+        const options: ExportOptions = { ...this.exportService.getExportOptions(), ...sourceExport?.options };
+        const session = this.commonService.session;
+        let imageExport: InvestigationImageExport | undefined = sourceExport;
         if (!this.exportService.getExportProgress().active) {
             this.exportService.beginExport('Preparing image export', 5);
         }
-        await this.exportService.waitForUiPaint();
-
         if (!elementsForExport[0] && !exportNodeTable && !exportLinkTable && !exportNodeShapeTable) {
-            imageExport.cancel();
+            imageExport?.cancel();
             this.exportService.failExport('Nothing is available to export');
             console.error('Visual wrapper container not found');
             return;
         }
     
         try {
+            // Include requested legends before waiting/capturing, without changing the caller's array.
+            const pos = elementsForExport[0] instanceof HTMLDivElement ? 1 : 0;
+            elementsForExport = [...elementsForExport];
+            elementsForExport.splice(pos, 0, ...this.getGlobalTablesForExport(exportNodeTable, exportLinkTable, exportNodeShapeTable));
+            if (!elementsForExport.length) throw new Error('Nothing is available to export.');
+            const ready = async () => {
+                await waitForRasterExportReady(elementsForExport, () => !this.commonService.pendingDashboardRestore
+                    && !this.applyingPendingDashboardRestore
+                    && (!visibleNetworkExportHost(elementsForExport) || !this.commonService.visuals.twoD?.isRendererExportPending?.()));
+                if (visibleNetworkExportHost(elementsForExport)) this.commonService.visuals.twoD?.prepareRendererForExport?.();
+            };
+            if (imageExport) await ready();
+            else imageExport = await this.exportService.prepareImageExport(options.view || 'Dashboard', options, ready);
             // Retrieve export options from the service
             this.exportService.updateExportProgress('Preparing visible content', 12);
+            const networkImage = await captureRasterNetwork(elementsForExport, this.commonService.visuals.twoD, Number(options.scale) || 1);
+            const colorSwatches = captureRasterSwatches(elementsForExport, Number(options.scale) || 1);
             const mapLibreCanvasSnapshots = elementsForExport.flatMap((element) =>
                 Array.from(element.querySelectorAll<HTMLCanvasElement>('canvas.maplibregl-canvas')).map((canvas) => ({
                     dataUrl: canvas.toDataURL('image/png'),
@@ -1281,27 +1319,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
                         mapLibreImageLoads.push(image.decode());
                     });
 
-                    // Remove all transparency symbols
-                    const clonedTransparencySymbols = clonedDoc.querySelectorAll('a.transparency-symbol');
-                    clonedTransparencySymbols.forEach(symbol => {
-                        symbol.parentNode?.removeChild(symbol);
-                    })
-                    // Replace color input elements with colored spans
-                    const clonedInputs = clonedDoc.querySelectorAll<HTMLInputElement>('input[type="color"]');
-                    clonedInputs.forEach(input => {
-                        const color = input.getAttribute('value') || '#ffffff';
-                        const opacity = input.style.opacity || '1'
-                        const span = clonedDoc.createElement('span');
-                        span.style.display = 'inline-block';
-                        span.style.width = '42px';
-                        span.style.height = '17px';
-                        span.style.opacity = opacity;
-                        span.style.backgroundColor = color;
-                        span.style.margin = '4px';
-                        span.style.border = '1px solid #777777'; // Optional: Add border for visibility
-                        input.parentNode?.replaceChild(span, input);
-                    });
-
+                    await applyRasterExportImages(clonedDoc, networkImage, colorSwatches);
                     await Promise.all(mapLibreImageLoads);
     
                     // Optionally, handle other elements that display hex codes
@@ -1316,14 +1334,6 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
                     */
                 }
             }
-            // if pos == 0, exporting just tables and not a view
-            let pos = elementsForExport[0] instanceof HTMLDivElement ? 1 : 0;
-            const globalTablesForExport = this.getGlobalTablesForExport(exportNodeTable, exportLinkTable, exportNodeShapeTable);
-            elementsForExport.splice(pos, 0, ...globalTablesForExport);
-            if (elementsForExport.length === 0) {
-                throw new Error('No export elements found');
-            }
-
             const canvasArray: HTMLCanvasElement[] = [];
             for (let index = 0; index < elementsForExport.length; index++) {
                 const progress = 20 + Math.round((index / elementsForExport.length) * 50);
@@ -1336,6 +1346,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
                 await this.exportService.waitForUiPaint();
                 canvasArray.push(await html2canvas(elementsForExport[index], settings));
             }
+            imageExport.completeCapture();
 
             this.exportService.updateExportProgress('Composing final image', 75);
             const canvas = document.createElement('canvas');
@@ -1405,13 +1416,15 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
             this.exportService.updateExportProgress('Encoding image file', 90);
             const blob = await this.exportCanvasToBlob(canvas, mimeType, quality);
 
+            if (this.commonService.session !== session) throw new Error('The investigation changed while preparing the image. Export the current investigation again.');
             await imageExport.record(blob, `${filename}.${filetype}`);
+            if (this.commonService.session !== session) throw new Error('The investigation changed while preparing the image. Export the current investigation again.');
             this.saveGeneratedFile(blob, `${filename}.${filetype}`);
             this.exportService.completeExport();
             console.log('Export completed successfully.');
         } catch (error) {
-            imageExport.cancel();
-            this.exportService.failExport();
+            imageExport?.cancel();
+            this.exportService.failExport(error instanceof Error ? error.message : undefined);
             console.error('Error during export:', error);
         }
     }
@@ -1440,10 +1453,12 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         elementsForExport: HTMLTableElement[],
         exportNodeTable: boolean = false,
         exportLinkTable: boolean = false,
-        exportNodeShapeTable: boolean = false
+        exportNodeShapeTable: boolean = false,
+        sourceExport?: InvestigationImageExport
     ): Promise<void> {
-        const options = { ...this.exportService.getExportOptions() };
-        const imageExport = this.exportService.beginImageExport(options.view || '2D Network', options);
+        const options = { ...this.exportService.getExportOptions(), ...sourceExport?.options };
+        const session = this.commonService.session;
+        const imageExport = sourceExport || this.exportService.beginImageExport(options.view || '2D Network', options);
         if (!this.exportService.getExportProgress().active) {
             this.exportService.beginExport('Preparing image export', 5);
         }
@@ -1455,6 +1470,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
                 ...elementsForExport,
             ];
             const tableExports = tableElements.map(element => this.exportService.exportTableAsSVG(element, true));
+            imageExport.completeCapture();
             const tableImages: HTMLImageElement[] = [];
 
             for (let index = 0; index < tableExports.length; index++) {
@@ -1523,11 +1539,12 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
             this.exportService.updateExportProgress('Encoding image file', 90);
             const blob = await this.exportCanvasToBlob(output, mimeType, quality);
             await imageExport.record(blob, `${options.filename || 'network_export'}.${filetype}`);
+            if (this.commonService.session !== session) throw new Error('The investigation changed while preparing the image. Export the current investigation again.');
             this.saveGeneratedFile(blob, `${options.filename || 'network_export'}.${filetype}`);
             this.exportService.completeExport();
         } catch (error) {
             imageExport.cancel();
-            this.exportService.failExport();
+            this.exportService.failExport(error instanceof Error ? error.message : undefined);
             console.error('Error during renderer raster export:', error);
         }
     }
@@ -1537,10 +1554,12 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         mainSVGString: string,
         exportNodeTable: boolean = false,
         exportLinkTable: boolean = false,
-        exportNodeShapeTable: boolean = false
+        exportNodeShapeTable: boolean = false,
+        sourceExport?: InvestigationImageExport
     ): Promise<void> {
-        const options: ExportOptions = { ...this.exportService.getExportOptions() };
-        const imageExport = this.exportService.beginImageExport(options.view || '2D Network', options);
+        const options: ExportOptions = { ...this.exportService.getExportOptions(), ...sourceExport?.options };
+        const session = this.commonService.session;
+        const imageExport = sourceExport || this.exportService.beginImageExport(options.view || '2D Network', options);
         if (!this.exportService.getExportProgress().active) {
             this.exportService.beginExport('Preparing image export', 5);
         }
@@ -1640,15 +1659,17 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
                 throw new Error(`The SVG export pipeline cannot write ${filetype}.`);
             }
             this.exportService.updateExportProgress('Writing SVG file', 88);
+            imageExport.completeCapture();
             await this.exportService.waitForUiPaint();
 
             const blob = new Blob([combinedSvgString], { type: 'image/svg+xml;charset=utf-8' });
             await imageExport.record(blob, `${options.filename || 'network_export'}.svg`);
+            if (this.commonService.session !== session) throw new Error('The investigation changed while preparing the image. Export the current investigation again.');
             this.saveGeneratedFile(blob, `${options.filename || 'network_export'}.svg`);
             this.exportService.completeExport();
         } catch (error) {
             imageExport.cancel();
-            this.exportService.failExport();
+            this.exportService.failExport(error instanceof Error ? error.message : undefined);
             console.error('Error during SVG-based export:', error);
         }
     }
@@ -1714,107 +1735,45 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         });
     }
 
+    searchError = '';
+    closeSearchSuggestions(): void { $('#search-results').empty().hide(); }
+    private searchExpression(value: string, literal = false): RegExp | undefined {
+        const escaped = literal ? value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') : value;
+        const pattern = this.commonService.session.style.widgets['search-whole-word'] ? '\\b' + escaped + '\\b' : escaped;
+        try {
+            const expression = new RegExp(pattern, this.commonService.session.style.widgets['search-case-sensitive'] ? '' : 'i');
+            this.searchError = '';
+            return expression;
+        } catch {
+            this.searchError = 'Invalid search expression. Close brackets or remove special characters. Your previous node selection is unchanged.';
+            return undefined;
+        }
+    }
     public onSearch() {
         const nodes = this.commonService.session.data.nodes;
-        const n = nodes.length;
-
-        let v = this.searchText;
-        const val = v;
-
-        if (v == "") {
-          $('#search-results').html("").hide();
-          for(let i = 0; i < n; i++){
-            nodes[i].selected = false;
-          }
-        } else {
-          $('#search-results').html("").hide();
-          const field = this.commonService.session.style.widgets["search-field"];
-          
-          const dataSet = new Set();
-          for(let i = 0; i < n; i++){
-            const node = nodes[i];
-            if (node[field]) {
-  
-                const fieldData = node[field].toString(); // Convert the data to string
-                // matches anything that is not a digit, letter, whitespace or one of following char < > & and replaces with corresponding HTML entity number
-                const encodedField = fieldData.replace(/[\u00A0-\u9999<>&]/g, function(i) {
-                  return '&#'+i.charCodeAt(0)+';';
-                });
-                dataSet.add(`${encodedField}`);
-            }
-          }
-          const dataArray = Array.from(dataSet).sort() as string[];
-          //#298
-          if (this.commonService.session.style.widgets["search-whole-word"])  v = '\\b' + v + '\\b';
-          let vre: RegExp;
-          if (this.commonService.session.style.widgets["search-case-sensitive"])  vre = new RegExp(v);
-          else  vre = new RegExp(v, 'i');
-  
-          dataArray.forEach(element => {
-            if ((element as any).match(vre)) {
-                const $li = $('<li/>')
-                    .html(element as string)
-                    .attr('data-value', element as string);
-                $('#search-results').append($li).show();
-              }
-          });
-
-        const that = this;
-          
-        // on click of an option from the search list, the node is selected
-          $('.autocomplete-wrapper li').on('click', function() {
-            let ac_v = $(this).attr('data-value');
-            const ac_val = ac_v;
-            let ac_vre: RegExp;
-            $('#search').val(ac_v);
-            $('#search-results').html("").hide();
-          
-            if (that.commonService.session.style.widgets["search-whole-word"])  ac_v = '\\b' + ac_v + '\\b';
-            if (that.commonService.session.style.widgets["search-case-sensitive"])  ac_vre = new RegExp(ac_v);
-            else ac_vre = new RegExp(ac_v, 'i');
-  
-            for(let i = 0; i < n; i++){
-
-              const node = nodes[i];
-
-              if (!node[field]) {
-                node.selected = false;
-              }
-              if (typeof node[field] == "string") {
-                node.selected = ac_vre.test(node[field]);
-              }
-              if (typeof node[field] == "number") {
-                node.selected = (node[field] + "" == ac_val);
-              }
-
-            }
-
-            that.syncFilteredNodeSelectionFromSearch();
-            $(document).trigger("node-selected");
-
-          });
-  
-          // selects that meets current search criteria
-          for(let i = 0; i < n; i++){
-            const node = nodes[i];
-            let nodeSelected = false;
-  
-            if (typeof node[field] == "string") {
-              nodeSelected = vre.test(node[field]);
-            }
-            if (typeof node[field] == "number") {
-              nodeSelected = (node[field] + "" == val);
-            }
-
-            node.selected = nodeSelected;
-            
-          }
-  
-          if (!nodes.some(node => node.selected)) console.log('no matches');
-        }
-
+        const query = this.searchText || '';
+        const expression = this.searchExpression(query);
+        this.closeSearchSuggestions();
+        if (!expression) return;
+        const field = this.commonService.session.style.widgets['search-field'];
+        const values = [...new Set(nodes.filter(node => node[field] != null && String(node[field]) !== '').map(node => String(node[field])))].sort() as string[];
+        values.filter(value => query && expression.test(value)).slice(0, 50).forEach(value => {
+            const button = $('<button type="button"/>').text(value).on('click', () => {
+                const literal = this.searchExpression(value, true);
+                if (!literal) return;
+                this.searchText = value;
+                nodes.forEach(node => node.selected = node[field] != null && literal.test(String(node[field])));
+                this.closeSearchSuggestions();
+                this.syncFilteredNodeSelectionFromSearch();
+                $(document).trigger('node-selected');
+                document.getElementById('search')?.focus();
+                this.cdref.markForCheck();
+            });
+            $('#search-results').append($('<li/>').append(button)).show();
+        });
+        nodes.forEach(node => node.selected = !!query && node[field] != null && expression.test(String(node[field])));
         this.syncFilteredNodeSelectionFromSearch();
-        $(document).trigger("node-selected");
+        $(document).trigger('node-selected');
     }
 
     /**
@@ -4989,19 +4948,7 @@ ${warnings.join('\n')}`,
           }
 
         // Subscribe to the files view to see when its time to load the visualization
-        this.subscription = this.homepageTabs[0].componentRef.instance.LoadDefaultVisualizationEvent.subscribe((v) => {
-            // if(this.commonService.debugMode) {
-            //     console.log('--- INIT Homepage [0] LoadDefaultloading default: ', this.homepageTabs[0].componentRef.instance, v);
-            // }
-
-            if(this.commonService.debugMode) {
-                console.log('init Files Load Default subscription-: ', this.homepageTabs[0].componentRef.instance);
-            }
-
-            this.loadDefaultVisualization(v);
-            this.publishLoadNewData();
-            this.getGlobalSettingsData();
-        });
+        this.bindFilesLaunch(this.homepageTabs.find(tab => tab.label === 'Files')?.componentRef?.instance);
 
         this._goldenLayoutHostComponent.TabRemovedEvent.subscribe((v) => {
             // this.loadSettings();
@@ -5221,15 +5168,7 @@ ${warnings.join('\n')}`,
         this.homepageTabs.map(x => {
             if (x.label === "Files") {
                 if (x.componentRef != null) {
-                    // Unsubscribe from previous files view subscription in get file contents
-                    this.subscription.unsubscribe();
-                    this.subscription = x.componentRef.instance.LoadDefaultVisualizationEvent.subscribe((v) => {
-                        console.log('--- Files loading default from subscription: ');
-
-                        // this.loadSettings();
-                        this.loadDefaultVisualization(v);
-                        this.publishLoadNewData();
-                    });
+                    this.bindFilesLaunch(x.componentRef.instance);
 
                     // Process files in the files view
                     x.componentRef.instance.processFiles(fileList);
@@ -5425,6 +5364,7 @@ ${warnings.join('\n')}`,
     }
 
     onSaveFileTypeChanged(): void {
+        this.sessionSaveError = '';
         if (this.selectedSaveFileType !== 'bundle') this.saveByCluster = false;
         this.clearLocalSessionLinkResult();
     }
@@ -5484,6 +5424,7 @@ ${warnings.join('\n')}`,
         this.sessionSaveError = '';
         this.dismissSessionSaveNotice();
         const filename = this.saveFileName;
+        const exportSession = this.commonService.session;
         const fileType = this.selectedSaveFileType;
         const compress = fileType === 'bundle';
         const byCluster = compress && this.saveByCluster;
@@ -5597,7 +5538,8 @@ ${warnings.join('\n')}`,
                       }
                         
                       const that = this;
-                      const snapshot = await this.buildSessionStash();
+                      const snapshot = await this.prepareReportExport(await this.buildSessionStash(), exportSession);
+                      if (!snapshot) return;
                       zip.file(`${filename}.microbetrace`, JSON.stringify(snapshot));
                       zip.file('investigation-manifest.json', JSON.stringify(snapshot.provenance, null, 2));
                       zip.file('investigation-record.html', this.commonService.investigationSessions.readableRecord(snapshot.provenance, snapshot.investigation?.figures, snapshot.investigation));
@@ -5608,7 +5550,11 @@ ${warnings.join('\n')}`,
                           that.saveGeneratedFile(content, `${filename}.zip`);
                       });
                 } else {
-                    const stash = await this.buildSessionStash();
+                    let stash = await this.buildSessionStash();
+                    if (compress) {
+                        stash = await this.prepareReportExport(stash, exportSession);
+                        if (!stash) return;
+                    }
 
                     const that = this;
 
@@ -5643,6 +5589,7 @@ ${warnings.join('\n')}`,
         this.showSessionSaveNotice(`Download prepared: ${filename}.${byCluster || compress ? 'zip' : 'microbetrace'}. Your browser handles saving the file.`);
         this.displayStashDialog = false;
         } catch (error) {
+            this.reportCaptionIssues = error instanceof InvestigationReportNotReadyError ? error.issues : [];
             this.sessionSaveError = error instanceof Error ? error.message : 'The investigation could not be saved.';
             this.displayStashDialog = true;
         } finally {
@@ -5659,7 +5606,128 @@ ${warnings.join('\n')}`,
     private sessionSaveNoticeTimer: ReturnType<typeof setTimeout> | null = null;
     investigationOpen = false;
 
-    get sessionSaveBusy(): boolean { return !!this.sessionSaving || !!this.localSessionLinkSaving; }
+    reportPdfSaving = false;
+    reportPdfError = '';
+    reportCaptionIssues: ReportReadinessIssue[] = [];
+    reportWarningOpen = false;
+    reportWarningIssues: ReportReadinessIssue[] = [];
+    private reportWarningResolve?: (choice: 'export' | 'review' | 'cancel') => void;
+    private reportWarningOpener?: HTMLElement;
+    respondReportWarning(choice: 'export' | 'review' | 'cancel'): void {
+        const resolve = this.reportWarningResolve;
+        this.reportWarningResolve = undefined;
+        this.reportWarningOpen = false;
+        resolve?.(choice);
+        this.cdref.markForCheck();
+    }
+    focusReportWarning(): void {
+        if (!document.activeElement?.closest('.report-warning-dialog')) document.getElementById('report-warning-cancel')?.focus();
+    }
+    closeReportWarning(): void {
+        if (this.reportWarningOpen) return;
+        if (this.reportWarningOpener?.isConnected && (!document.activeElement || document.activeElement === document.body
+            || document.activeElement.closest('.report-warning-dialog'))) this.reportWarningOpener.focus();
+    }
+    private async prepareReportExport(snapshot: StashObjects, session: any): Promise<StashObjects | undefined> {
+        const issues = investigationReportReadiness(snapshot.investigation?.figures || []).issues;
+        if (!issues.length) return snapshot;
+        this.reportCaptionIssues = issues;
+        this.reportWarningIssues = issues;
+        this.reportWarningOpener = document.activeElement as HTMLElement;
+        const answer = new Promise<'export' | 'review' | 'cancel'>(resolve => this.reportWarningResolve = resolve);
+        this.reportWarningOpen = true;
+        this.cdref.markForCheck();
+        const choice = await answer;
+        if (this.commonService.session !== session) throw new Error('The investigation changed while the export warning was open. Export the current investigation again.');
+        if (choice === 'review') { setTimeout(() => this.reviewReportCaptions()); return; }
+        if (choice !== 'export') return;
+        return this.commonService.investigationSessions.acknowledgeReportWarning(snapshot);
+    }
+    private reportSaveReturn: { token: object; filename: string; format: string; byCluster: boolean } | null = null;
+    private reportSaveTokens = new WeakMap<object, object>();
+    private reportSaveToken(): object {
+        this.reportSaveTokens ??= new WeakMap<object, object>();
+        let token = this.reportSaveTokens.get(this.commonService.session);
+        if (!token) { token = {}; this.reportSaveTokens.set(this.commonService.session, token); }
+        return token;
+    }
+    @ViewChild(InvestigationPanelComponent) investigationPanel?: InvestigationPanelComponent;
+
+    focusReportOnShow(): void {
+        const active = document.activeElement;
+        const opener = document.querySelector('[data-testid="app-reproducibility-report-button"]');
+        // A late entrance animation must not take focus from a caption, picker or linked view.
+        if (!active || active === document.body || active === opener) {
+            document.querySelector<HTMLElement>('[data-testid="investigation-save"]')?.focus();
+        }
+    }
+    restoreReportFocus(): void {
+        if (!this.displayStashDialog && !this.investigationOpen && (document.activeElement === document.body
+            || document.activeElement?.closest('.report-feature-dialog'))) {
+            document.querySelector<HTMLElement>('[data-testid="app-reproducibility-report-button"]')?.focus();
+        }
+    }
+    focusSaveOnShow(): void {
+        const active = document.activeElement;
+        if (!active || active === document.body || active === document.querySelector('[data-testid="app-file-menu-button"]')) {
+            document.getElementById('stash-name')?.focus();
+        }
+    }
+    restoreSaveFocus(): void {
+        if (!this.investigationOpen && (document.activeElement === document.body || document.activeElement?.closest('#session-stash-modal'))) {
+            document.querySelector<HTMLElement>('[data-testid="app-file-menu-button"]')?.focus();
+        }
+    }
+
+    reviewReportCaptions(): void {
+        if (this.displayStashDialog) this.reportSaveReturn = { token: this.reportSaveToken(),
+            filename: this.saveFileName, format: this.selectedSaveFileType, byCluster: this.saveByCluster };
+        this.reportCaptionIssues = investigationReportReadiness(this.commonService.session.investigation?.figures || []).issues;
+        this.displayStashDialog = false; this.investigationOpen = true;
+        this.cdref.detectChanges();
+        setTimeout(() => this.investigationPanel?.focusCaptionIssues(this.reportCaptionIssues));
+    }
+    openStandaloneSessionSave(): void {
+        this.openInvestigationSave();
+        this.selectedSaveFileType = 'session';
+        this.onSaveFileTypeChanged();
+    }
+    openInvestigationSave(): void {
+        if (this.sessionSaveBusy) return;
+        const draft = this.reportSaveReturn;
+        this.reportSaveReturn = null;
+        this.investigationOpen = false;
+        this.FileClick('Save Session');
+        if (draft && draft.token === this.reportSaveToken()) {
+            this.saveFileName = draft.filename; this.selectedSaveFileType = draft.format; this.saveByCluster = draft.byCluster;
+        }
+    }
+
+    get sessionSaveBusy(): boolean { return !!this.sessionSaving || !!this.localSessionLinkSaving || !!this.reportPdfSaving; }
+
+    async downloadInvestigationPdf(): Promise<void> {
+        if (this.sessionSaveBusy) return;
+        const session = this.commonService.session;
+        this.reportPdfSaving = true;
+        this.reportPdfError = '';
+        this.reportCaptionIssues = [];
+        this.cdref.markForCheck();
+        try {
+            const snapshot = await this.prepareReportExport(await this.buildSessionStash(), session);
+            if (!snapshot) return;
+            const pdf = await this.investigationPdf.create(snapshot);
+            if (this.commonService.session !== session) throw new Error('The investigation changed while the PDF was being prepared. Download the current report again.');
+            const filename = `reproducibility-report-${snapshot.snapshotId}.pdf`;
+            this.saveGeneratedFile(pdf, filename);
+            this.showSessionSaveNotice(`Download prepared: ${filename}. Your browser handles saving the file.`);
+        } catch (error) {
+            this.reportCaptionIssues = error instanceof InvestigationReportNotReadyError ? error.issues : [];
+            this.reportPdfError = error instanceof Error ? error.message : 'The PDF report could not be prepared. Please try again.';
+        } finally {
+            this.reportPdfSaving = false;
+            this.cdref.markForCheck();
+        }
+    }
 
     dismissSessionSaveNotice(): void {
         if (this.sessionSaveNoticeTimer != null) clearTimeout(this.sessionSaveNoticeTimer);
@@ -5671,8 +5739,23 @@ ${warnings.join('\n')}`,
     private showSessionSaveNotice(message: string): void {
         this.dismissSessionSaveNotice();
         this.sessionSaveNotice = message;
-        this.sessionSaveNoticeTimer = setTimeout(() => this.dismissSessionSaveNotice(), 5000);
+        this.downloadMessageHistory ??= new WeakMap<object, string[]>();
+        const history = this.downloadMessageHistory.get(this.commonService.session) || [];
+        this.downloadMessageHistory.set(this.commonService.session, [message, ...history].slice(0, 10));
+        this.resumeSessionSaveNoticeTimer();
         this.cdref.markForCheck();
+    }
+    private downloadMessageHistory = new WeakMap<object, string[]>();
+    get recentDownloadMessages(): string[] { return this.downloadMessageHistory?.get(this.commonService.session) || []; }
+    pauseSessionSaveNoticeTimer(): void {
+        if (this.sessionSaveNoticeTimer != null) clearTimeout(this.sessionSaveNoticeTimer);
+        this.sessionSaveNoticeTimer = null;
+    }
+    resumeSessionSaveNoticeTimer(): void {
+        this.pauseSessionSaveNoticeTimer();
+        if (this.sessionSaveNotice) this.sessionSaveNoticeTimer = setTimeout(() => {
+            if (!document.activeElement?.closest('[data-testid="session-save-notice"]')) this.dismissSessionSaveNotice();
+        }, 5000);
     }
 
     private async updateSessionSaveProgress(message: string): Promise<void> {
@@ -5804,6 +5887,7 @@ ${warnings.join('\n')}`,
             }
             case "Save Session": {
                 if (this.sessionSaveBusy) return;
+                this.reportSaveReturn = null;
                 this.sessionSaveError = '';
                 this.dismissSessionSaveNotice();
                 this.saveFileName = '';
@@ -6923,6 +7007,8 @@ ${warnings.join('\n')}`,
     }
 
     ngOnDestroy(): void {
+        this.respondReportWarning('cancel');
+        this.subscription?.unsubscribe();
         this.dismissSessionSaveNotice();
         window.removeEventListener('resize', this.timelineWindowResizeHandler);
         this.timelineResizeObserver?.disconnect();

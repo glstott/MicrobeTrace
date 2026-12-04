@@ -26,7 +26,7 @@ describe('Journey Flow - Epi Curve export on uploaded data', () => {
   };
 
   const openExportDialog = (): void => {
-    cy.get('#tool-btn-container-epi a[title="Export Screen"]').click({ force: true });
+    cy.get('#tool-btn-container-epi button[title="Export Screen"]').click({ force: true });
     cy.contains('.p-dialog-title', 'Export Epi Curve')
       .should('be.visible')
       .parents('.p-dialog')

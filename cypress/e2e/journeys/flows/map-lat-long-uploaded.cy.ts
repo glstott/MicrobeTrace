@@ -25,7 +25,7 @@ describe('Journey Flow - Map uploaded latitude and longitude mapping', () => {
     setMapNodeCollapsing('Off');
     cy.closeSettingsPane('Geospatial Settings');
 
-    cy.get('#tool-btn-container-map a[title="Nodes without Location Data"]')
+    cy.get('#tool-btn-container-map button[title="Nodes without Location Data"]')
       .should('contain.text', '0')
       .click({ force: true });
 

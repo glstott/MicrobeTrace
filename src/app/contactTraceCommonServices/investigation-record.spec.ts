@@ -37,7 +37,7 @@ function resultRecords(manifest: InvestigationManifest, outputs: Partial<Record<
 }
 function numericalCells(parent: Element): Record<string, string> {
   return Object.fromEntries(Array.from(parent.querySelectorAll('tbody tr')).map(row => {
-    const cells = row.querySelectorAll('td');
+    const cells = row.querySelectorAll('th,td');
     return [cells[0].textContent, cells[1].textContent];
   }));
 }
@@ -97,7 +97,7 @@ describe('Readable investigation record', () => {
     expect(cells['Singletons at recommendation']).toBe('1');
     expect(cells['Structure score at recommendation']).toBe('0.75');
     expect(result.querySelector('details').open).toBeFalse();
-    expect(Array.from(result.querySelectorAll('details tbody tr')).map(row => Array.from(row.querySelectorAll('td')).map(cell => cell.textContent)))
+    expect(Array.from(result.querySelectorAll('details tbody tr')).map(row => Array.from(row.querySelectorAll('th,td')).map(cell => cell.textContent)))
       .toEqual([['0', '3', '0', '3', '0', '0', '—'], ['1', '2', '1', '1', '2', '0.75', 'Recommended'], ['5', '1', '1', '0', '3', '0.2', '—']]);
   });
   it('keeps historical figure findings separate from replacement calculations and reports status at export', () => {

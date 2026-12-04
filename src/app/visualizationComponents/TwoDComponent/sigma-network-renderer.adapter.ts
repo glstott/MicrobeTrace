@@ -852,12 +852,13 @@ export class SigmaNetworkRendererAdapter {
   }
 
   fit(): void {
-    if (!this.renderer) return;
+    if (!this.renderer || !this.hasViewport()) return;
     this.renderer.resize();
     void this.renderer.getCamera().reset({ duration: 250 });
   }
 
   resize(): void {
+    if (!this.hasViewport()) return;
     this.renderer?.resize();
     this.drawGeographicOverlay();
     this.drawGroupHulls();
@@ -866,6 +867,11 @@ export class SigmaNetworkRendererAdapter {
     this.drawEdgeLabels();
     this.drawSelectionBox();
     this.scheduleProjectionRefresh();
+  }
+  private hasViewport(): boolean {
+    // The component's current element can differ from the renderer's element
+    // during a view replacement. Use Sigma's own integer size requirements.
+    return this.container.isConnected && this.container.offsetWidth > 0 && this.container.offsetHeight > 0;
   }
 
   setNodeDraggingEnabled(enabled: boolean): void {
@@ -2369,10 +2375,19 @@ export class SigmaNetworkRendererAdapter {
           labelX = maxX + 6;
           context.textAlign = 'left';
         }
-        context.globalAlpha = groupOpacity;
-        context.fillStyle = group.color;
+        // Label readability is independent of the hull's color and opacity.
+        // The opaque backing also keeps labels readable over other groups/edges.
+        context.save();
+        context.globalAlpha = 1;
         context.font = `600 ${this.groupLabelSize}px sans-serif`;
+        const labelWidth = context.measureText(group.label).width;
+        const left = labelX - (context.textAlign === 'center' ? labelWidth / 2 : context.textAlign === 'right' ? labelWidth : 0);
+        const top = labelY - (context.textBaseline === 'bottom' ? this.groupLabelSize : context.textBaseline === 'middle' ? this.groupLabelSize / 2 : 0);
+        context.fillStyle = '#ffffff';
+        context.fillRect(left - 3, top - 2, labelWidth + 6, this.groupLabelSize + 4);
+        context.fillStyle = '#173d55';
         context.fillText(group.label, labelX, labelY);
+        context.restore();
       }
     }
     context.globalAlpha = 1;

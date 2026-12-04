@@ -12,7 +12,7 @@ import {
 type ExportType = 'svg' | 'png' | 'jpeg';
 
 function openGanttExportDialog(): void {
-  cy.get('ganttcomponent #tool-btn-container a[title="Export Screen"]:visible').click({ force: true });
+  cy.get('ganttcomponent #tool-btn-container-gantt button[title="Export Screen"]:visible').click({ force: true });
   cy.contains('.p-dialog-title', 'Export Gantt Chart')
     .should('be.visible')
     .parents('.p-dialog')

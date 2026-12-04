@@ -93,15 +93,40 @@
   z-index: 0;
 }
 
-.network-detail-control {
+.network-controls-bar {
   position: absolute;
   top: 12px;
+  left: 12px;
   right: 12px;
   z-index: 12;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  pointer-events: none;
+  .tool-btn-container {
+    position: static;
+    display: flex;
+    flex-wrap: wrap;
+    flex: 0 1 auto;
+    gap: 0;
+    width: max-content;
+    height: auto;
+    max-width: 100%;
+    margin: 0;
+    pointer-events: auto;
+    > span { display: contents; }
+  }
+}
+.network-detail-control {
+  position: relative;
+  flex: 0 0 272px;
+  pointer-events: auto;
   display: grid;
   gap: 7px;
   width: 272px;
-  max-width: calc(100% - 24px);
+  max-width: 100%;
   padding: 9px 10px 10px;
   border: 1px solid #d6e0ea;
   border-radius: 10px;
@@ -148,8 +173,8 @@
 }
 
 .network-detail-control__segments {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 3px;
   border-radius: 8px;
@@ -157,6 +182,9 @@
 }
 
 .network-detail-control__segments button {
+  flex: 1 1 70px;
+  min-width: 0;
+  overflow-wrap: anywhere;
   min-height: 29px;
   padding: 4px 7px;
   border: 0;
@@ -230,7 +258,7 @@
   color: #0f172a;
 }
 
-#tool-btn-container,
+.tool-btn-container,
 #network-statistics-wrapper,
 .view-controls {
   z-index: 10;
@@ -238,7 +266,7 @@
 
 @media (prefers-reduced-motion: reduce) {
   .network-detail-control__spinner {
-    animation-duration: 1.6s;
+    animation: none;
   }
 }
 

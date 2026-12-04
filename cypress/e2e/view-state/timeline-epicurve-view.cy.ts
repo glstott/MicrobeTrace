@@ -3,7 +3,7 @@ import { visitAppAndAcceptEula } from '../../support/journey-helpers';
 describe('Epi Curve / Timeline View', () => {
     const selectors = {
       container: '#epiCurve',
-      settingsBtn: '#tool-btn-container-epi a[title="Settings"]',
+      settingsBtn: '#tool-btn-container-epi button[title="Settings"]',
       settingsPane: '#epiCurve-settings-pane',
     };
   
@@ -315,7 +315,7 @@ describe('Epi Curve / Timeline View', () => {
       beforeEach(() => {
         selectField('Date Field', 'Date of symptom onset Date')
         cy.closeSettingsPane('Epi Curve Settings');
-        cy.get('#tool-btn-container-epi a[title="Export Screen"]').click();
+        cy.get('#tool-btn-container-epi button[title="Export Screen"]').click();
 
         cy.contains('.p-dialog-title', 'Export Epi Curve').should('be.visible');
         cy.contains('.p-dialog-title', 'Export Epi Curve')

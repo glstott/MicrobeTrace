@@ -69,16 +69,16 @@
 
   </div>
 
-  <div id="tool-btn-container" class="m-portlet">
+  <div id="tool-btn-container-files" class="m-portlet tool-btn-container">
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Settings" data-testid="files-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+      <button type="button" title="Settings" data-testid="files-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Settings"><i class="flaticon-settings primary"></i></button>
     </span>
   </div>
 
 
 
   <div class="view-controls">
-    <p-dialog id="file-settings-pane" data-testid="files-settings-dialog" [(visible)]="displayFileSettings" header="File Settings">
+    <p-dialog id="file-settings-pane" data-testid="files-settings-dialog" [(visible)]="displayFileSettings" header="File Settings" closeAriaLabel="Close File Settings" styleClass="view-settings-dialog">
       <div class="form-group row">
         <div class="col-6">
           <label style="padding-left: 10px;" for="default-distance-metric" class="mr-2" title="Which Genetic Distance Metric should Microbe use to first construct the network?">
@@ -157,7 +157,7 @@
 
 
 
-    <p-dialog id="sequence-controls-modal" [(visible)]="displaySequenceSettings" header="Sequence Settings">
+    <p-dialog id="sequence-controls-modal" [(visible)]="displaySequenceSettings" header="Sequence Settings" closeAriaLabel="Close Sequence Settings" styleClass="view-settings-dialog">
       <div class="modal-dialog modal-lg" role="document">
         <div class="modal-content">
           <div class="modal-body">

@@ -1,24 +1,31 @@
 <div class="table-wrapper">
-  <div id="tool-btn-container" class="m-portlet" style="width: calc(100% - 20px); gap: 15px;">
+  <div id="tool-btn-container-table" class="m-portlet tool-btn-container" style="width: calc(100% - 20px); gap: 15px;">
     <span style="flex-grow: 0; min-width: 84px">
       <span class="tool-btn" style="overflow: visible; position: relative; display: inline;">
-        <a title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+        <button type="button" title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Settings"><i class="flaticon-settings primary"></i></button>
       </span>
       <span  class="tool-btn" style="overflow: visible; position: relative; width: 80px; display: inline;">
-        <a title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></a>
+        <button type="button" appExportTrigger aria-label="Export Table" title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></button>
       </span>
     </span>
     <span style="display: inline-block; flex-grow: 0; line-height: 44px;">Dataset:</span>
     <span class="data-types" id="dataType" style="overflow: visible; position: relative; width: 150px; display: inline; flex-grow: 0;">
-      <p-select #dataSet [options]="dataSetView" [(ngModel)]="dataSetViewSelected" (onChange)="openSelectDataSetScreen($event)" [style]="{'width': '130px'}"></p-select>
+      <p-select ariaLabel="Table dataset" #dataSet [options]="dataSetView" [(ngModel)]="dataSetViewSelected" (onChange)="openSelectDataSetScreen($event)" [style]="{'width': '130px'}"></p-select>
     </span>
     <span style="flex-grow: 1; width: calc(100% - 295px)">
       @if (SelectedTableData) {
-        <p-multi-select [options]="SelectedTableData.availableColumns" [(ngModel)]="SelectedTableData.tableColumns" [showToggleAll]=false [style]="{'max-width': '100%'}"></p-multi-select>
+        <app-report-checkbox-picker label="Table columns" [options]="columnOptions" [selectedIds]="selectedColumnIds" (selectionChange)="selectColumns($event)"></app-report-checkbox-picker>
       }
     </span>
   </div>
 
+  @if (TableType === 'node' && IsDataAvailable) {
+    <div class="table-cohort-actions">
+      <button type="button" class="btn btn-outline-primary btn-sm" data-testid="table-create-cohort"
+        title="Save matching nodes from all pages with fixed membership" [disabled]="cohortCreationBusy" (click)="openCohortDialog()">Save filtered rows as cohort ({{ cohortFilterPending ? 'updating…' : filteredNodeCount }})</button>
+      @if (recentCohortMessage) { <details><summary>Recent cohort creation</summary><p>{{ recentCohortMessage }}</p></details> }
+    </div>
+  }
   <div class="row align-items-center">
     <!-- [busyIf]="primengTableHelper.isLoading" -->
     <div class="primeng-datatable-container">
@@ -69,13 +76,13 @@
               @for (col of SelectedTableData.tableColumns; track col) {
                 <th style="width: 150px; border: none" >
                   <div class="wrapper">
-                    <select class="filterType" [(ngModel)]="col.filterType" (change)="onTableFilter(col)">
+                    <select [attr.aria-label]="col.header + ' filter operator'" class="filterType" [(ngModel)]="col.filterType" (change)="onTableFilter(col)">
                       @for (filterType of filterTypes; track filterType) {
                         <option [ngValue]="filterType.value">{{filterType.label}}
                         </option>
                       }
                     </select>
-                    <input class="item" pInputText type="text" (input)="onTableFilter(col)"
+                    <input [attr.aria-label]="col.header + ' filter value'" class="item" pInputText type="text" (input)="onTableFilter(col)"
                       [(ngModel)]="col.filterValue" class="p-column-filter" style="width:100%;">
                     </div>
                   </th>
@@ -109,7 +116,24 @@
 
 
     @if (viewActive) {
-      <p-dialog id="table-settings-pane" [(visible)]="ShowTableSettingsPane" header="Table Settings" [style]="{width: '400px'}" appendTo="body">
+      <p-dialog closeAriaLabel="Close create cohort dialog" styleClass="report-cohort-dialog" [(visible)]="showCohortDialog" header="Create cohort from table filters" [modal]="true" [style]="{width: '460px', maxWidth: '95vw'}" appendTo="body" [baseZIndex]="1600" (onHide)="closeCohortDialog(true)">
+        <p data-testid="table-cohort-count">{{ cohortNodeIds.length }} matching node{{ cohortNodeIds.length === 1 ? '' : 's' }} across all pages.</p>
+        <p>Uses the current Nodes table, including column and network filters. Membership stays fixed after creation; selected rows do not change it.</p>
+        <label for="table-cohort-name">Cohort name</label>
+        <input id="table-cohort-name" data-testid="table-cohort-name" class="form-control" type="text" [(ngModel)]="cohortName" (keydown.enter)="createCohortFromTable()" autocomplete="off">
+        @if (cohortError) { <p role="alert" class="text-danger" data-testid="table-cohort-error">{{ cohortError }}</p> }
+        <div class="mt-3 d-flex justify-content-end" style="gap: 8px">
+          <button type="button" class="btn btn-light" (click)="closeCohortDialog()">Cancel</button>
+          <button type="button" class="btn btn-primary" data-testid="table-cohort-confirm" [disabled]="!cohortName.trim() || !cohortNodeIds.length || cohortCreationBusy" (click)="createCohortFromTable()">Create cohort</button>
+        </div>
+      </p-dialog>
+      @if (cohortStatus) {
+        <div class="table-cohort-status" data-testid="table-cohort-status" (focusin)="pauseCohortStatusTimer()" (focusout)="resumeCohortStatusTimer()">
+          <span role="status" aria-live="polite">{{ cohortStatus }}</span>
+          <button type="button" aria-label="Dismiss cohort notification" (click)="dismissCohortStatus()">×</button>
+        </div>
+      }
+      <p-dialog id="table-settings-pane" [(visible)]="ShowTableSettingsPane" header="Table Settings" [style]="{width: '400px'}" appendTo="body" closeAriaLabel="Close Table Settings" styleClass="view-settings-dialog">
         <div class="form-group row"
           title="What size would you like the Table's font to be?">
           <div class="col-4 mt-2"><label for="table-font-size">Size</label></div>
@@ -122,24 +146,24 @@
 
 
     @if (viewActive) {
-      <p-dialog [(visible)]="ShowTableExportPane" header="Export Table" appendTo="body">
+      <p-dialog appExportDialog closeAriaLabel="Close Export Table" styleClass="report-export-dialog" [(visible)]="ShowTableExportPane" header="Export Table" appendTo="body">
         <div class="modal-dialog" role="document">
           <div class="modal-content">
             <div class="modal-body" style='width: 400px; height: 100%;'>
               <div class="form-group row">
                 <div class="col-8">
                   <input type="text" style="height:42px" class="form-control form-control-sm"
-                    placeholder="Filename" [(ngModel)]="SelectedTableExportFilenameVariable">
+                    placeholder="Filename" [(ngModel)]="SelectedTableExportFilenameVariable" aria-label="Filename for Export Table">
                   </div>
                   <div class="col-4">
                     <p-select [options]="TableExportFileTypeList"
-                    [(ngModel)]="SelectedTableExportFileTypeListVariable" appendTo="body"></p-select>
+                    [(ngModel)]="SelectedTableExportFileTypeListVariable" appendTo="body" ariaLabel="Export Table format" panelStyleClass="report-export-options"></p-select>
                   </div>
                 </div>
                 <div class="form-group row" style="margin-top: 10px;" title="Do you want to export all the columns in the data or just the currently selected columns?">
-                  <div class="col-6"><label>Columns to Export</label></div>
+                  <div class="col-6"><label id="table-export-columns-label">Columns to Export</label></div>
                   <div class="col-6">
-                    <p-select-button [style]="{'float': 'right'}" [options]="exportColumnOptions" [allowEmpty]="false" [(ngModel)]="exportAllColumns"></p-select-button>
+                    <p-select-button [style]="{'float': 'right'}" [options]="exportColumnOptions" [allowEmpty]="false" [(ngModel)]="exportAllColumns" ariaLabelledBy="table-export-columns-label"></p-select-button>
                   </div>
                 </div>
               </div>

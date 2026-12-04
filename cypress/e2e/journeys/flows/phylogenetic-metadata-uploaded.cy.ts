@@ -29,7 +29,7 @@ const SELECTORS = {
   branchPaths: '#phylocanvas svg g.tidytree-link path',
   branchDistanceLabels: '#phylocanvas svg g.tidytree-link text',
   internalNodes: '#phylocanvas svg g.tidytree-node-internal circle',
-  settingsButton: '#tool-btn-container-phylo a[title="Settings"]',
+  settingsButton: '#tool-btn-container-phylo button[title="Settings"]',
 };
 
 const METADATA_PROFILE = getProfile('phylo-covid-metadata-threshold');

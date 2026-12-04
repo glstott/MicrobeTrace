@@ -145,7 +145,10 @@ describe('StyleKeyTableComponent mixed color controls', () => {
     expect(getComputedStyle(swatchBar).borderRadius).toBe('0px');
     expect(stripes.every(stripe => getComputedStyle(stripe).borderRadius === '0px')).toBe(true);
     expect(stripes.map(stripe => stripe.getAttribute('data-segment-weight'))).toEqual(['0.75', '0.25']);
-    expect(stripes.map(stripe => stripe.getAttribute('aria-label'))).toEqual(['2a', '3a']);
+    expect(stripes.every(stripe => stripe.getAttribute('aria-hidden') === 'true')).toBeTrue();
+    expect(swatchSet.getAttribute('role')).toBe('img');
+    expect(swatchSet.getAttribute('aria-label')).toContain('2a, #ff0000');
+    expect(swatchSet.getAttribute('aria-label')).toContain('3a, #0000ff');
     expect(component.getSegmentFlexGrow(mixedRow.colorSegments![0])).toBe(0.75);
     expect(component.getSegmentFlexGrow(mixedRow.colorSegments![1])).toBe(0.25);
   });

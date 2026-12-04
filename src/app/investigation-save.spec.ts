@@ -8,6 +8,7 @@ describe('Investigation save feedback and retries', () => {
     Object.assign(component, {
       saveFileName: 'complete-investigation', selectedSaveFileType: 'session', saveByCluster: false,
       displayStashDialog: true, sessionSaving: false, localSessionLinkSaving: false,
+      reportPdfSaving: false, reportPdfError: '',
       cdref: { markForCheck: jasmine.createSpy('markForCheck') },
       commonService: { session: { data: { nodes: [{ _id: 'A' }] }, style: { widgets: { 'node-color': '#123456' } }, investigation: { calculations: { retained: 'previous output' } } } },
       buildSessionStash: jasmine.createSpy('capture').and.resolveTo({ session: { data: {} } }),
@@ -16,6 +17,95 @@ describe('Investigation save feedback and retries', () => {
   });
   afterEach(() => {
     component.dismissSessionSaveNotice();
+  });
+  it('requires a new warning response for each incomplete report, supports cancellation, and records only affirmative exports',async()=>{
+    const snapshot={investigation:{figures:[{id:'image',filename:'network.png',view:'2D Network',caption:''}]}};
+    const acknowledged={...snapshot,acknowledged:true};component.buildSessionStash.and.resolveTo(snapshot);
+    const acknowledge=jasmine.createSpy('acknowledge').and.resolveTo(acknowledged);
+    component.commonService.investigationSessions={acknowledgeReportWarning:acknowledge};
+    component.investigationPdf={create:jasmine.createSpy('PDF').and.resolveTo(new Blob(['PDF']))};
+    const cancelled=component.downloadInvestigationPdf();await Promise.resolve();
+    expect(component.reportWarningOpen).toBeTrue();expect(component.investigationPdf.create).not.toHaveBeenCalled();
+    component.respondReportWarning('cancel');await cancelled;expect(acknowledge).not.toHaveBeenCalled();expect(component.saveGeneratedFile).not.toHaveBeenCalled();
+    const allowed=component.downloadInvestigationPdf();await Promise.resolve();expect(component.reportWarningOpen).toBeTrue();
+    component.respondReportWarning('export');await allowed;expect(acknowledge).toHaveBeenCalledWith(snapshot);expect(component.investigationPdf.create).toHaveBeenCalledWith(acknowledged);expect(component.saveGeneratedFile).toHaveBeenCalledTimes(1);
+    const again=component.downloadInvestigationPdf();await Promise.resolve();expect(component.reportWarningOpen).toBeTrue();component.respondReportWarning('cancel');await again;
+    expect(snapshot.investigation.figures[0].caption).toBe('');
+  });
+  it('rejects a warning acknowledgement if the investigation changed while awaiting a response',async()=>{
+    component.buildSessionStash.and.resolveTo({investigation:{figures:[{id:'image',filename:'image.png',view:'Network'}]}});
+    component.investigationPdf={create:jasmine.createSpy('PDF')};
+    const pending=component.downloadInvestigationPdf();await Promise.resolve();component.commonService.session={};component.respondReportWarning('export');await pending;
+    expect(component.investigationPdf.create).not.toHaveBeenCalled();expect(component.reportPdfError).toContain('investigation changed');
+  });
+
+  it('keeps an author’s focus when an entrance animation completes after editing starts', () => {
+    const host = document.createElement('div'), field = document.createElement('input');
+    host.append(field); document.body.append(host); field.focus();
+    component.focusReportOnShow(); expect(document.activeElement).toBe(field);
+    component.focusSaveOnShow(); expect(document.activeElement).toBe(field);
+    host.remove();
+  });
+  it('preserves the blocked bundle name and cluster choice through caption review, without reusing them for another investigation', () => {
+    component.cdref.detectChanges = jasmine.createSpy('detectChanges');
+    component.commonService.session.investigation.figures = [{id:'caption-needed',filename:'view.png',view:'Network'}];
+    component.selectedSaveFileType = 'bundle'; component.saveByCluster = true;
+    component.reviewReportCaptions(); component.openInvestigationSave();
+    expect(component.saveFileName).toBe('complete-investigation'); expect(component.saveByCluster).toBeTrue();
+    expect(component.selectedSaveFileType).toBe('bundle'); expect(component.displayStashDialog).toBeTrue();
+    component.reviewReportCaptions(); component.commonService.session = {...component.commonService.session};
+    component.openInvestigationSave(); expect(component.saveFileName).toBe(''); expect(component.saveByCluster).toBeFalse();
+  });
+
+  it('captures once for PDF, blocks duplicate downloads and saves, and passes the captured snapshot to the renderer', async () => {
+    let finish: (value: Blob) => void;
+    const snapshot = { snapshotId: 'pdf-snapshot', provenance: { stateChecksum: 'captured-checksum' } };
+    component.buildSessionStash.and.resolveTo(snapshot);
+    const before = JSON.stringify(component.commonService.session);
+    component.investigationPdf = { create: jasmine.createSpy('PDF').and.returnValue(new Promise<Blob>(resolve => finish = resolve)) };
+    const pending = component.downloadInvestigationPdf();
+    await Promise.resolve();
+    expect(component.sessionSaveBusy).toBeTrue();
+    await component.downloadInvestigationPdf();
+    await component.DisplayStashDialog('Save');
+    expect(component.buildSessionStash).toHaveBeenCalledTimes(1);
+    expect(component.investigationPdf.create).toHaveBeenCalledOnceWith(snapshot);
+    const pdf = new Blob(['%PDF-synthetic'], { type: 'application/pdf' }); finish(pdf);
+    await pending;
+    expect(component.saveGeneratedFile).toHaveBeenCalledOnceWith(pdf, 'reproducibility-report-pdf-snapshot.pdf');
+    expect(component.sessionSaveNotice).toContain('Download prepared:');
+    expect(component.sessionSaveBusy).toBeFalse();
+    expect(JSON.stringify(component.commonService.session)).toBe(before);
+  });
+
+  it('keeps the investigation intact after a PDF error and permits a retry', async () => {
+    const before = JSON.stringify(component.commonService.session);
+    component.investigationPdf = { create: jasmine.createSpy('PDF').and.rejectWith(new Error('PDF could not be prepared.')) };
+    await component.downloadInvestigationPdf();
+    expect(component.reportPdfError).toBe('PDF could not be prepared.');
+    expect(component.sessionSaveBusy).toBeFalse();
+    expect(component.saveGeneratedFile).not.toHaveBeenCalled();
+    expect(JSON.stringify(component.commonService.session)).toBe(before);
+    component.buildSessionStash.and.resolveTo({ snapshotId: 'retry' });
+    component.investigationPdf.create.and.resolveTo(new Blob(['%PDF-synthetic']));
+    await component.downloadInvestigationPdf();
+    expect(component.reportPdfError).toBe('');
+    expect(component.saveGeneratedFile).toHaveBeenCalledTimes(1);
+  });
+
+  it('discards a late PDF when another investigation is opened during generation', async () => {
+    let finish: (value: Blob) => void;
+    let started: () => void;
+    const begun = new Promise<void>(resolve => started = resolve);
+    component.investigationPdf = { create: () => { started(); return new Promise<Blob>(resolve => finish = resolve); } };
+    const pending = component.downloadInvestigationPdf();
+    await begun;
+    component.commonService.session = { data: { nodes: [{ _id: 'replacement' }] } };
+    finish(new Blob(['%PDF-synthetic'])); await pending;
+    expect(component.saveGeneratedFile).not.toHaveBeenCalled();
+    expect(component.reportPdfError).toContain('investigation changed');
+    expect(component.sessionSaveBusy).toBeFalse();
+    expect(component.commonService.session.data.nodes[0]._id).toBe('replacement');
   });
 
   it('shows progress, rejects duplicate submissions and cancellation, then announces a prepared download', async () => {
@@ -102,8 +192,10 @@ describe('Investigation save feedback and retries', () => {
   });
 
   it('includes original exported image files and passes those same images into the readable report', async () => {
+    const caption = 'Three northern cases and their genetic relationships; the retained key explains the colors.';
     const figures = [{ id: 'first-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,AQID', filename: 'same.png' },
-      { id: 'second-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,BAUG', filename: 'same.png' }];
+      { id: 'second-image', mimeType: 'image/png', dataUrl: 'data:image/png;base64,BAUG', filename: 'same.png' }].map(figure => ({...figure,view:'2D Network',caption,sha256:'b'.repeat(64),
+        accessibilityReview:{title:'',caption,imageSha256:'b'.repeat(64),reviewedAt:'2026-11-13T12:00:00Z'}}));
     const evidenceId = 'a'.repeat(64);
     const figureEvidence = { [evidenceId]: { version: 1, data: { nodes: [{ _id: 'original-node' }], links: [] }, calculations: { original: { output: 'original result' } } } };
     const calculations = { 'network-statistics': { id: 'captured-run', output: { summary: { nodeCount: 6 } } } };
@@ -114,8 +206,8 @@ describe('Investigation save feedback and retries', () => {
     component.commonService.investigationSessions = { readableRecord };
     await component.DisplayStashDialog('Save');
     const zip = await JSZip.loadAsync(component.saveGeneratedFile.calls.mostRecent().args[0]);
-    expect(Array.from(await zip.file('figures/first-image.png').async('uint8array'))).toEqual([1, 2, 3]);
-    expect(Array.from(await zip.file('figures/second-image.png').async('uint8array'))).toEqual([4, 5, 6]);
+    expect(Array.from(await zip.file('figures/first-image/same.png').async('uint8array'))).toEqual([1, 2, 3]);
+    expect(Array.from(await zip.file('figures/second-image/same.png').async('uint8array'))).toEqual([4, 5, 6]);
     expect(readableRecord).toHaveBeenCalledWith(snapshot.provenance, figures, snapshot.investigation);
     expect(JSON.parse(await zip.file('complete-investigation.microbetrace').async('text')).investigation.figures).toEqual(figures);
     expect(JSON.parse(await zip.file(`figure-evidence/${evidenceId}.json`).async('text'))).toEqual(figureEvidence[evidenceId]);

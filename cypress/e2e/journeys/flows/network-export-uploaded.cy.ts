@@ -8,7 +8,7 @@ import {
 
 describe('Journey Flow - 2D network export', () => {
   const profile = getProfile('color-by-uploaded-categorical');
-  const exportButtonSelector = '#tool-btn-container a[title="Export Screen"]';
+  const exportButtonSelector = '#tool-btn-container button[title="Export Screen"]';
 
   it('exports the loaded 2D network as an SVG file', () => {
     const exportFileBase = `cypress_twod_export_${Date.now()}`;

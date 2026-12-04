@@ -1,16 +1,16 @@
 <div class="m-content">
-  <div id="tool-btn-container" class="m-portlet">
+  <div id="tool-btn-container-heatmap" class="m-portlet tool-btn-container">
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
-        (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+      <button type="button" title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
+        (click)="openSettings()" aria-label="Settings"><i class="flaticon-settings primary"></i></button>
       </span>
       <span style="overflow: visible; position: relative; width: 110px;">
-        <a title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
-          (click)="openExport()"><i class="flaticon-download primary"></i></a>
+        <button type="button" appExportTrigger aria-label="Export Heatmap" title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
+          (click)="openExport()"><i class="flaticon-download primary"></i></button>
         </span>
         <span style="overflow: visible; position: relative; width: 110px;">
-          <a title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
-            (click)="openCenter()"><i class="flaticon-eye primary"></i></a>
+          <button type="button" title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left"
+            (click)="openCenter()" aria-label="Center Screen"><i class="flaticon-eye primary"></i></button>
           </span>
           <span style="font-size: 1.25rem; padding-left: 15px; padding-top: 10px;">Current Distance Metric: {{this.heatmapMetric}}</span>
         </div>
@@ -29,7 +29,7 @@
             [(visible)]="HeatmapSettingsDialogSettings.isVisible"
             [contentStyle]="{'overflow': 'visible', 'width': '350px'}"
             header="Heatmap Settings" appendTo="body"
-            >
+             closeAriaLabel="Close Heatmap Settings" styleClass="view-settings-dialog">
             <p-accordion [multiple]='true' [value]="null">
               <p-accordion-panel value="heatmap-invert" style="color:#495057" >
                 <p-accordion-header>Invert</p-accordion-header>
@@ -93,7 +93,7 @@
       </div>
 
 @if (viewActive) {
-  <p-dialog id="network-export-modal" [(visible)]="ShowHeatmapExportPane"
+  <p-dialog appExportDialog closeAriaLabel="Close Export Heatmap" styleClass="report-export-dialog" id="network-export-modal" [(visible)]="ShowHeatmapExportPane"
     header="Export Heatmap" class="dialogSize" appendTo="body">
     <div class="modal-dialog" role="document">
       <div class="modal-content">
@@ -105,7 +105,7 @@
               </div>
               <div class="col-3">
                 <p-select id="network-export-filetype" [options]="NetworkExportFileTypeList"
-                [(ngModel)]="SelectedNetworkExportFileTypeVariable"></p-select>
+                [(ngModel)]="SelectedNetworkExportFileTypeVariable" ariaLabel="Export Heatmap format" panelStyleClass="report-export-options"></p-select>
               </div>
               <div class="col-8">
                 <button type="button" id="export-tree" class="btn btn-primary"

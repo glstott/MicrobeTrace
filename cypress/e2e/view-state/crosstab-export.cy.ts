@@ -2,6 +2,7 @@
 
 import Papa from 'papaparse';
 import * as XLSX from 'xlsx';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import {
   buildExpectedCrosstabExportModel,
   chooseCrosstabFields,
@@ -236,8 +237,26 @@ describe('Crosstab Export', () => {
 
     exportCrosstab(fileBase, 'pdf');
 
-    cy.readFile(exportPath, 'binary', { timeout: 30000 }).should((pdfBinary) => {
+    cy.readFile(exportPath, 'binary', { timeout: 30000 }).then(async (pdfBinary) => {
       expect(pdfBinary.length, 'pdf byte length').to.be.greaterThan(500);
+      const pdf = await PDFDocument.load(Uint8Array.from(String(pdfBinary), character => character.charCodeAt(0)));
+      expect(pdf.getTitle()).to.equal('Cluster Crosstab Snapshot');
+      expect(pdf.catalog.lookup(PDFName.of('Lang'), PDFString).decodeText()).to.equal('en');
+      const tree = pdf.catalog.lookup(PDFName.of('StructTreeRoot'), PDFDict), tags: PDFDict[] = [];
+      const visit = (value: any) => {
+        value = pdf.context.lookup(value);
+        if (value instanceof PDFArray) value.asArray().forEach(visit);
+        else if (value instanceof PDFDict) {
+          tags.push(value);
+          if (value.has(PDFName.of('K'))) visit(value.get(PDFName.of('K')));
+        }
+      };
+      visit(tree.get(PDFName.of('K')));
+      expect(tags.some(element => element.get(PDFName.of('S'))?.toString() === '/Table')).to.equal(true);
+      for (const scope of ['/Column', '/Row']) {
+        expect(tags.some(element => element.get(PDFName.of('S'))?.toString() === '/TH' &&
+          element.lookup(PDFName.of('A'), PDFDict).get(PDFName.of('Scope'))?.toString() === scope), scope).to.equal(true);
+      }
     });
   });
 });

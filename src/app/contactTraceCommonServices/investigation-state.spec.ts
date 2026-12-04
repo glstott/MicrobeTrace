@@ -1,12 +1,29 @@
 import {
   createInvestigationWorkspace, resolveInvestigationInputs, eligibleInvestigationOrigins,
-  investigationCopy, investigationChecksum, investigationAnnotationResolved, investigationInputKey, investigationOutputSummary,
+  investigationCopy, investigationChecksum, investigationAnnotationResolved, investigationInputKey, investigationOutputSummary, investigationFigurePath,
 } from './investigation-state';
 import { InvestigationSessionService } from './investigation-session.service';
 import { InvestigationCalculationService } from './investigation-calculation.service';
 import { CommonService } from './common.service';
 import { InlineWorker } from '../helperClasses/inlineWorker';
 import { WorkerComputeService } from './worker-compute.service';
+
+describe('Bundled image filenames', () => {
+  it('preserves chosen basenames, case, Unicode, spaces and extensions without collisions', () => {
+    const figure = { id: 'one', mimeType: 'image/jpeg' as const, filename: 'North cases — 2026.JPG' };
+    expect(investigationFigurePath(figure)).toBe('figures/one/North cases — 2026.JPG');
+    expect(investigationFigurePath({ ...figure, id: 'two' })).toBe('figures/two/North cases — 2026.JPG');
+    expect(investigationFigurePath({ ...figure, filename: 'chosen without extension' })).toBe('figures/one/chosen without extension');
+  });
+  it('keeps unsafe or legacy filenames inside their image folders and avoids reserved names', () => {
+    const figure = { id: 'one', mimeType: 'image/png' as const, filename: '../../report.png' };
+    expect(investigationFigurePath(figure)).toBe('figures/one/report.png');
+    expect(investigationFigurePath({ ...figure, filename: 'C:\\temp\\report.png' })).toBe('figures/one/report.png');
+    expect(investigationFigurePath({ ...figure, filename: '<report>:*.png' })).toBe('figures/one/_report___.png');
+    expect(investigationFigurePath({ ...figure, filename: 'CON.png' })).toBe('figures/one/_CON.png');
+    expect(investigationFigurePath({ ...figure, filename: '..' })).toBe('figures/one/one.png');
+  });
+});
 
 function investigationFixture(): any {
   const investigation = createInvestigationWorkspace();
@@ -158,6 +175,48 @@ describe('Investigation scope contract', () => {
 
 describe('Investigation portable sessions', () => {
   const sessions = new InvestigationSessionService();
+  it('round-trips optional report context in the session and manifest without mutating the open investigation', async () => {
+    const session = investigationFixture();
+    session.investigation.report = { title: 'Ward 1 investigation', summary: 'Question: Is spread localized?\n\nFindings: Review the saved network.\nLimitations: Synthetic data.' };
+    const before = JSON.stringify(session);
+    const saved = await sessions.capture({ session, tabs: [] });
+    const loaded = await sessions.prepare(JSON.parse(JSON.stringify(saved)));
+    expect(saved.investigation.report).toEqual(session.investigation.report);
+    expect(saved.provenance.investigation.report).toEqual(session.investigation.report);
+    expect(loaded.session.investigation.report).toEqual(session.investigation.report);
+    expect((await sessions.capture(loaded)).investigation.report).toEqual(session.investigation.report);
+    expect(JSON.stringify(session)).toBe(before);
+    const altered = investigationCopy(saved);
+    altered.investigation.report.summary = 'Changed after saving';
+    altered.provenance.investigation.report.summary = 'Changed after saving';
+    await expectAsync(sessions.prepare(altered)).toBeRejectedWithError(/checksum/);
+  });
+  it('keeps older sessions without report context optional and rejects malformed report fields', async () => {
+    const saved = await sessions.capture({ session: investigationFixture(), tabs: [] });
+    expect((await sessions.prepare(saved)).session.investigation.report).toBeUndefined();
+    for (const report of [null, [], 'text', { title: 1 }, { summary: {} }]) {
+      const invalid = investigationCopy(saved);
+      invalid.investigation.report = report as any;
+      await expectAsync(sessions.prepare(invalid)).toBeRejectedWithError(/report title or summary/);
+    }
+  });
+  it('escapes authored titles and summaries, retains paragraphs, and offers a summary link only when supplied', async () => {
+    const session = investigationFixture();
+    session.investigation.report = { title: 'Review </title><script>alert(1)</script> & results', summary: 'Question <img src=x onerror=alert(1)>\n\nFindings & limitations.' };
+    const saved = await sessions.capture({ session, tabs: [] });
+    const html = sessions.readableRecord(saved.provenance);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.title).toBe(session.investigation.report.title);
+    expect(doc.querySelector('h1').textContent).toBe(session.investigation.report.title);
+    expect(doc.querySelector('#report-summary p').textContent).toBe(session.investigation.report.summary);
+    expect(doc.querySelector('nav a[href="#report-summary"]')).not.toBeNull();
+    expect(doc.querySelectorAll('script, img[src="x"]')).toHaveSize(0);
+    expect(html).toContain('.report-summary-text{white-space:pre-wrap;');
+    delete saved.provenance.investigation.report;
+    const fallback = new DOMParser().parseFromString(sessions.readableRecord(saved.provenance), 'text/html');
+    expect(fallback.querySelector('h1').textContent).toBe('Investigation record');
+    expect(fallback.querySelector('#report-summary, nav a[href="#report-summary"]')).toBeNull();
+  });
   it('round-trips validated tree, heatmap and alignment viewports and captures missing edge targets', async () => {
     const session = investigationFixture();
     session.investigation.viewStates = { 'Phylogenetic Tree': { x: -150, y: 60, k: 2.5 },

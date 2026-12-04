@@ -14,8 +14,7 @@ function loadInvestigation() {
 }
 
 function openNotes() {
-  cy.get('[data-testid="app-file-menu-button"]').click();
-  cy.get('[data-testid="app-file-menu-investigation"]').click();
+  cy.get('[data-testid="app-reproducibility-report-button"]').click();
   cy.get('[data-testid="investigation-tools"] > summary').click();
   cy.get('[data-testid="investigation-note-tools"] > summary').click();
 }
@@ -24,12 +23,12 @@ function closePanel() {
 }
 function searchTarget(type: string, query: string) {
   cy.get('[aria-label="Note target type"]').select(type);
-  cy.get('[data-testid="note-target-picker"] .p-multiselect-label-container').click();
-  cy.get('[aria-label="Search note targets"]').should('be.visible').clear().type(query);
+  cy.get('[data-testid="note-target-picker"] > button').click();
+  cy.get('[data-testid="note-target-picker"] input[type=search]').should('be.visible').clear().type(query);
 }
 function finishTarget() {
-  cy.get('[aria-label="Search note targets"]').type('{esc}');
-  cy.get('[aria-label="Search note targets"]').should('not.exist');
+  cy.get('[data-testid="note-target-picker"] input[type=search]').type('{esc}');
+  cy.get('[data-testid="note-target-picker"] input[type=search]').should('not.exist');
 }
 function saveNote(text: string, count = 1) {
   cy.get('[aria-label="New annotation"]').type(text);
@@ -37,34 +36,78 @@ function saveNote(text: string, count = 1) {
 }
 
 describe('Investigation authoring and save feedback', () => {
+  it('keeps authored report context optional, includes it in the bundle, and restores it without changing completed results', () => {
+    loadInvestigation(); installSaveAsCaptureHook();
+    const report = { title: 'Ward 1 <review> & findings', summary: 'Question: Is spread localized?\n\nFindings: Review the saved results.\nLimitations: Synthetic data <only>.' };
+    let completed: string;
+    cy.window().then((win: any) => completed = JSON.stringify(win.commonService.session.investigation.calculations['network-statistics']));
+    cy.get('[data-testid="app-reproducibility-report-button"]').click();
+    cy.get('[data-testid="investigation-report-title"]').should('not.be.visible');
+    cy.get('[data-testid="investigation-tools"] > summary').click();
+    cy.get('[data-testid="investigation-report-details"]').should('not.have.attr', 'open');
+    cy.get('[data-testid="investigation-report-details"] > summary').click();
+    cy.get('[data-testid="investigation-report-title"]').type(report.title);
+    cy.get('[data-testid="investigation-report-summary"]').type(report.summary);
+    cy.window().then((win: any) => {
+      expect(win.commonService.session.investigation.report).to.deep.equal(report);
+      expect(JSON.stringify(win.commonService.session.investigation.calculations['network-statistics'])).to.equal(completed);
+    });
+    cy.get('[data-testid="investigation-save"]').click();
+    cy.get('#stash-name').clear().type('report-context'); cy.get('#stash-data').click();
+    cy.get('[data-testid="session-save-notice"]').should('contain', 'report-context.zip');
+    const path = `${Cypress.config('downloadsFolder')}/report-context.zip`;
+    writeCapturedDownloadToDisk('report-context.zip', path);
+    cy.readFile(path, 'base64').then(async encoded => {
+      const zip = await JSZip.loadAsync(encoded, { base64: true });
+      const manifest = JSON.parse(await zip.file('investigation-manifest.json')!.async('text'));
+      expect(manifest.investigation.report).to.deep.equal(report);
+      const doc = new DOMParser().parseFromString(await zip.file('investigation-record.html')!.async('text'), 'text/html');
+      expect(doc.querySelector('h1')!.textContent).to.equal(report.title);
+      expect(doc.querySelector('#report-summary p')!.textContent).to.equal(report.summary);
+      expect(doc.querySelector('nav a[href="#report-summary"]')).not.to.equal(null);
+      expect(doc.querySelectorAll('review, only')).to.have.length(0);
+    });
+    cy.visit('/?skipEula=1&skipDemoSession=1'); cy.get('#fileDropRef').selectFile(path, { force: true });
+    cy.window({ timeout: 30000 }).should((win: any) => {
+      expect(win.commonService.session.network.isFullyLoaded).to.equal(true);
+      expect(win.commonService.session.investigation.report).to.deep.equal(report);
+      expect(JSON.stringify(win.commonService.session.investigation.calculations['network-statistics'])).to.equal(completed);
+    });
+    cy.get('[data-testid="app-reproducibility-report-button"]').click();
+    cy.get('[data-testid="investigation-tools"] > summary').click();
+    cy.get('[data-testid="investigation-report-details"] > summary').click();
+    cy.get('[data-testid="investigation-report-title"]').should('have.value', report.title).clear();
+    cy.get('[data-testid="investigation-report-summary"]').should('have.value', report.summary).clear();
+    cy.window().should((win: any) => expect(win.commonService.session.investigation.report).to.equal(undefined));
+  });
+
   it('reopens named and selected targets with exact memberships, timestamps, and stale explanations', () => {
     loadInvestigation(); installSaveAsCaptureHook();
-    cy.get('[data-testid="app-file-menu-button"]').click();
-    cy.get('[data-testid="app-file-menu-investigation"]').click();
+    cy.get('[data-testid="app-reproducibility-report-button"]').click();
     cy.get('[data-testid="investigation-unlinked-notes"]').click();
     cy.get('[data-testid="investigation-tools"]').should('have.prop', 'open', true);
     cy.get('[data-testid="investigation-note-tools"]').should('have.prop', 'open', true);
     cy.get('[aria-label="Search notes"]').should('be.focused').type('DELETED-REVIEW-COHORT');
-    cy.get('#investigation-note-review textarea').should('have.length', 1).and('have.attr', 'aria-label', 'Edit note note-orphan');
+    cy.get('#investigation-note-review textarea').should('have.length', 1).and('have.attr', 'data-note-id', 'note-orphan');
     cy.get('[data-testid="investigation-linked-notes"]').click();
     cy.get('[aria-label="Search notes"]').should('have.value', '').type('Case A');
-    cy.get('#investigation-note-review textarea').should('have.length', 1).and('have.attr', 'aria-label', 'Edit note note-node-A');
+    cy.get('#investigation-note-review textarea').should('have.length', 1).and('have.attr', 'data-note-id', 'note-node-A');
     cy.get('[aria-label="Search notes"]').clear().type('no matching note');
     cy.get('#investigation-note-review').should('contain', 'No notes match these filters.');
     cy.contains('#investigation-note-review button', /^Clear filters$/).click();
     cy.get('#investigation-note-review textarea').should('have.length', 4);
     searchTarget('node', 'Case D');
-    cy.contains('[role="option"]', 'Case D [D] (hidden)').should('be.visible').click();
+    cy.contains('label.picker-option', 'Case D [D] (hidden)').should('be.visible').click();
     finishTarget(); saveNote('Cypress named hidden node');
     cy.get('[data-testid="note-use-selected-nodes"]').should('contain', '(3)').click();
     saveNote('Cypress selected population', 3);
     searchTarget('edge', 'C-D');
-    cy.contains('[role="option"]', '[C-D]').should('contain', 'Case C — Case D');
-    cy.get('[aria-label="Search note targets"]').type('{downarrow}{enter}');
-    cy.contains('[role="option"]', '[C-D]').should('have.attr', 'aria-selected', 'true');
+    cy.contains('label.picker-option', '[C-D]').should('contain', 'Case C — Case D');
+    cy.contains('label.picker-option', '[C-D]').find('input').focus().type(' ');
+    cy.contains('label.picker-option', '[C-D]').find('input').should('be.checked');
     finishTarget(); saveNote('Cypress keyboard relationship');
     searchTarget('cohort', 'Left review');
-    cy.contains('[role="option"]', 'Left review [cohort-left]').click();
+    cy.contains('label.picker-option', 'Left review [cohort-left]').click();
     finishTarget(); saveNote('Cypress named cohort');
 
     cy.get('[data-testid="investigation-calculation-tools"] > summary').click();

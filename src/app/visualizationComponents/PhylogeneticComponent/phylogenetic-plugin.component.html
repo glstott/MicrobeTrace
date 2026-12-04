@@ -1,16 +1,16 @@
 <div class="m-content">
   <div id="tool-btn-container-phylo" class="m-portlet tool-btn-container">
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+      <button type="button" title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Settings"><i class="flaticon-settings primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></a>
+      <button type="button" appExportTrigger aria-label="Export Phylogenetic Tree" title="Export Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()"><i class="flaticon-eye primary"></i></a>
+      <button type="button" title="Center Screen" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openCenter()" aria-label="Center Screen"><i class="flaticon-eye primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Restore Full Tree" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="restoreFullTree()" [style.opacity]="hasTreeBeenModifiedFromOriginal ? 1 : 0.45" [style.pointer-events]="hasTreeBeenModifiedFromOriginal ? 'auto' : 'none'"><i class="pi pi-refresh primary"></i></a>
+      <button type="button" title="Restore Full Tree" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="restoreFullTree()" [style.opacity]="hasTreeBeenModifiedFromOriginal ? 1 : 0.45" [style.pointer-events]="hasTreeBeenModifiedFromOriginal ? 'auto' : 'none'" aria-label="Restore Full Tree"><i class="pi pi-refresh primary"></i></button>
     </span>
   </div>
   <div class="m-portlet__body" style="height: 100%;">
@@ -28,7 +28,7 @@
       [(visible)]="PhylogeneticTreeDialogSettings.isVisible"
       [contentStyle]="{'width': '450px'}"
       header="Phylogenetic Tree Settings" appendTo="body"
-      >
+       closeAriaLabel="Close Phylogenetic Tree Settings" styleClass="view-settings-dialog">
       <tabset class="tab-container tabbable-line">
         <tab heading="{{'Tree' | localize}}" [active]="true" customClass="m-tabs__item">
           <p-accordion [multiple]='true' [value]="null">
@@ -351,7 +351,7 @@
   <div id="view-subtree" class="dropdown-item" title="Show only this branch and its descendants">View Subtree</div>
 </div>
 @if (viewActive) {
-  <p-dialog id="network-export-modal" [(visible)]="ShowPhylogeneticExportPane" header="Export Phylogenetic Tree" class="dialogSize" (onHide)="onCloseExport()" appendTo="body">
+  <p-dialog appExportDialog closeAriaLabel="Close Export Phylogenetic Tree" styleClass="report-export-dialog" id="network-export-modal" [(visible)]="ShowPhylogeneticExportPane" header="Export Phylogenetic Tree" class="dialogSize" (onHide)="onCloseExport()" appendTo="body">
     <tabset class="tab-container tabbable-line">
       <tab heading="{{'Image' | localize}}" [active]="true" customClass="m-tabs__item">
         <div class="modal-dialog" role="document">
@@ -362,7 +362,7 @@
                   <input type="text" id="tree-image-filename" class="form-control form-control-sm" placeholder="Image Filename" [(ngModel)]="SelectedTreeImageFilenameVariable" >
                 </div>
                 <div class="col-4">
-                  <p-select id="network-export-filetype" appendTo="body" [options]="NetworkExportFileTypeList" [(ngModel)]="SelectedNetworkExportFileTypeListVariable" ></p-select>
+                  <p-select id="network-export-filetype" appendTo="body" [options]="NetworkExportFileTypeList" [(ngModel)]="SelectedNetworkExportFileTypeListVariable"  ariaLabel="Export Phylogenetic Tree format" panelStyleClass="report-export-options"></p-select>
                 </div>
               </div>
             </div>

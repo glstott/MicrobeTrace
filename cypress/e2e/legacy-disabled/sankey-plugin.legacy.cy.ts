@@ -1,7 +1,7 @@
 describe('Sankey View', () => {
     const selectors = {
       container: '#sankey-container',
-      settingsBtn: 'a[title="Settings"]',
+      settingsBtn: 'button[title="Settings"]',
       settingsPane: '#sankey-settings-pane',
     };
   

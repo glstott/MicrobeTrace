@@ -3,13 +3,16 @@ import { buildDate, commitHash, version } from '../../environments/version';
 import type { StashObjects } from '../helperClasses/interfaces';
 import { buildNetworkGroupingModel } from './network-grouping.model';
 import { readableInvestigationRecord } from './investigation-record';
+import { validReportLanguage } from './report-language';
+import { reportFigureState } from './investigation-report-readiness';
+import { summarizeCohortResults, validateCohortResults } from './investigation-cohort-results';
 import { validateFigureEvidence, verifyFigureEvidence, summarizeFigureEvidence } from './investigation-figure-evidence';
 import {
   createInvestigationWorkspace, investigationCopy, investigationChecksum, investigationNodeId,
   investigationEdgeId, investigationOrigins, InvestigationManifest, InvestigationSoftware,
   InvestigationState, InvestigationWorkspace, INVESTIGATION_OPERATIONS, reviveInvestigationBinary, canonicalInvestigationJson,
   investigationOutputSummary, investigationAnnotationResolved,
-  InvestigationFigure, investigationFigureSummary, investigationFigureBytes, investigationFigureChecksum,
+  InvestigationFigure, investigationFigureSummary, investigationLegacyFigurePath, investigationFigureBytes, investigationFigureChecksum, InvestigationCohort,
 } from './investigation-state';
 
 export const INVESTIGATION_SCHEMA_VERSION = 5;
@@ -22,6 +25,18 @@ export class InvestigationSessionService {
   workspace(session: any): InvestigationWorkspace {
     if (!session.investigation) session.investigation = createInvestigationWorkspace();
     return session.investigation;
+  }
+
+  createCohort(session: any, name: string, nodeIds: readonly string[]): InvestigationCohort {
+    const cohortName = name.trim();
+    const members = Array.from(new Set(nodeIds));
+    if (!cohortName) throw new Error('Enter a cohort name.');
+    if (!members.length) throw new Error('A cohort needs at least one node.');
+    const loaded = new Set<string>(session.data.nodes.map(investigationNodeId));
+    if (members.some(id => !id || !loaded.has(id))) throw new Error('Some cohort members are no longer loaded. Filter the Nodes table again.');
+    const cohort = { id: crypto.randomUUID(), name: cohortName, nodeIds: members };
+    this.workspace(session).cohorts.push(cohort);
+    return cohort;
   }
 
   /** Discovery changes the workspace only when a source first appears. Renaming never changes its identity. */
@@ -82,6 +97,7 @@ export class InvestigationSessionService {
       return { name: String(file.name ?? 'Unnamed input'), sha256: contents === undefined ? 'not recorded' : await investigationChecksum(contents), representation: contents === undefined ? 'not recorded' : 'canonical saved content (including binary encoding)' };
     }));
     const figureEvidence = await this.summarizeEvidence(workspace.figureEvidence);
+    const { cohortResults: retainedCohortResults, ...manifestInvestigation } = result.investigation;
     result.provenance = {
       schemaVersion: INVESTIGATION_SCHEMA_VERSION,
       snapshotId: result.snapshotId,
@@ -91,7 +107,8 @@ export class InvestigationSessionService {
       sources,
       counts: this.counts(session),
       annotationResolution: this.annotationResolution(session, workspace),
-      investigation: investigationCopy({ ...result.investigation, figures: result.investigation.figures.map(investigationFigureSummary), figureEvidence, calculations: summaries }),
+      investigation: investigationCopy({ ...manifestInvestigation, figures: result.investigation.figures.map(investigationFigureSummary), figureEvidence, calculations: summaries,
+        ...(workspace.cohortResults !== undefined ? { cohortResults: await summarizeCohortResults(workspace.cohortResults) } : {}) }),
       historicalProvenance: stash.session.investigationHistoricalProvenance === 'not recorded' ? 'not recorded' : 'recorded',
     };
     result.provenance.stateChecksum = await investigationChecksum(this.checksumPayload(result));
@@ -124,6 +141,18 @@ export class InvestigationSessionService {
         groups: grouping.groups.map(group => ({ id: group.id, label: group.label, field: group.field, nodeIds: group.memberIds })),
       },
     };
+  }
+  /** Record an export-specific acknowledgement without modifying the open investigation. */
+  async acknowledgeReportWarning(stash: StashObjects): Promise<StashObjects> {
+    // Never sign an invalid snapshot or use an accessibility exception to bypass integrity checks.
+    await this.prepare(stash);
+    const result = investigationCopy(stash);
+    const accessibilityOverride = { reason: 'The author chose Export anyway after the accessibility warning dialog.',
+      acknowledgedAt: new Date().toISOString(), figureState: reportFigureState(result.investigation.figures || []) };
+    result.investigation.report = { ...result.investigation.report, accessibilityOverride };
+    result.provenance.investigation.report = investigationCopy(result.investigation.report);
+    result.provenance.stateChecksum = await investigationChecksum(this.checksumPayload(result));
+    return result;
   }
 
   private checksumPayload(stash: StashObjects): any {
@@ -180,6 +209,10 @@ export class InvestigationSessionService {
         throw new Error('The annotation target resolution does not match the saved network.');
       }
       const summaries: InvestigationManifest['investigation']['calculations'] = {};
+      for (const run of stash.investigation.cohortResults || []) {
+        const { __scopeOptions, ...parameters } = run.parameters;
+        if (await investigationChecksum({ inputs: run.inputs, parameters }) !== run.inputChecksum) throw new Error('A cohort calculation input checksum does not match its recorded inputs.');
+      }
       for (const [operation, run] of Object.entries(stash.investigation.calculations)) {
         const { inputs, output, ...summary } = run;
         const { __scopeOptions, ...parameters } = run.parameters;
@@ -188,7 +221,16 @@ export class InvestigationSessionService {
           ...(stash.schemaVersion >= 3 ? { outputSummary: investigationOutputSummary(run.operation, output) } : {}) };
       }
       const manifestState = { ...stash.investigation, calculations: summaries,
-        ...(stash.investigation.figures !== undefined ? { figures: stash.investigation.figures.map(investigationFigureSummary) } : {}),
+        ...(stash.investigation.cohortResults !== undefined ? { cohortResults: await summarizeCohortResults(stash.investigation.cohortResults) } : {}),
+        ...(stash.investigation.figures !== undefined ? { figures: stash.investigation.figures.map((figure, index) => {
+          const summary = investigationFigureSummary(figure);
+          // Accept only the two known path conventions. Never normalize the original manifest:
+          // its recorded paths remain protected by the saved snapshot checksum below.
+          if (stash.provenance.investigation.figures?.[index]?.path === investigationLegacyFigurePath(figure)) {
+            summary.path = investigationLegacyFigurePath(figure);
+          }
+          return summary;
+        }) } : {}),
         ...(stash.investigation.figureEvidence !== undefined ? { figureEvidence: await this.summarizeEvidence(stash.investigation.figureEvidence) } : {}) };
       if (canonicalInvestigationJson(manifestState) !== canonicalInvestigationJson(stash.provenance.investigation)) {
         throw new Error('The investigation manifest does not match the saved settings and results.');
@@ -220,6 +262,9 @@ export class InvestigationSessionService {
       cohorts: state.cohorts, selectedCohortIds: state.selectedCohortIds, edgeLayers: state.edgeLayers,
       annotations: state.annotations, scopes: state.scopes, calculations: state.calculations, viewStates: state.viewStates, figures: state.figures || [],
       figureEvidence: state.figureEvidence || {},
+      ...(state.calculationCohorts !== undefined ? { calculationCohorts: state.calculationCohorts } : {}),
+      ...(state.cohortResults !== undefined ? { cohortResults: state.cohortResults } : {}),
+      ...(state.report !== undefined ? { report: state.report } : {}),
     };
     session.investigationHistoricalProvenance = stash.provenance.historicalProvenance;
     session.state = state.filters.state;
@@ -269,13 +314,23 @@ export class InvestigationSessionService {
       || !state.threshold || !Number.isFinite(state.threshold.value) || !state.filters?.state || !Array.isArray(state.filters.exclusions)
       || !state.filters.tables || !state.layout?.widgets || !Array.isArray(state.layout.nodes) || !Array.isArray(state.layout.tabs)
       || !state.grouping?.widgets || !Array.isArray(state.grouping.groups)) throw new Error('The investigation state is incomplete.');
+    if (state.report !== undefined && (!state.report || typeof state.report !== 'object' || Array.isArray(state.report)
+      || !validReportLanguage(state.report.summaryLanguage)
+      || ['title', 'summary'].some(key => state.report[key] !== undefined && typeof state.report[key] !== 'string'))) {
+      throw new Error('The saved report title or summary is invalid.');
+    }
+    const override = state.report?.accessibilityOverride;
+    if (override !== undefined && (!override || typeof override.reason !== 'string' || !override.reason.trim()
+      || typeof override.figureState !== 'string' || typeof override.acknowledgedAt !== 'string' || !Number.isFinite(Date.parse(override.acknowledgedAt)))) {
+      throw new Error('The saved report draft override is invalid.');
+    }
     if ((stash.schemaVersion >= 4 || state.figures !== undefined) && !Array.isArray(state.figures)) throw new Error('The saved report images are invalid.');
     const figureIds = new Set<string>();
     for (const figure of state.figures || []) {
       const context = figure?.context;
       if (!figure || typeof figure.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(figure.id) || figureIds.has(figure.id)
         || typeof figure.view !== 'string' || !figure.view.trim() || typeof figure.filename !== 'string' || !figure.filename.trim()
-        || (figure.title !== undefined && typeof figure.title !== 'string') || (figure.caption !== undefined && typeof figure.caption !== 'string')
+        || (figure.title !== undefined && typeof figure.title !== 'string') || (figure.caption !== undefined && typeof figure.caption !== 'string') || !validReportLanguage(figure.captionLanguage)
         || typeof figure.exportedAt !== 'string' || !Number.isFinite(Date.parse(figure.exportedAt)) || !/^[a-f0-9]{64}$/.test(figure.sha256)
         || ![figure.width, figure.height].every(value => Number.isFinite(value) && value > 0)
         || figure.software?.name !== 'MicrobeTrace' || !['version', 'commit', 'buildDate'].every(key => typeof figure.software[key] === 'string' && !!figure.software[key].trim())
@@ -285,6 +340,12 @@ export class InvestigationSessionService {
         || !['nodeIds', 'edgeIds', 'visibleNodeIds', 'visibleEdgeIds', 'selectedCohortIds', 'enabledLayerIds', 'calculationIds'].every(key =>
           Array.isArray(context[key]) && context[key].every(value => typeof value === 'string'))) throw new Error('A saved report image has invalid metadata.');
       investigationFigureBytes(figure);
+      const review = figure.accessibilityReview;
+      if (review !== undefined && (!review || typeof review !== 'object' || Array.isArray(review)
+        || typeof review.reviewedAt !== 'string' || !Number.isFinite(Date.parse(review.reviewedAt))
+        || !/^[a-f0-9]{64}$/.test(review.imageSha256) || typeof review.title !== 'string' || typeof review.caption !== 'string' || !validReportLanguage(review.captionLanguage))) {
+        throw new Error('A saved image review has invalid metadata.');
+      }
       figureIds.add(figure.id);
     }
     validateFigureEvidence(state.figureEvidence, state.figures || [], stash.schemaVersion >= 5);
@@ -316,17 +377,18 @@ export class InvestigationSessionService {
     }
     const noteIds = new Set<string>();
     for (const note of state.annotations) {
-      if (!note.id || noteIds.has(note.id) || typeof note.text !== 'string' || !note.text.trim()
+      if (!note.id || noteIds.has(note.id) || typeof note.text !== 'string' || !note.text.trim() || !validReportLanguage(note.language)
         || !['investigation', 'node', 'edge', 'cohort'].includes(note.target?.type)
         || (note.target.type !== 'investigation' && !note.target.id)
         || !Number.isFinite(Date.parse(note.createdAt)) || !Number.isFinite(Date.parse(note.updatedAt))) throw new Error('A saved annotation is invalid.');
       noteIds.add(note.id);
     }
     const operations = new Set<string>(INVESTIGATION_OPERATIONS.map(item => item.id));
+    validateCohortResults(state, operations, new Set(state.cohorts.map(cohort => cohort.id)));
     for (const [operation, scope] of Object.entries(state.scopes)) {
       if (!operations.has(operation) || !['full', 'visible', 'cohort'].includes(scope)) throw new Error('A saved calculation scope is invalid.');
     }
-    for (const [operation, run] of Object.entries(state.calculations)) {
+    for (const [operation, run] of [...Object.entries(state.calculations), ...(state.cohortResults || []).map(run => [run.operation, run] as const)]) {
       if (run?.changeBaseline !== undefined && (!run.changeBaseline || !['full', 'visible', 'cohort'].includes(run.changeBaseline.scope)
         || !['cohorts', 'population', 'nodes', 'relationships', 'parameters', 'layers', 'selection', 'tree']
           .every(key => typeof run.changeBaseline[key] === 'string' && run.changeBaseline[key].length > 0))) {
@@ -354,7 +416,7 @@ export class InvestigationSessionService {
     for (const figure of figures) if (await investigationFigureChecksum(investigationFigureBytes(figure)) !== figure.sha256) throw new Error('A report image checksum does not match its saved contents.');
   }
 
-  readableRecord(manifest: InvestigationManifest, figures: InvestigationFigure[] = [], results?: Pick<InvestigationWorkspace, 'calculations' | 'figureEvidence'>): string {
+  readableRecord(manifest: InvestigationManifest, figures: InvestigationFigure[] = [], results?: Pick<InvestigationWorkspace, 'calculations' | 'cohortResults' | 'figureEvidence'>): string {
     return readableInvestigationRecord(manifest, figures, results);
   }
 }

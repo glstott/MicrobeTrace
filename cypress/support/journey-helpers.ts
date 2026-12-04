@@ -164,7 +164,7 @@ export function saveSessionFromFileMenu(
     .should('not.be.disabled')
     .click({ force: true });
 
-  cy.contains('.p-dialog-title', 'Save Session').should('not.exist');
+  cy.contains('.p-dialog-title', 'Save Session', { timeout: 120000 }).should('not.exist');
 }
 
 export function installSaveAsCaptureHook(): void {
@@ -1725,7 +1725,7 @@ export function openTwoDSettingsDialog(): void {
 }
 
 export function openMapSettingsDialog(): void {
-  cy.get('#tool-btn-container-map a[title="Settings"]', { timeout: 15000 })
+  cy.get('#tool-btn-container-map button[title="Settings"]', { timeout: 15000 })
     .should('exist')
     .click({ force: true });
 
@@ -1736,7 +1736,7 @@ export function openMapSettingsDialog(): void {
 }
 
 export function openHeatmapSettingsDialog(): void {
-  cy.get('heatmapcomponent #tool-btn-container a[title="Settings"]:visible', { timeout: 15000 })
+  cy.get('heatmapcomponent #tool-btn-container-heatmap button[title="Settings"]:visible', { timeout: 15000 })
     .should('exist')
     .click({ force: true });
 
@@ -1776,7 +1776,7 @@ export function openGanttSettingsDialog(): void {
       .length > 0;
 
     if (!visibleDialog) {
-      cy.get('ganttcomponent #tool-btn-container a[title="Settings"]:visible', { timeout: 15000 })
+      cy.get('ganttcomponent #tool-btn-container-gantt button[title="Settings"]:visible', { timeout: 15000 })
         .should('exist')
         .click({ force: true });
     }
@@ -1901,7 +1901,7 @@ export function openEpiCurveSettingsDialog(): void {
           .some((title) => String(title.textContent || '').trim() === 'Epi Curve Settings'));
 
     if (!hasVisibleDialog) {
-      cy.get('#tool-btn-container-epi a[title="Settings"]', { timeout: 15000 })
+      cy.get('#tool-btn-container-epi button[title="Settings"]', { timeout: 15000 })
         .should('exist')
         .click({ force: true });
     }

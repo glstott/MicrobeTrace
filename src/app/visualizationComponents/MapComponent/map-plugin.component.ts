@@ -139,7 +139,6 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
     NetworkExportFileTypeList: any = [
         { label: 'png', value: 'png' },
         { label: 'jpeg', value: 'jpeg' },
-        { label: 'webp', value: 'webp' },
         // { label: 'svg', value: 'svg' }
     ];
     SelectedNetworkExportFileTypeListVariable: string = "png";
@@ -543,7 +542,8 @@ export class MapComponent extends BaseComponentDirective implements OnInit, Mico
         setWorkerUrl(new URL('assets/maplibre/maplibre-gl-worker.mjs', document.baseURI).href);
         this.layers.basemap = maplibreGL({
             style: OPENFREEMAP_STYLE_URL,
-            preserveDrawingBuffer: true,
+            // MapLibre's WebGL context must retain pixels for dashboard/report capture.
+            canvasContextAttributes: { preserveDrawingBuffer: true },
             attributionControl: {
                 compact: true,
                 customAttribution: OPENFREEMAP_ATTRIBUTION

@@ -1,6 +1,7 @@
 import { defineConfig } from "cypress";
 import { registerOracleTasks } from "./cypress/oracle/task";
 import { registerPerformanceTasks } from "./cypress/performance/task";
+import { registerPdfTasks } from "./cypress/pdf/task";
 
 export default defineConfig({
   e2e: {
@@ -42,6 +43,7 @@ export default defineConfig({
       }
       registerOracleTasks(on);
       registerPerformanceTasks(on);
+      registerPdfTasks(on, config);
       return config;
     },
   },

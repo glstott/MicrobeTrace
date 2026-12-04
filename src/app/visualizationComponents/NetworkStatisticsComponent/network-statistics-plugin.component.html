@@ -2,19 +2,19 @@
   <div id="network-statistics-tool-btn-container" class="m-portlet">
     <span class="network-statistics-toolbar-icons">
       <span class="tool-btn">
-        <a title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()">
+        <button type="button" title="Settings" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Settings">
           <i class="flaticon-settings primary"></i>
-        </a>
+        </button>
       </span>
       <span class="tool-btn">
-        <a
+        <button type="button" appExportTrigger aria-label="Export Network Statistics"
           title="Export Network Statistics"
           class="btn btn-sm btn-clean btn-icon btn-icon-md"
           style="float:left"
           data-testid="network-statistics-export"
           (click)="openExport()">
           <i class="flaticon-download primary"></i>
-        </a>
+        </button>
       </span>
     </span>
 
@@ -158,7 +158,7 @@
       [(visible)]="ShowNetworkStatisticsSettingsPane"
       header="Network Statistics Settings"
       [style]="{width: '400px'}"
-      appendTo="body">
+      appendTo="body" closeAriaLabel="Close Network Statistics Settings" styleClass="view-settings-dialog">
       <div class="form-group row" title="What size would you like the Network Statistics table font to be?">
         <div class="col-4 mt-2"><label for="network-statistics-font-size">Size</label></div>
         <div class="col-8">
@@ -177,7 +177,7 @@
   }
 
   @if (viewActive) {
-    <p-dialog
+    <p-dialog appExportDialog closeAriaLabel="Close Export Network Statistics" styleClass="report-export-dialog"
       id="network-statistics-export-pane"
       [(visible)]="ShowNetworkStatisticsExportPane"
       header="Export Network Statistics"
@@ -192,7 +192,7 @@
                   style="height:42px"
                   class="form-control form-control-sm"
                   placeholder="Filename"
-                  [(ngModel)]="SelectedNetworkStatisticsExportFilenameVariable">
+                  [(ngModel)]="SelectedNetworkStatisticsExportFilenameVariable" aria-label="Filename for Export Network Statistics">
               </div>
             </div>
           </div>

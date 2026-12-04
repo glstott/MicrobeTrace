@@ -1,0 +1,25 @@
+// Local to export dialogs; leave the application's other themes unchanged.
+.view-settings-dialog {
+  .btn-primary, button.ui-button-raised { background: #145976 !important; border-color: #145976 !important; color: #fff !important; }
+  :is(button,input,select,[role=tab]):focus-visible { outline: 3px solid #145976; outline-offset: 3px; }
+}
+.report-export-dialog {
+  max-width: 95vw !important;
+  color: #203345;
+  .p-dialog-content { width: auto !important; min-width: 0 !important; max-width: 100%; }
+  .modal-dialog { max-width: 100%; margin: 0; }
+  .modal-body { min-width: 0 !important; width: auto !important; }
+  .btn-primary { background: #145976; border-color: #145976; color: #fff; }
+  .btn-primary:hover { background: #123f57; border-color: #123f57; color: #fff; }
+  .btn-primary:disabled { background: #edf1f4; border-color: #536a79; color: #596773; }
+  :is(button,input,select,.p-select):focus-visible { outline: 3px solid #145976; outline-offset: 3px; }
+  .p-accordionheader, .p-select { color: #203345; }
+  label { color: #203345; }
+  [role=alert] { color: #a11c2f; }
+}
+.image-export-error { padding: 8px 12px; background: #fff8ed; color: #6c3514; display: flex; gap: 12px; align-items: center; }
+.image-export-error button { color: #145976; background: #fff; border: 1px solid #536a79; }
+.report-export-options {
+  .p-select-option { color: #203345; background: #fff; }
+  .p-select-option[aria-selected=true], .p-select-option:hover { background: #edf3f6; color: #173d55; }
+}

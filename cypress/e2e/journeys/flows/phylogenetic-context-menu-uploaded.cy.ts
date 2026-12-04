@@ -12,8 +12,8 @@ type WinWithMT = Window & {
 
 const SELECTORS = {
   internalNodeGroups: '#phylocanvas svg g.tidytree-node-internal',
-  settingsButton: '#tool-btn-container-phylo a[title="Settings"]',
-  restoreTreeButton: '#tool-btn-container-phylo a[title="Restore Full Tree"]',
+  settingsButton: '#tool-btn-container-phylo button[title="Settings"]',
+  restoreTreeButton: '#tool-btn-container-phylo button[title="Restore Full Tree"]',
 };
 
 const profile = getProfile('load-phylo-tree-newick-snp-via-twod');

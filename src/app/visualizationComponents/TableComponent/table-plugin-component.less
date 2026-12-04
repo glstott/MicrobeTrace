@@ -4,12 +4,47 @@
     z-index: 1 !important;
 }
 
-#tool-btn-container {
+.tool-btn-container {
     display: flex !important;
 }
 
 .tool-btn {
     height: 30px;
+}
+
+.table-cohort-actions {
+    padding-bottom: 8px;
+    button {
+        max-width: 100%;
+        min-height: 32px;
+        white-space: normal;
+        text-align: left;
+    }
+}
+
+.table-cohort-status {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    position: absolute;
+    right: 12px;
+    bottom: 8px;
+    max-width: calc(100% - 24px);
+    padding: 6px 10px;
+    background: #f0faf3;
+    color: #14552f;
+    border: 1px solid #b7d4c0;
+    border-radius: 4px;
+    z-index: 3;
+    span { overflow-wrap: anywhere; }
+    button {
+        border: 0;
+        padding: 0 4px;
+        background: transparent;
+        color: inherit;
+        font-size: 20px;
+        line-height: 1;
+    }
 }
 
 
@@ -254,3 +289,5 @@
 ::ng-deep .p-datatable-scrollable-table > .p-datatable-thead { 
     z-index: 1 !important; 
 }
+
+.table-cohort-actions .btn-outline-primary{color:#145976;border-color:#145976}.table-cohort-actions .btn-outline-primary:hover{background:#145976;color:#fff}

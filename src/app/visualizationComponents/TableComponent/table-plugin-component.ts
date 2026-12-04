@@ -26,6 +26,8 @@
   import { Subject, takeUntil } from 'rxjs';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanitization';
+import { investigationNodeId } from '@app/contactTraceCommonServices/investigation-state';
+const COHORT_NODE_ID = Symbol('cohortNodeId');
   
   /**
    * @title Complex Example
@@ -65,6 +67,17 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
   
     ShowTableExportPane = false;
     ShowTableSettingsPane = false;
+    showCohortDialog = false;
+    cohortName = '';
+    cohortNodeIds: string[] = [];
+    cohortError = '';
+    cohortStatus = '';
+    private cohortOutcomeSession: object;
+    private cohortOutcome = '';
+    get recentCohortMessage(): string { return this.cohortOutcomeSession === this.commonService.session ? this.cohortOutcome : ''; }
+    private cohortSession: any;
+    private cohortSourceNodes: any[];
+    private cohortStatusTimer?: ReturnType<typeof setTimeout>;
     IsDataAvailable = false;
     table: any;
     meta: any = ['selected', 'visible'];
@@ -73,6 +86,13 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
     AvailableColumns: any[] = [];
     TableDatas: TableData[] = [];
     SelectedTableData: TableData;
+    get columnOptions() { return (this.SelectedTableData?.availableColumns || []).map(column => ({ id: column.value.field, label: column.value.header, disabled: column.disabled })); }
+    get selectedColumnIds(): string[] { return (this.SelectedTableData?.tableColumns || []).map(column => column.field); }
+    selectColumns(ids: string[]): void {
+      const available = (this.SelectedTableData?.availableColumns || []).map(column => column.value);
+      if (this.SelectedTableData) this.SelectedTableData.tableColumns = ids.map(id => available.find(column => column.field === id)).filter(Boolean);
+    }
+
     TableDataSelection: any[] = [];
     TableType: 'node' | 'link' | 'cluster' = 'node';
     filterTypes: FilterType[] = [
@@ -310,6 +330,93 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
     onTableFilter(col) {
       this.dataTable.filter(col.filterValue, col.field, col.filterType);
     }
+
+    get cohortCreationBusy(): boolean {
+      return !!this.commonService.visuals.microbeTrace?.sessionSaveBusy;
+    }
+    get filteredNodeCount(): number {
+      if (this.TableType !== 'node' || this.SelectedTableData?.tableType !== 'node') return 0;
+      return (this.dataTable?.filteredValue ?? this.SelectedTableData.data).length;
+    }
+    get cohortFilterPending(): boolean { return this.dataTable?.filterTimeout != null; }
+
+    openCohortDialog(): void {
+      if (this.cohortCreationBusy || this.TableType !== 'node' || !this.IsDataAvailable) return;
+      this.closeCohortDialog();
+      this.dismissCohortStatus();
+      this.cohortSession = this.commonService.session;
+      this.cohortSourceNodes = this.cohortSession.data.nodes;
+      this.showCohortDialog = true;
+      try {
+        if (!this.dataTable || this.SelectedTableData?.tableType !== 'node') throw new Error('Wait for the Nodes table to finish loading.');
+        // Apply a just-typed filter before reading its results; PrimeNG normally waits one second.
+        if (this.dataTable.filterTimeout != null) {
+          clearTimeout(this.dataTable.filterTimeout);
+          this.dataTable.filterTimeout = null;
+          this.dataTable._filter();
+        }
+        // filteredValue contains every matching row, independent of sorting and pagination.
+        const rows = this.dataTable.filteredValue ?? this.SelectedTableData.data;
+        const nodesByIndex = new Map(this.cohortSourceNodes.filter(node => node.index != null).map(node => [node.index, node]));
+        const ids = rows.map(row => {
+          if (row[COHORT_NODE_ID] !== undefined) return row[COHORT_NODE_ID];
+          const node = nodesByIndex.get(row.index);
+          if (!node) throw new Error('The table changed. Close this dialog and filter the Nodes table again.');
+          return investigationNodeId(node);
+        });
+        this.cohortNodeIds = Array.from(new Set<string>(ids));
+        if (!this.cohortNodeIds.length) this.cohortError = 'No nodes match the current table filters. Close this dialog and adjust the filters.';
+      } catch (error) {
+        this.cohortError = error instanceof Error ? error.message : 'The matching nodes could not be captured. Please try again.';
+      }
+    }
+
+    createCohortFromTable(): void {
+      if (!this.showCohortDialog || this.cohortCreationBusy) return;
+      try {
+        if (this.commonService.session !== this.cohortSession || this.commonService.session.data.nodes !== this.cohortSourceNodes) {
+          throw new Error('The investigation changed. Close this dialog and filter the current Nodes table again.');
+        }
+        const cohort = this.commonService.investigationSessions.createCohort(this.cohortSession, this.cohortName, this.cohortNodeIds);
+        this.commonService.investigationCalculations.notifyChanged(this.cohortSession, 'inputs');
+        this.closeCohortDialog();
+        this.cohortStatus = `Created ${cohort.name} with ${cohort.nodeIds.length} node${cohort.nodeIds.length === 1 ? '' : 's'}.`;
+        this.cohortOutcomeSession = this.commonService.session; this.cohortOutcome = this.cohortStatus;
+        this.resumeCohortStatusTimer();
+      } catch (error) {
+        this.cohortError = error instanceof Error ? error.message : 'The cohort could not be created. Please try again.';
+      }
+    }
+
+    closeCohortDialog(restoreFocus = false): void {
+      this.showCohortDialog = false;
+      this.cohortName = '';
+      this.cohortNodeIds = [];
+      this.cohortError = '';
+      this.cohortSession = undefined;
+      this.cohortSourceNodes = undefined;
+      if (restoreFocus && (document.activeElement === document.body || document.activeElement?.closest('.report-cohort-dialog'))) {
+        document.querySelector<HTMLElement>('[data-testid="table-create-cohort"]')?.focus();
+      }
+    }
+
+    pauseCohortStatusTimer(): void {
+      if (this.cohortStatusTimer != null) clearTimeout(this.cohortStatusTimer);
+      this.cohortStatusTimer = undefined;
+    }
+    resumeCohortStatusTimer(): void {
+      this.pauseCohortStatusTimer();
+      if (this.cohortStatus) this.cohortStatusTimer = setTimeout(() => {
+        if (!document.activeElement?.closest('[data-testid="table-cohort-status"]')) this.dismissCohortStatus();
+      }, 5000);
+    }
+
+    dismissCohortStatus(): void {
+      if (this.cohortStatusTimer != null) clearTimeout(this.cohortStatusTimer);
+      this.cohortStatusTimer = undefined;
+      this.cohortStatus = '';
+      this.cdref.markForCheck();
+    }
   
     /**
      * Called second when a filter is applied, it updates values sotred in commonService.session.data and this.selectedRows if needed
@@ -338,7 +445,7 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
           break;
       }
   
-      this.visuals.tableComp.SelectedTableData.filter = event.filters;
+      this.SelectedTableData.filter = event.filters;
   
       // Keep "All" behavior across filter changes, even though PrimeNG reduces
       // the numeric row count to the current filtered length.
@@ -559,6 +666,8 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
         if (this.visuals.tableComp.meta.includes(d)) return;
   
         let nrow: any = {};
+        // Row identity must survive hidden columns and never become an exported data column.
+        if (type === 'node') nrow[COHORT_NODE_ID] = investigationNodeId(d);
         tableData.availableColumns.map((e, n) => {
           const field = e.value.field;
   
@@ -605,6 +714,7 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
   
       //set selected nodes
       this.visuals.tableComp.setSelectedNodes();
+      this.goldenLayoutComponentResize();
     }
 
     private shouldFormatFieldForDisplay(
@@ -776,6 +886,8 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
     }
   
     onLoadNewData() {
+      this.closeCohortDialog();
+      this.dismissCohortStatus();
       this.IsDataAvailable = this.commonService.session.data.nodes.length > 0;
 
       if (!this.dataSetViewSelected) {
@@ -838,9 +950,10 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
     onRecallSession() { this.TableDatas = []; this.createTable(this.dataSetViewSelected); }
   
     goldenLayoutComponentResize() {
+      const cohortActionsHeight = this.rootHtmlElement.querySelector<HTMLElement>('.table-cohort-actions')?.offsetHeight || 0;
       this.scrollHeight =
-        ($('tableComponent').height() - 70 - 60 - 10) + 'px';
-      let width = $('tableComponent').width() - 23 + 'px';
+        Math.max(0, this.rootHtmlElement.clientHeight - 70 - 60 - 10 - cohortActionsHeight) + 'px';
+      let width = Math.max(0, this.rootHtmlElement.clientWidth - 23) + 'px';
       this.tableStyle = {
         width: width,
         display: 'block'
@@ -852,6 +965,8 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
      * Called before the component is destroyed; it saves tableColumns for each node, link, and cluster in commonService.session.data
      */
     ngOnDestroy(): void {
+      this.closeCohortDialog();
+      this.dismissCohortStatus();
       let foundTableData = this.TableDatas.find((x) => x.tableType === 'node');
       if (foundTableData) {
         this.visuals.tableComp.commonService.session.data.nodeTableColumns =

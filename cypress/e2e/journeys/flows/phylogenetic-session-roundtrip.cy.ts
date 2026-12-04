@@ -16,7 +16,7 @@ type WinWithMT = Window & {
 };
 
 const SELECTORS = {
-  settingsButton: '#tool-btn-container-phylo a[title="Settings"]',
+  settingsButton: '#tool-btn-container-phylo button[title="Settings"]',
   branchPaths: '#phylocanvas svg g.tidytree-link path',
   leafLabels: '#phylocanvas svg g.tidytree-node-leaf text',
 };

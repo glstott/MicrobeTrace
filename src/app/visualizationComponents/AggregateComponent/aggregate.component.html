@@ -1,10 +1,10 @@
 <div class="aggregate-wrapper">
-  <div id="tool-btn-container" class="m-portlet">
+  <div id="tool-btn-container-aggregate" class="m-portlet tool-btn-container">
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Open Settings" data-testid="aggregate-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()"><i class="flaticon-settings primary"></i></a>
+      <button type="button" title="Open Settings" data-testid="aggregate-settings-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openSettings()" aria-label="Open Settings"><i class="flaticon-settings primary"></i></button>
     </span>
     <span style="overflow: visible; position: relative; width: 110px;">
-      <a title="Export Aggregate Data" data-testid="aggregate-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></a>
+      <button type="button" appExportTrigger aria-label="Export Aggregate" title="Export Aggregate Data" data-testid="aggregate-export-button" class="btn btn-sm btn-clean btn-icon btn-icon-md" style="float:left" (click)="openExport()"><i class="flaticon-download primary"></i></button>
     </span>
   </div>
   <div style="overflow-y: auto; padding: 0px 20px;" [style.height.px]="viewHeight" id="tablesContainer">
@@ -44,7 +44,7 @@
   </div>
 
   @if (viewActive) {
-    <p-dialog id="aggregate-settings-pane" data-testid="aggregate-settings-dialog" [(visible)]="settingsOpen" header="Aggregate Settings" [contentStyle]="{'max-height': '70vh', 'width': '600px'}" appendTo="body">
+    <p-dialog id="aggregate-settings-pane" data-testid="aggregate-settings-dialog" [(visible)]="settingsOpen" header="Aggregate Settings" [contentStyle]="{'max-height': '70vh', 'width': '600px'}" appendTo="body" closeAriaLabel="Close Aggregate Settings" styleClass="view-settings-dialog">
       <p-order-list #orderList [value]="SelectedDataFields" [dragdrop]="true" (onReorder)="reordered($event)">
         <ng-template #item let-i="index" let-field>
           <div style="display: flex; width: 100%;">
@@ -74,24 +74,26 @@
   }
 
   @if (viewActive) {
-    <p-dialog id="aggregate-export-pane" data-testid="aggregate-export-dialog" [(visible)]="exportOpen" header="Aggregate Export" [contentStyle]="{'max-height': '70vh', 'width': '600px'}" appendTo="body">
+    <p-dialog appExportDialog closeAriaLabel="Close Aggregate Export" styleClass="report-export-dialog" id="aggregate-export-pane" data-testid="aggregate-export-dialog" [(visible)]="exportOpen" header="Aggregate Export" [contentStyle]="{'max-height': '70vh', 'width': '600px'}" appendTo="body">
+      @if (pdfExporting) { <p role="status">Preparing Aggregate PDF…</p> }
+      @if (pdfExportError) { <p role="alert" class="aggregate-pdf-error">{{ pdfExportError }}</p> }
       <div class="modal-dialog" role="document">
         <div class="modal-content">
           <div class="modal-body" style='width: 100%; height: 100%;'>
             <div class="form-group row">
               <div class="col-9">
                 <input id="aggregate-export-filename" type="text" style="height:42px" class="form-control form-control-sm"
-                  placeholder="Filename" [(ngModel)]="SelectedAggregateExportFilename">
+                  placeholder="Filename" [(ngModel)]="SelectedAggregateExportFilename" aria-label="Filename for Aggregate Export">
                 </div>
                 <div class="col-3">
                   <p-select id="aggregate-export-filetype" [options]="AggregateExportFileTypeList"
-                  [(ngModel)]="SelectedAggregateExportFileType" appendTo="body"></p-select>
+                  [(ngModel)]="SelectedAggregateExportFileType" appendTo="body" ariaLabel="Aggregate Export format" panelStyleClass="report-export-options"></p-select>
                 </div>
               </div>
             </div>
             <div class="modal-footer">
               <button type="button" class="btn btn-error" (click)="exportOpen = !exportOpen">Cancel</button>
-              <button type="button" class="btn btn-primary" (click)="exportVisualization()">Export</button>
+              <button type="button" class="btn btn-primary" [disabled]="pdfExporting" (click)="exportVisualization()">Export</button>
             </div>
           </div><!-- /.modal-content -->
         </div>

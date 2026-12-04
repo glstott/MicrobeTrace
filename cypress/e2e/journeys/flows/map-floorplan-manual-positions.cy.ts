@@ -38,7 +38,7 @@ const manualMapPoint = {
 };
 const customGeoJSONColor = '#ff00aa';
 const customGeoJSONTransparency = 0.4;
-const excludedNodesButtonSelector = '#tool-btn-container-map a[title="Nodes without Location Data"]';
+const excludedNodesButtonSelector = '#tool-btn-container-map button[title="Nodes without Location Data"]';
 
 const openMapSettingsTab = (label: 'Components' | 'Custom Map' | 'Data' | 'Nodes'): void => {
   cy.get('@mapSettings').contains('.nav-link', label).click({ force: true });
