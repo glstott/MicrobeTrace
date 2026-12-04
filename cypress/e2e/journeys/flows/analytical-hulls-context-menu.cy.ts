@@ -1,6 +1,6 @@
 /// <reference types="cypress" />
 import { waitForProcessingDialogToClear } from '../../../support/journey-helpers';
-import { waitForHullNetwork } from '../../../support/analytical-hulls-helpers';
+import { leaveHullWorkspace, waitForHullNetwork } from '../../../support/analytical-hulls-helpers';
 
 (['sigma', 'cytoscape-canvas'] as const).forEach(renderer => {
   describe('Selection cohort context menu — ' + renderer, () => {
@@ -68,7 +68,8 @@ import { waitForHullNetwork } from '../../../support/analytical-hulls-helpers';
       const row = () => cy.get('TableComponent .p-datatable-tbody tr').filter((_, element) =>
         [...element.querySelectorAll('td')].some(cell => cell.textContent.trim() === 'B'));
       row().rightclick(); selected(); cy.get(menuAction).click(); preview();
-      cy.get('#cohort-new-name').type('Retained selection name');
+      cy.get('#cohort-new-name').type('Retained selection name').should('have.value', 'Retained selection name');
+      leaveHullWorkspace();
       cy.get('.lm_tab[title="Table"] .lm_title').click();
       row().focus().trigger('keydown', { key: 'F10', shiftKey: true });
       cy.get('[role="menu"][aria-label="Selected record actions"]').should('be.focused');

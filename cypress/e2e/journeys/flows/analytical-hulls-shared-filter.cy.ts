@@ -1,5 +1,5 @@
 /// <reference types="cypress" />
-import { cohortLibrary, waitForHullNetwork } from '../../../support/analytical-hulls-helpers';
+import { cohortLibrary, leaveHullWorkspace, waitForHullNetwork } from '../../../support/analytical-hulls-helpers';
 import { saveSessionFromFileMenu, waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 import { getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
 
@@ -9,6 +9,7 @@ import { getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
     const visible = (ids: string[]) => cy.window().should((win: any) =>
       expect(win.commonService.getVisibleNodes().map((node: any) => node._id || node.id)).to.deep.equal(ids));
     const openView = (testId: string) => {
+      leaveHullWorkspace();
       cy.get('[data-testid="app-view-menu-button"]').click(); cy.get('[data-testid="app-view-menu-' + testId + '"]').click();
     };
     const showOnly = (name: string, keyboard = false) => {
@@ -77,6 +78,7 @@ import { getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
     it('persists the exact shared filter through a session save and restore', () => {
       showOnly('Priority review'); visible(['B']);
       const name = 'shared-cohort-' + renderer + '-' + Date.now();
+      leaveHullWorkspace();
       saveSessionFromFileMenu(name);
       const path = Cypress.config('downloadsFolder') + '/' + name + '.microbetrace';
       cy.readFile(path, 'utf8').then(text => {

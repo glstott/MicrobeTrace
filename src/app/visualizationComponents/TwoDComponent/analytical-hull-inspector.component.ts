@@ -327,9 +327,13 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
     this.reviewFrame = requestAnimationFrame(() => {
       this.reviewFrame = undefined;
       const input = document.getElementById(id);
+      // PrimeNG moves focus after opening its dialog. Wait for that animation
+      // so it cannot interrupt typing in the requested field.
+      const openingDialog = input?.closest('.p-dialog')?.getAnimations?.()
+        .some(animation => animation.playState === 'running');
       // A closing dialog restores its previous focus at the end of its animation.
       if (document.querySelector('#analytical-draft-warning .p-dialog, #session-stash-modal .p-dialog')
-        || !input?.getClientRects().length || (input.checkVisibility && !input.checkVisibility())) {
+        || openingDialog || !input?.getClientRects().length || (input.checkVisibility && !input.checkVisibility())) {
         if (frames > 0 && this.alive) this.focusReviewControl(id, frames - 1, alignStart);
         return;
       }

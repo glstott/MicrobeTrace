@@ -1,7 +1,7 @@
 /// <reference types="cypress" />
 
 import { closeDashboardTab, openDashboardViews } from '../../support/dashboard-helpers';
-import { openHullWorkspace } from '../../support/analytical-hulls-helpers';
+import { leaveHullWorkspace, openHullWorkspace } from '../../support/analytical-hulls-helpers';
 import { assertTwoDRendererReady, TWO_D_RENDERER_CASES } from '../../support/twod-renderer-harness';
 
 // Hold the asynchronous layout boundary so closing during a render is
@@ -9,11 +9,15 @@ import { assertTwoDRendererReady, TWO_D_RENDERER_CASES } from '../../support/two
 const holdLayout = (key: string): void => {
   cy.window().then((win: any) => {
     const view = win.commonService.visuals.twoD;
-    const original = view.precomputePositionsWithD3.bind(view);
+    // Both renderer paths run their asynchronous force ticks here. Sigma's
+    // clustered layout can bypass precomputePositionsWithD3 entirely.
+    const original = view.runStoppedD3Ticks.bind(view);
     const state = win[key] = { started: false, settled: false };
-    view.precomputePositionsWithD3 = async (...args: any[]) => {
+    // Reuse one gate when a render performs multiple force-layout passes.
+    const gate = new Promise<void>(resolve => state.release = resolve);
+    view.runStoppedD3Ticks = async (...args: any[]) => {
       state.started = true;
-      await new Promise<void>(resolve => state.release = resolve);
+      await gate;
       return original(...args);
     };
     state.finished = view.sigmaActive ? view.updateLayout() : view._rerender();
@@ -59,11 +63,12 @@ TWO_D_RENDERER_CASES.forEach(({ label, mode }) => {
       openHullWorkspace('results');
       cy.get('[data-testid="analytical-hulls-results"]').should('be.visible').and('contain.text', '33 included / 33 loaded');
       cy.viewport(480, 800);
-      cy.get('#hull-task-configuration').click();
-      cy.get('#hull-view-configuration').should('be.visible');
+      openHullWorkspace('configuration');
+      cy.get('#hull-view-configuration p-accordion-header').first().should('be.visible');
       releaseLayout('__retiredLayout');
       assertProcessingFinished();
       cy.viewport(1280, 720);
+      leaveHullWorkspace();
       openDashboardViews(['Table']);
       cy.get('.table-wrapper').should('be.visible');
       openDashboardViews(['2D Network']);
@@ -92,6 +97,8 @@ TWO_D_RENDERER_CASES.forEach(({ label, mode }) => {
 
     if (mode === 'sigma') {
       it('cancels a fallback queued for a hidden tab when that network is closed', () => {
+        // Settings overlays the active view; another view must hide the network.
+        openDashboardViews(['Table']);
         openHullWorkspace('results');
         cy.window().then((win: any) => {
           // Exercise the renderer-recovery path without depending on a GPU failure.
@@ -103,8 +110,8 @@ TWO_D_RENDERER_CASES.forEach(({ label, mode }) => {
         });
         closeDashboardTab('2D Network');
         assertProcessingFinished();
-        cy.get('#hull-task-configuration').click();
-        cy.get('#hull-view-configuration').should('be.visible');
+        openHullWorkspace('configuration');
+        cy.get('#hull-view-configuration p-accordion-header').first().should('be.visible');
       });
     }
   });

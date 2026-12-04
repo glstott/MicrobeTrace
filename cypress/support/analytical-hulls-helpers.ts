@@ -3,6 +3,9 @@ import { prepareDownload } from './download-helpers';
 const panel = '[data-testid="hull-inspector"]';
 const manager = '[data-testid="cohort-manager"]';
 
+// Keep controls clear of the Settings workspace's sticky scope/task header.
+Cypress.config('scrollBehavior', 'center');
+
 /** Field menus keep native field values while rendering searchable PrimeNG options. */
 export const hullField = (id: string, value: string) => {
   cy.get('#' + id).then(control => {
@@ -17,26 +20,43 @@ export const hullField = (id: string, value: string) => {
     });
 };
 
-const openHullSettings = () => cy.get('body').then(body => {
-  if (!body.find('#global-settings-modal .p-dialog:visible').length) cy.get('[data-testid="app-global-settings-button"]').click();
+const openHullSettings = () => cy.window().then((win: any) => {
+  if (!win.commonService.visuals.microbeTrace.GlobalSettingsDialogSettings.isVisible) {
+    // A closing dialog is still visible during its animation, but cannot be reused.
+    cy.get('#global-settings-modal .p-dialog').should('not.exist');
+    cy.get('[data-testid="app-global-settings-button"]').click();
+  }
+  cy.get('#global-settings-modal .p-dialog').should(dialog => {
+    expect(dialog[0].getAnimations().some(animation => animation.playState === 'running'),
+      'Settings opening animation is complete').to.equal(false);
+  });
   return cy.get('#global-settings-modal').contains('[role="tab"]', /^Analytical Hulls$/).then(tab => {
     if (tab.attr('aria-selected') !== 'true') cy.wrap(tab).click();
   });
 });
 export const hullTask = (task: 'results' | 'groups' | 'cohorts' | 'configuration') => openHullSettings().then(() => {
   cy.get('body').then(body => {
-    if (body.find(panel + ' details.action-menu[open]').length) cy.get(panel).trigger('keydown', { key: 'Escape', force: true });
+    const openMenu = body.find(panel + ' details.action-menu[open]').filter(':visible').first();
+    if (openMenu.length) cy.wrap(openMenu).find('summary').first().scrollIntoView()
+      .trigger('keydown', { key: 'Escape', eventConstructor: 'KeyboardEvent' });
   });
-  cy.get('#hull-task-' + task).then(button => {
-    if (button.attr('aria-selected') !== 'true') cy.wrap(button).scrollIntoView().click();
+  cy.get('#hull-task-' + task).scrollIntoView().then(button => {
+    if (button.attr('aria-selected') !== 'true') cy.wrap(button).click();
   });
 }).then(() => {
-  cy.get('#hull-task-' + task).should('have.attr', 'aria-selected', 'true');
-  return cy.get('#hull-view-' + task).should('be.visible');
+  cy.get('#hull-task-' + task).should('have.attr', 'aria-selected', 'true').and('be.visible');
+  // Long panels extend beyond the fixed dialog viewport; their controls scroll
+  // into view individually. The selected panel itself must remain expanded.
+  return cy.get('#hull-view-' + task).should('not.have.attr', 'hidden');
 });
 export const openHullWorkspace = (task: 'results' | 'groups' | 'cohorts' | 'configuration' = 'groups') => hullTask(task);
 export const leaveHullWorkspace = () => cy.get('body').then(body => {
   if (body.find('#global-settings-modal .p-dialog:visible').length) cy.closeGlobalSettings();
+});
+
+export const revealHullControl = (target: Cypress.Chainable<JQuery<HTMLElement>>) => target.then(element => {
+  const header = element[0].closest(panel)?.querySelector('.workspace-header');
+  return cy.wrap(element).scrollIntoView({ offset: { top: -(header?.getBoundingClientRect().height || 0) - 16, left: 0 } });
 });
 
 export const waitForHullNetwork = () => cy.get('.lm_tab[title="2D Network"]', { timeout: 60000 })

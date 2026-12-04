@@ -1,5 +1,5 @@
 /// <reference types="cypress" />
-import { hullField, openHullWorkspace, leaveHullWorkspace, waitForHullNetwork as ready, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
+import { hullField, openHullWorkspace, leaveHullWorkspace, revealHullControl, waitForHullNetwork as ready, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
 import { saveSessionFromFileMenu, waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
 
@@ -8,9 +8,10 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
     const panel = '[data-testid="hull-inspector"]';
     const openGroups = () => {
       openHullWorkspace();
-      cy.get(panel).should('be.visible').and('have.attr', 'aria-label', 'Analytical Hulls');
+      cy.get(panel).should('have.attr', 'aria-label', 'Analytical Hulls');
       cy.get(panel).find('h2').should('have.text', 'Analytical Hulls');
       hullGroups();
+      revealHullControl(cy.get('#hull-view-groups').contains('p-accordion-header', /^Group by$/)).should('be.visible');
     };
     const configuration = '[data-testid="hull-configuration"]';
     const preview = '[data-testid="hull-configuration-preview"]';
@@ -46,7 +47,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
         contents: Cypress.Buffer.from('cohort_id,cohort_name,member_id\nstudy,Study,A\nstudy,Study,B\nstudy,Study,C\nstudy,Study,D\nfollow,Follow-up,B\nfollow,Follow-up,C\nmissing,Missing references,unknown\n'),
         fileName: 'cohorts.csv', mimeType: 'text/csv',
       }, { force: true });
-      cy.get(panel).contains('Preview: cohorts.csv').scrollIntoView().should('be.visible');
+      revealHullControl(cy.get(panel).contains('Preview: cohorts.csv')).should('be.visible');
       cy.get(panel).contains('button', 'Apply cohort import').click(); ready();
       hullGroups();
       cy.get('[data-testid="hull-search"]').clear().type('Study');
@@ -263,7 +264,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
         damaged.cohorts.push({ id: 'damaged', name: 'Damaged', nodeIds: null });
         win.commonService.session.state.analyticalHulls = damaged; hulls.sync(); hulls.changes.next();
       });
-      cy.get('[data-testid="hull-recovery"]').scrollIntoView().should('be.visible').and('contain.text', 'Valid settings and cohorts were kept');
+      revealHullControl(cy.get('[data-testid="hull-recovery"]')).should('be.visible').and('contain.text', 'Valid settings and cohorts were kept');
       cy.get('[data-testid="hull-scope-details"]').should('contain.text', '14 calendar days');
       cohortLibrary();
       cy.get('[aria-label="Saved cohorts"] tbody tr').should('have.length', 3);
@@ -284,7 +285,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.visit('/?renderer=' + renderer + '&skipEula=1&skipDemoSession=1');
       cy.get('#fileDropRef', { timeout: 15000 }).selectFile(path, { force: true });
       waitForProcessingDialogToClear(); ready(); openGroups();
-      cy.get('[data-testid="hull-recovery"]').should('be.visible');
+      revealHullControl(cy.get('[data-testid="hull-recovery"]')).should('be.visible');
       cohortLibrary();
       cy.get('[aria-label="Saved cohorts"] tbody tr').should('have.length', 3);
     });
@@ -296,7 +297,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
         expect(hulls.state.cohorts).to.have.length(0);
         expect(hulls.state.recovery[0].originalState).to.deep.equal(unsupported);
       });
-      cy.get('[data-testid="hull-recovery"]').scrollIntoView().should('be.visible').and('contain.text', 'unsupported version');
+      revealHullControl(cy.get('[data-testid="hull-recovery"]')).should('be.visible').and('contain.text', 'unsupported version');
       cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json', {});
       cy.get('[data-testid="hull-recovery"]').contains('button', 'Download recovery data').click();
       cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json').should((capture: any) => {
@@ -410,9 +411,14 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.get('[data-testid="hull-overview"]').should('contain.text', 'cases');
       cy.window().should((win: any) => {
         expect(win.commonService.session.data.nodes.filter(node => node.selected).length).to.equal(4);
+      });
+      // Table refreshes its row selection on activation, including with 2D closed.
+      leaveHullWorkspace();
+      cy.get('.lm_tab[title="Table"] .lm_title').click();
+      cy.get('.table-wrapper').should('be.visible');
+      cy.window().should((win: any) => {
         expect(win.commonService.visuals.tableComp.SelectedTableData.dataSelection.length).to.equal(4);
       });
-      leaveHullWorkspace();
       cy.get('[data-testid="app-view-menu-button"]').click();
       cy.get('[data-testid="app-view-menu-2d-network"]').click(); ready();
       openGroups();
@@ -471,13 +477,15 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
     it('blocks overlapping collapse, supports comparison and explicit layout locks', () => {
       hullAction('Collapse').click(); ready();
       hullGroups();
-      cy.get('[data-testid="hull-search"]').clear().type('Follow-up');
+      cy.get('[data-testid="hull-search"]').clear();
+      cy.get('[data-testid="hull-search"]').should('have.value', '').type('Follow-up').should('have.value', 'Follow-up');
       cy.get(panel).contains('.group-row button', 'Follow-up').click();
       hullAction('Collapse').click();
       cy.get(panel).should('contain.text', 'overlapping group');
       hullAction(/^Compare$/).click();
       hullGroups();
-      cy.get('[data-testid="hull-search"]').clear().type('Study');
+      cy.get('[data-testid="hull-search"]').clear();
+      cy.get('[data-testid="hull-search"]').should('have.value', '').type('Study').should('have.value', 'Study');
       cy.get(panel).contains('.group-row button', 'Study').click();
       hullAction(/^Compare$/).click();
       cy.get(panel).contains('2 in comparison').should('exist');

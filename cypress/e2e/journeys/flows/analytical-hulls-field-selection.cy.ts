@@ -1,5 +1,5 @@
 /// <reference types="cypress" />
-import { hullConfiguration, hullField, hullGroups, hullResults, openHullWorkspace } from '../../../support/analytical-hulls-helpers';
+import { hullConfiguration, hullField, hullGroups, hullResults, leaveHullWorkspace, openHullWorkspace } from '../../../support/analytical-hulls-helpers';
 import { waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 
 (['sigma', 'cytoscape-canvas'] as const).forEach(renderer => {
@@ -43,6 +43,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       };
       reopenDuringPreviousClose(() => cy.get(date));
       cy.get('[data-testid="hull-inspector"]').contains('button', 'Discard changes').click();
+      leaveHullWorkspace();
       reopenDuringPreviousClose(() => cy.contains('.key-table-card__identity h5', /^Link Color/)
         .closest('.key-table-card').find('[role="combobox"]'));
     });

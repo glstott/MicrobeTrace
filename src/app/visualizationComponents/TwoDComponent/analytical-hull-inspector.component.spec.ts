@@ -207,6 +207,20 @@ describe('unresolved comparison replacement', () => {
       expect(document.activeElement).toBe(input);
     } finally { input.remove(); }
   }));
+  it('focuses cohort entry only after the containing dialog finishes opening', fakeAsync(() => {
+    const dialog = document.createElement('div'); dialog.className = 'p-dialog';
+    const input = document.createElement('input'); input.id = 'cohort-new-name';
+    const firstButton = document.createElement('button'); firstButton.textContent = 'Analysis settings';
+    dialog.append(firstButton, input); document.body.append(dialog);
+    const animations = spyOn(dialog, 'getAnimations').and.returnValue([{ playState: 'running' } as Animation]);
+    try {
+      inspector.createCohortFromSelection(); tick(32);
+      expect(document.activeElement).not.toBe(input);
+      // The dialog applies its default focus at the end of the animation.
+      firstButton.focus(); animations.and.returnValue([]); tick(32);
+      expect(document.activeElement).toBe(input);
+    } finally { dialog.remove(); }
+  }));
   it('clears stale candidates after analytical edits and closes a picker when the old group resolves again', () => {
     const previous = unresolved();
     inspector.replacementChoice = hulls.groups.find(group => group.label === 'Replacement')!.id;

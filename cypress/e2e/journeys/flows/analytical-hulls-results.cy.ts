@@ -287,7 +287,7 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get('#cohort-name').clear().type('Retained draft');
       hullConfiguration('Dates'); hullField('hull-date-field', '');
       cy.window().then((win: any) => cy.wrap(win.commonService.visuals.microbeTrace.hulls.state.cohorts[0].id).as('cohortId'));
-      leaveHullWorkspace(); cy.get(results).should('not.be.visible');
+      leaveHullWorkspace(); cy.get('#global-settings-modal .p-dialog').should('not.exist');
       cy.window().should((win: any) => {
         const h = win.commonService.visuals.microbeTrace.hulls;
         expect(h.state.config.dateField).to.equal('Date'); expect(h.drafts.configurationDraft().config.dateField).to.equal('');

@@ -1,5 +1,5 @@
 /// <reference types="cypress" />
-import { openHullWorkspace, leaveHullWorkspace, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
+import { openHullWorkspace, leaveHullWorkspace, revealHullControl, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
 import { saveSessionFromFileMenu, waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 import { getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
 
@@ -84,7 +84,7 @@ import { getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
         contents: Cypress.Buffer.from('cohort_id,cohort_name,member_id\nstudy,Study,A\nstudy,Study,B\nstudy,Study,C\nstudy,Study,D\nfollow,Follow-up,B\nfollow,Follow-up,C\nmissing,Missing references,unknown\n'),
         fileName: 'replacement-cohorts.csv', mimeType: 'text/csv',
       }, { force: true });
-      cy.get(panel).contains('Preview: replacement-cohorts.csv').scrollIntoView().should('be.visible');
+      revealHullControl(cy.get(panel).contains('Preview: replacement-cohorts.csv')).should('be.visible');
       cy.get(panel).contains('button', 'Apply cohort import').click(); ready();
     });
 
