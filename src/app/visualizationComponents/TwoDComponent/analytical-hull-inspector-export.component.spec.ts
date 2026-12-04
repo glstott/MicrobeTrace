@@ -30,6 +30,19 @@ describe('Analytical Hulls export controls', () => {
     hulls.inspectGroup(hulls.groups[0].id);
   });
   afterEach(() => { inspector.ngOnDestroy(); hulls.ngOnDestroy(); });
+  it('interrupts exports when Settings hides without disposing shared analysis or the draft editor', fakeAsync(() => {
+    void inspector.export('json'); tick();
+    expect(inspector.exporting).toBeTrue();
+    inspector.draftConfig.dateField = 'category';
+    inspector.closeWorkspace(); tick(); workers[0].ready(); tick();
+    expect(inspector.exportJob!.status).toBe('interrupted');
+    expect(workers[0].terminated).toBeTrue(); expect(download).not.toHaveBeenCalled();
+    expect(hulls.drafts.configurationDraft()?.config.dateField).toBe('category');
+    expect(hulls.summary(hulls.groups[0].id)).toBeDefined();
+    void inspector.export('json'); tick(); workers[1].ready(); tick();
+    expect(download).toHaveBeenCalledTimes(1);
+    expect(inspector.exportJob!.status).toBe('completed');
+  }));
   const resultSource = (count = 200): Extract<HullResultsExportSource, { kind: 'results' }> => ({ kind: 'results', report: {
     revision: hulls.context.revision, configuration: hulls.state.config, scope: hulls.context.scope,
     baseline: { recordIds: ['A'] }, summary: hulls.summary(hulls.groups[0].id),

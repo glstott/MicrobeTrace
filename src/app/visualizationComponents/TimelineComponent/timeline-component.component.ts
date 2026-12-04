@@ -205,7 +205,6 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
     elRef: ElementRef,
     private cdref: ChangeDetectorRef,
     private store: CommonStoreService,
-    private exportService: ExportService,
     public cohortViews: CohortViewScopeService) {
 
       super(elRef.nativeElement);
@@ -365,9 +364,7 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
   }
 
   private updateSeriesDataInclusionSummaries(): void {
-    const nodes = Array.isArray(this.commonService.session.data.nodes)
-      ? this.commonService.session.data.nodes
-      : [];
+    const nodes = this.cohortNodes();
 
     this.seriesDataInclusionSummaries = Array.from(
       { length: this.maxSeriesCount },

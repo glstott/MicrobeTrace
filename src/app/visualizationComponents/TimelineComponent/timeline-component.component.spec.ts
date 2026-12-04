@@ -1,11 +1,12 @@
 import { NO_ERRORS_SCHEMA, Pipe, PipeTransform } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import * as d3 from 'd3';
-import { of } from 'rxjs';
+import { of, Subject } from 'rxjs';
 
 import { BaseComponentDirective } from '@app/base-component.directive';
 import { CommonService } from '@app/contactTraceCommonServices/common.service';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
+import { CohortViewScopeService } from '@app/contactTraceCommonServices/cohort-view-scope.service';
 import { ExportService } from '@app/contactTraceCommonServices/export.service';
 import { resolveVariableColorScale } from '@app/contactTraceCommonServices/variable-color-scale';
 import { TimelineComponent } from './timeline-component.component';
@@ -30,7 +31,7 @@ describe('TimelineComponentComponent', () => {
           useValue: {
             capitalize: (value: string) => value,
             session: {
-              data: { nodeFields: [] },
+              data: { nodeFields: [], nodes: [] },
               style: { widgets: {} },
             },
             visuals: {},
@@ -48,6 +49,10 @@ describe('TimelineComponentComponent', () => {
           },
         },
         { provide: ExportService, useValue: {} },
+        { provide: CohortViewScopeService, useValue: {
+          initialize: () => undefined, changes: new Subject(), scope: () => undefined,
+          nodes: (_view: string, nodes: any[]) => nodes, suggestedDateField: () => '',
+        } },
       ],
       schemas: [NO_ERRORS_SCHEMA],
     })

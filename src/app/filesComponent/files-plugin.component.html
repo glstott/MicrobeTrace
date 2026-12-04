@@ -327,7 +327,7 @@
         <div class="col-6">
           <select id="default-view" class="form-control form-control-sm" (change)="changeDefaultView($event)" title="Which view should MicrobeTrace render first, once it has successfully processed the data?" [(ngModel)]="SelectedDefaultViewVariable">
             @for (view of DefaultViewOptions; track view) {
-              <option [value]="view">{{ view }}</option>
+              <option [value]="view">{{ view === 'Analytical Hulls' ? 'Analytical Hulls (Global Settings)' : view }}</option>
             }
           </select>
         </div>

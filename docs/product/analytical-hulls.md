@@ -3,7 +3,8 @@
 Large-data inspection, comparison and export validation is described in
 [the performance runbook](../performance/analytical-hulls-performance-validation.md).
 
-Open **View → Analytical Hulls** from any view. Its configuration,
+Open **Settings → Analytical Hulls** from any view. This branch presents the
+feature as a Global Settings tab; see [the alternative-design parity map](analytical-hulls-global-settings.md). Its configuration,
 cohort definitions, summaries, comparisons and linked member selection are
 shared across the application and remain available when 2D Network is closed.
 Clicking a hull opens the workspace's **Groups** tab directly. The workspace also works when
@@ -20,13 +21,14 @@ Applied configuration, cohorts and comparison choices remain shared across all
 views. The workspace has no separate per-view copy of those settings. Save,
 reload and replacement safeguards also cover drafts retained while it is closed;
 **Review changes** reopens the workspace at the corresponding draft.
-Analytical Hulls is no longer a Global Settings tab. Older **Analytical Hulls
-Results** view names in saved layouts are restored as **Analytical Hulls**.
+The standalone Analytical Hulls view remains available on the comparison branch.
+On this branch, saved Analytical Hulls or **Analytical Hulls Results** layout panes
+restore as Table and open the Analytical Hulls settings tab, retaining applied state.
 
 ## Results plots and tables
 
 Choose **Results** in the Analytical Hulls workspace. The workspace can also be selected as the initial view
-when loading data, and its dashboard pane is restored with a saved session.
+when loading data, and opens Global Settings instead of creating a dashboard pane.
 
 The collection includes group-size bars, a date histogram, location composition,
 a genetic-distance histogram, missingness bars, two-window dated growth,
@@ -609,7 +611,7 @@ displayed chart page. These exports capture the displayed assessment state witho
 waiting for later provider results. Changing inspection,
 comparison choices, selection or unapplied drafts while it runs does not change
 that snapshot. Applying analytical changes, replacing the session or closing the
-Analytical Hulls view interrupts the export and prevents its download.
+Analytical Hulls settings tab interrupts the export and prevents its download.
 
 Completed, cancelled, interrupted and failed exports have distinct status
 messages. **Export complete** means the complete file was handed to the browser

@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { CohortViewActionsComponent } from '../shared/cohort-view-controls.component';
-import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, HostBinding, Inject, Input, OnChanges, OnDestroy, OnInit, Optional, SimpleChanges, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BaseComponentDirective } from '@app/base-component.directive';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
@@ -19,8 +19,10 @@ import { HULL_OVERVIEW_COLUMNS, HullOverviewMetrics, HullOverviewSort, hullOverv
   imports: [CommonModule, FormsModule, AnalyticalHullResultPlotComponent, AnalyticalHullInspectorComponent, CohortViewActionsComponent],
   templateUrl: './analytical-hulls-results.component.html', styleUrls: ['./analytical-hulls-results.component.scss'],
 })
-export class AnalyticalHullsResultsComponent extends BaseComponentDirective implements OnInit, AfterViewInit, OnDestroy {
+export class AnalyticalHullsResultsComponent extends BaseComponentDirective implements OnInit, OnChanges, AfterViewInit, OnDestroy {
   static readonly componentTypeName = 'Analytical Hulls';
+  @Input() @HostBinding('class.settings-workspace') embedded = false;
+  @Input() active = true;
   @ViewChild(AnalyticalHullInspectorComponent) inspector?: AnalyticalHullInspectorComponent;
   @ViewChild('detailHeading') detailHeading?: ElementRef<HTMLElement>;
   @ViewChild('resultsRoot') resultsRoot?: ElementRef<HTMLElement>;
@@ -74,7 +76,7 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
   private owner: unknown;
   private readonly shown = () => { this.visible = true; this.schedule(); };
   private readonly hidden = () => { this.visible = false; this.stopRanking(); };
-  constructor(@Inject(BaseComponentDirective.GoldenLayoutContainerInjectionToken) private container: ComponentContainer,
+  constructor(@Optional() @Inject(BaseComponentDirective.GoldenLayoutContainerInjectionToken) private container: ComponentContainer | null,
     element: ElementRef, public hulls: AnalyticalHullsService, private cd: ChangeDetectorRef) {
     super(element.nativeElement);
   }
@@ -82,8 +84,17 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
     this.hulls.initialize();
     this.subscription.add(this.hulls.changes.subscribe(() => this.schedule()));
     this.subscription.add(this.hulls.workspaceRequested.subscribe(() => this.queueNavigation()));
-    this.container.on('show', this.shown); this.container.on('hide', this.hidden);
+    this.container?.on('show', this.shown); this.container?.on('hide', this.hidden);
     this.refresh();
+  }
+  ngOnChanges(changes: SimpleChanges): void {
+    if (!changes['active']) return;
+    this.visible = this.active;
+    if (this.active) {
+      this.hulls.sync(); this.inspector?.activate(); this.schedule(); this.queueNavigation();
+    } else {
+      this.stopRanking(); this.inspector?.closeWorkspace();
+    }
   }
   ngAfterViewInit(): void { this.queueNavigation(); }
   private queueNavigation(): void {
@@ -308,6 +319,6 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
     if (this.timer !== undefined) clearTimeout(this.timer);
     if (this.navigationTimer !== undefined) clearTimeout(this.navigationTimer);
     if (this.focusFrame !== undefined) cancelAnimationFrame(this.focusFrame);
-    this.container.off('show', this.shown); this.container.off('hide', this.hidden);
+    this.container?.off('show', this.shown); this.container?.off('hide', this.hidden);
   }
 }

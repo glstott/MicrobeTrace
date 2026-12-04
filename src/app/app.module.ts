@@ -51,6 +51,7 @@ import { PhylogeneticComponent } from './visualizationComponents/PhylogeneticCom
 import { TimelineComponent } from './visualizationComponents/TimelineComponent/timeline-component.component';
 import { TwoDComponent } from './visualizationComponents/TwoDComponent/twoD-plugin.component';
 import { AnalyticalSelectionContextMenuComponent } from './visualizationComponents/TwoDComponent/analytical-selection-context-menu.component';
+import { AnalyticalHullsResultsComponent } from './visualizationComponents/AnalyticalHullsResultsComponent/analytical-hulls-results.component';
 import { CohortMembershipsComponent } from './visualizationComponents/TwoDComponent/cohort-memberships.component';
 import { CohortSharedFilterComponent, CohortViewScopeComponent } from './visualizationComponents/shared/cohort-view-controls.component';
 import { TransmissionChainExplorerComponent } from './visualizationComponents/TransmissionChainExplorerComponent/transmission-chain-explorer.component';
@@ -155,6 +156,7 @@ export class TestedComponent {
     ],
     bootstrap: [AppComponent], imports: [BrowserModule,
         AnalyticalSelectionContextMenuComponent,
+        AnalyticalHullsResultsComponent,
         CohortMembershipsComponent,
         CohortViewScopeComponent,
         CohortSharedFilterComponent,

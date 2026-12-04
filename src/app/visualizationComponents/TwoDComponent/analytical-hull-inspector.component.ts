@@ -626,9 +626,12 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
       }
     } finally { job.dispose(); if (this.alive && this.exportJob === job) this.cd.markForCheck(); }
   }
+  closeWorkspace(): void {
+    this.exportJob?.stop('interrupted', 'Export interrupted because Analytical Hulls was closed. Nothing was downloaded.');
+  }
   ngOnDestroy(): void {
     this.alive = false;
-    this.exportJob?.stop('interrupted', 'Export interrupted because Analytical Hulls was closed. Nothing was downloaded.');
+    this.closeWorkspace();
     if (this.exportFocusFrame !== undefined) cancelAnimationFrame(this.exportFocusFrame);
     this.baselineRead++;
     this.comparisonResizeObserver?.disconnect();

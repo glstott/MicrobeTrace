@@ -88,7 +88,9 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get('[data-testid="hull-result-growth"] svg [role=button]').focus().trigger('keydown', { key: ' ' }); selected(['B']);
       cy.get('[data-testid="hull-result-surveillance"] svg [role=button]').filter('[aria-label*="New since baseline"]').click(); selected(['C', 'D']);
       cy.get('[data-testid="hull-result-distances"] svg').should('have.attr', 'role', 'img').find('[role=button], [tabindex]').should('not.exist');
+      leaveHullWorkspace();
       cy.get('.lm_tab[title="2D Network"] .lm_close_tab').click();
+      openHullWorkspace('results');
       cy.get('[data-testid="hull-result-locations"] svg [role=button]').filter('[aria-label*="composition: X."]').focus().trigger('keydown', { key: ' ' });
       selected(['A', 'B']); cy.get(results).should('contain.text', '2 original records from X selected across views');
     });
@@ -115,7 +117,9 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get('[data-testid="hull-result-selection"]').should('contain.text', '0 original records selected across views');
       cy.get('#hull-result-selection-mode').select('replace'); day('2026-01-01').click(); selected(['A']);
       cy.get('#hull-result-selection-mode').select('add'); day('2026-01-10').click(); selected(['A', 'B']);
+      leaveHullWorkspace();
       cy.get('.lm_tab[title="2D Network"] .lm_close_tab').click();
+      openHullWorkspace('results');
       cy.get('#hull-result-selection-mode').select('remove');
       day('2026-01-01').focus().trigger('keydown', { key: ' ' }); selected(['B']);
       cy.focused().should('have.attr', 'aria-label').and('contain', 'Remove original records');
@@ -262,11 +266,12 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get(results).should('contain.text', '2 included / 4 loaded');
       cy.get('[data-testid="hull-result-missingness"]').should('contain.text', '0/2 missing').and('contain.text', '0%');
     });
-    it('remains available from the View menu when 2D Network is closed', () => {
+    it('remains available from Global Settings when 2D Network is closed', () => {
+      leaveHullWorkspace();
       cy.get('.lm_tab[title="2D Network"] .lm_title').click();
       cy.get('.lm_tab[title="2D Network"] .lm_close_tab').click();
       cy.get('.lm_tab[title="2D Network"]').should('not.exist');
-      cy.get('[data-testid="app-view-menu-button"]').click(); cy.get('[data-testid="app-view-menu-analytical-hulls-results"]').click();
+      openHullWorkspace('results');
       cy.get(results).should('be.visible').and('contain.text', '4 included / 4 loaded');
       cy.get('[data-testid="hull-result-missingness"]').contains('button', 'Select missing').click();
       cy.window().should((win: any) => {
@@ -274,16 +279,15 @@ import { prepareDownload } from '../../../support/download-helpers';
         expect(hulls.hasRenderer).to.equal(false); expect(hulls.selectedOriginalIds()).to.deep.equal(['C', 'D']);
       });
     });
-    it('has no Global Settings tab and retains shared settings, cohorts and drafts after closing', () => {
-      cy.get('[data-testid="app-global-settings-button"]').click();
-      cy.get('#global-settings-modal').contains('.nav-link', 'Analytical Hulls').should('not.exist');
+    it('uses a Global Settings tab and retains shared settings, cohorts and drafts after closing', () => {
+      cy.get('#global-settings-modal').contains('.nav-link', 'Analytical Hulls').should('be.visible');
       cy.closeGlobalSettings();
       cohortCreate('group'); cy.get('#cohort-new-name').type('Saved cohort');
       cy.get('[data-testid="cohort-manager"]').contains('button', 'Copy inspected group').click();
       cy.get('#cohort-name').clear().type('Retained draft');
       hullConfiguration('Dates'); hullField('hull-date-field', '');
       cy.window().then((win: any) => cy.wrap(win.commonService.visuals.microbeTrace.hulls.state.cohorts[0].id).as('cohortId'));
-      cy.get('.lm_tab[title="Analytical Hulls"] .lm_close_tab').click(); cy.get(results).should('not.exist');
+      leaveHullWorkspace(); cy.get(results).should('not.be.visible');
       cy.window().should((win: any) => {
         const h = win.commonService.visuals.microbeTrace.hulls;
         expect(h.state.config.dateField).to.equal('Date'); expect(h.drafts.configurationDraft().config.dateField).to.equal('');

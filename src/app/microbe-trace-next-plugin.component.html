@@ -73,7 +73,6 @@
           }
           <button data-testid="app-view-menu-aggregate" mat-menu-item (click)="Viewclick('Aggregate')">Aggregate</button>
           <button data-testid="app-view-menu-alignment" mat-menu-item (click)="Viewclick('Alignment View')">Alignment View</button>
-          <button data-testid="app-view-menu-analytical-hulls-results" mat-menu-item (click)="Viewclick('Analytical Hulls')">Analytical Hulls</button>
           <button data-testid="app-view-menu-bubble" mat-menu-item (click)="Viewclick('Bubble')">Bubble</button>
           <button data-testid="app-view-menu-crosstab" mat-menu-item (click)="Viewclick('Crosstab')">CrossTab</button>
           <button data-testid="app-view-menu-epi-curve" mat-menu-item (click)="Viewclick('Epi Curve')">Epi Curve</button>
@@ -515,7 +514,7 @@
     [baseZIndex]="GlobalSettingsDialogBaseZIndex"
     [style]="GlobalSettingsDialogStyle"
     [keepInViewport]="true"
-    header="Global Settings" >
+    header="Global Settings" (onHide)="onGlobalSettingsClosed()" >
     <div class="modal-dialog" role="document">
       <div class="modal-content">
         <div class="modal-body">
@@ -1450,6 +1449,13 @@
                   </div>
                   <div class="timeline-settings-footnote">Available in 2D Network, Map, and Bubble views.</div>
                 </div>
+              </tab>
+              <tab heading="Analytical Hulls" id="global-analytical-hulls" customClass="m-tabs__item"
+                (selectTab)="onAnalyticalSettingsSelected()" (deselect)="onAnalyticalSettingsDeselected()">
+                @if (analyticalSettingsMounted) {
+                  <app-analytical-hulls-results #analyticalSettingsWorkspace [embedded]="true"
+                    [active]="GlobalSettingsDialogSettings.isVisible && analyticalSettingsActive"></app-analytical-hulls-results>
+                }
               </tab>
             </tabset>
           </div>

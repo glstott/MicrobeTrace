@@ -13,7 +13,7 @@
 
       </section>
     }
-      <app-analytical-help label="Analytical Hulls" text="Configuration, cohorts, summaries and selection are shared across views and retained when this view closes. Plots and tables use the applied configuration and current analytical filters. Collapse, layout locks and focus affect 2D Network. Hull boundaries show membership, not geographic extent, transmission direction or epidemiological relatedness."></app-analytical-help>
+      <app-analytical-help label="Analytical Hulls" text="Configuration, cohorts, summaries and selection are shared across views and retained when Settings closes. Plots and tables use the applied configuration and current analytical filters. Collapse, layout locks and focus affect 2D Network. Hull boundaries show membership, not geographic extent, transmission direction or epidemiological relatedness."></app-analytical-help>
     </div>
     <div class="task-tabs nav nav-tabs" role="tablist" aria-label="Analytical Hulls tasks">
       @for (task of tasks; track task[0]; let index = $index) {
@@ -115,7 +115,7 @@
                   <strong>2D Network actions</strong>
                   <button class="btn btn-light btn-sm" type="button" [disabled]="!group.includedIds.length && !hulls.state.collapsed.includes(group.id)" (click)="hulls.toggleCollapse(group)">{{ hulls.state.collapsed.includes(group.id) ? 'Expand' : 'Collapse' }}</button>
                   <button class="btn btn-light btn-sm" type="button" [attr.aria-pressed]="hulls.state.locked.includes(group.id)" (click)="hulls.toggleLock(group)">{{ hulls.state.locked.includes(group.id) ? 'Unlock layout' : 'Lock layout' }}</button>
-                  <button class="btn btn-light btn-sm" type="button" [disabled]="!group.includedIds.length || !hulls.hasRenderer" (click)="focus(group)">Focus members</button>
+                  <button class="btn btn-light btn-sm" type="button" [disabled]="!group.includedIds.length" (click)="focus(group)">Focus members</button>
                 </div>
               </details>
               <ng-container *ngTemplateOutlet="exportActions; context: {scope: 'inspected', label: 'Export group'}"></ng-container>

@@ -17,7 +17,7 @@ describe('Epi Curve cohort input', () => {
     const scope = new CohortViewScopeService(hulls), id = hulls.createLocalCohort('Pair', ['A', 'B']);
     scope.open('Epi Curve', hulls.localCohortGroupId(id));
     const curve = new TimelineComponent(common, {} as any, new ElementRef(document.createElement('div')),
-      {} as any, new CommonStoreService(), {} as any, scope);
+      {} as any, new CommonStoreService(), scope);
     const times = curve.getTimes(['Date']);
     expect(times.length).toBe(2); expect(times.every(date => date.getFullYear() === 2026)).toBeTrue();
     expect((curve as any).vnodes.map(node => node.id)).toEqual(['A', 'B']);

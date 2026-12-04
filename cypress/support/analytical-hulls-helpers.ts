@@ -17,41 +17,42 @@ export const hullField = (id: string, value: string) => {
     });
 };
 
-export const hullTask = (task: 'results' | 'groups' | 'cohorts' | 'configuration') => cy.get('body').then(body => {
-  if (body.find(panel + ' details.action-menu[open]').length) cy.get(panel).trigger('keydown', { key: 'Escape', force: true });
-  const button = body.find('#hull-task-' + task);
-  if (button.length && body.find('.lm_tab[title="Analytical Hulls"].lm_active').length) {
-    return button.attr('aria-selected') === 'true' ? cy.wrap(button) : cy.wrap(button).scrollIntoView().click();
-  }
-  cy.get('[data-testid="app-view-menu-button"]').click();
-  cy.get('[data-testid="app-view-menu-analytical-hulls-results"]').click();
-  return cy.get('#hull-task-' + task).click();
+const openHullSettings = () => cy.get('body').then(body => {
+  if (!body.find('#global-settings-modal .p-dialog:visible').length) cy.get('[data-testid="app-global-settings-button"]').click();
+  return cy.get('#global-settings-modal').contains('[role="tab"]', /^Analytical Hulls$/).then(tab => {
+    if (tab.attr('aria-selected') !== 'true') cy.wrap(tab).click();
+  });
+});
+export const hullTask = (task: 'results' | 'groups' | 'cohorts' | 'configuration') => openHullSettings().then(() => {
+  cy.get('body').then(body => {
+    if (body.find(panel + ' details.action-menu[open]').length) cy.get(panel).trigger('keydown', { key: 'Escape', force: true });
+  });
+  cy.get('#hull-task-' + task).then(button => {
+    if (button.attr('aria-selected') !== 'true') cy.wrap(button).scrollIntoView().click();
+  });
 }).then(() => {
   cy.get('#hull-task-' + task).should('have.attr', 'aria-selected', 'true');
   return cy.get('#hull-view-' + task).should('be.visible');
 });
-export const openHullWorkspace = (task: 'results' | 'groups' | 'cohorts' | 'configuration' = 'groups') => {
-  cy.get('[data-testid="app-view-menu-button"]').click();
-  cy.get('[data-testid="app-view-menu-analytical-hulls-results"]').click();
-  cy.get(panel).should('be.visible');
-  return hullTask(task);
-};
-export const leaveHullWorkspace = () => cy.get('.lm_tab').then(tabs => {
-  const label = tabs.filter('[title="2D Network"]').length ? '2D Network' : 'Files';
-  return cy.get('.lm_tab[title="' + label + '"] .lm_title').click();
+export const openHullWorkspace = (task: 'results' | 'groups' | 'cohorts' | 'configuration' = 'groups') => hullTask(task);
+export const leaveHullWorkspace = () => cy.get('body').then(body => {
+  if (body.find('#global-settings-modal .p-dialog:visible').length) cy.closeGlobalSettings();
 });
 
 export const waitForHullNetwork = () => cy.get('.lm_tab[title="2D Network"]', { timeout: 60000 })
-  .then(() => cy.get('.lm_tab').then(tabs => {
-    const returnToWorkspace = tabs.filter('[title="Analytical Hulls"].lm_active').length > 0;
-    if (!tabs.filter('[title="2D Network"]').hasClass('lm_active')) cy.get('.lm_tab[title="2D Network"] .lm_title').click();
+  .then(() => cy.get('body').then(body => {
+    const returnToWorkspace = body.find('#global-settings-modal .p-dialog:visible').length > 0;
+    if (returnToWorkspace) leaveHullWorkspace();
+    cy.get('.lm_tab[title="2D Network"]').then(tab => {
+      if (!tab.hasClass('lm_active')) cy.wrap(tab).find('.lm_title').click();
+    });
     cy.window().should((win: any) => {
       const view = win.commonService.visuals.twoD;
       expect(view?.isRendererReady(), 'network renderer ready').to.equal(true);
       expect(view.rerenderOnActive, 'deferred render applied').to.equal(false);
       expect(win.commonService.session.network.rendering, 'render complete').to.equal(false);
     });
-    if (returnToWorkspace) cy.get('.lm_tab[title="Analytical Hulls"] .lm_title').click();
+    if (returnToWorkspace) openHullSettings();
   }));
 export const hullResults = () => hullTask('results');
 

@@ -26,7 +26,6 @@ import { BubbleComponent } from './visualizationComponents/BubbleComponent/bubbl
 import { SankeyComponent } from './visualizationComponents/SankeyComponent/sankey.component';
 import { WaterfallComponent } from './visualizationComponents/WaterfallComponent/waterfall.component';
 import { KeyTablesComponent } from './visualizationComponents/KeyTablesComponent/key-tables.component';
-import { AnalyticalHullsResultsComponent } from './visualizationComponents/AnalyticalHullsResultsComponent/analytical-hulls-results.component';
 
 @Component({
     selector: 'app-golden-layout-host',
@@ -93,7 +92,6 @@ export class GoldenLayoutHostComponent implements OnDestroy {
     this.goldenLayoutComponentService.registerComponentType(SankeyComponent.componentTypeName, SankeyComponent);
     this.goldenLayoutComponentService.registerComponentType(WaterfallComponent.componentTypeName, WaterfallComponent);
     this.goldenLayoutComponentService.registerComponentType(KeyTablesComponent.componentTypeName, KeyTablesComponent);
-    this.goldenLayoutComponentService.registerComponentType(AnalyticalHullsResultsComponent.componentTypeName, AnalyticalHullsResultsComponent);
   }
 
   ngOnDestroy() {

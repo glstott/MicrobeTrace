@@ -1,6 +1,8 @@
 @use '../TwoDComponent/analytical-settings' as analytical;
 
 :host { position: absolute; display: block; overflow: hidden; z-index: 1 !important; }
+:host.settings-workspace { position: relative; width: 100%; height: min(68vh, 800px); min-height: 240px; }
+:host.settings-workspace .results { padding: 0 4px 15px; }
 .results { height: 100%; width: 100%; overflow: auto; box-sizing: border-box; padding: 0 20px 15px; background: var(--p-content-background, white); color: var(--p-text-color, #344054); }
 app-analytical-hull-inspector { container: analytical-workspace / inline-size; }
 .selected-header, .actions, .pages { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }

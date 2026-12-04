@@ -547,9 +547,11 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
     @ViewChild('ledgerloader') spinnerElement: ElementRef;
     @ViewChild('ledgerloadDiv') spinnerDivElement: ElementRef;
     @ViewChild('globalSettingsTab') globalSettingsTab: any;
+    @ViewChild('analyticalSettingsWorkspace') analyticalSettingsWorkspace?: AnalyticalHullsResultsComponent;
+    analyticalSettingsMounted = false;
+    analyticalSettingsActive = false;
     get analyticalGroupsPanel(): AnalyticalHullInspectorComponent | undefined {
-        const instance = this._goldenLayoutHostComponent?.getComponentRefByType(AnalyticalHullsResultsComponent.componentTypeName)?.instance;
-        return (instance as AnalyticalHullsResultsComponent | undefined)?.inspector;
+        return this.analyticalSettingsWorkspace?.inspector;
     }
     private draftSubscriptions = new Subscription();
     private hullFocusFrame?: number;
@@ -621,6 +623,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         this.hulls.initialize();
         this.cohortViews.initialize();
         this.draftSubscriptions.add(this.cohortViews.openRequested.subscribe(view => {
+            this.GlobalSettingsDialogSettings.setVisibility(false);
             this.Viewclick(view);
             if (view === 'Epi Curve') this.commonService.visuals.epiCurve?.applyCohortScope();
         }));
@@ -633,14 +636,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         this.draftSubscriptions.add(this.hulls.workspaceRequested.subscribe(() => this.openAnalyticalHulls()));
         this.draftSubscriptions.add(this.hulls.configurationRequested.subscribe(section =>
             this.hulls.openWorkspace(section === 'groups' || section === 'cohorts' ? { task: section } : { task: 'configuration', section })));
-        this.draftSubscriptions.add(this.hulls.networkFocusRequested.subscribe(id => {
-            this.Viewclick('2D Network');
-            if (this.hullFocusFrame !== undefined) cancelAnimationFrame(this.hullFocusFrame);
-            this.hullFocusFrame = requestAnimationFrame(() => {
-                this.hullFocusFrame = undefined;
-                const group = this.hulls.byId.get(id); if (group) this.hulls.focus(group);
-            });
-        }));
+        this.draftSubscriptions.add(this.hulls.networkFocusRequested.subscribe(id => this.focusAnalyticalNetwork(id)));
 
         // Check if user has accepted the license:
         this.check_eula_acceptance();
@@ -1153,6 +1149,10 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
             this.cdref.detectChanges();
             this.applyingPendingDashboardRestore = false;
             this.ensureDockedKeyTablesViewOpenIfNeeded();
+            if (this.commonService.analyticalSettingsOnRestore) {
+                this.commonService.analyticalSettingsOnRestore = false;
+                this.hulls.openWorkspace({ task: 'results' });
+            }
             return;
         }
 
@@ -6310,13 +6310,53 @@ ${warnings.join('\n')}`,
     //   });
 
     openAnalyticalHulls(): void {
-        this.GlobalSettingsDialogSettings.setVisibility(false);
-        this.Viewclick(AnalyticalHullsResultsComponent.componentTypeName);
+        this.DisplayGlobalSettingsDialog('Analytical Hulls');
     }
     openAnalyticalResults(): void { this.hulls.openWorkspace({ task: 'results' }); }
 
+    private focusAnalyticalNetwork(id: string): void {
+        this.GlobalSettingsDialogSettings.setVisibility(false);
+        const owner = this.hulls.state;
+        this.Viewclick('2D Network');
+        if (this.hullFocusFrame !== undefined) cancelAnimationFrame(this.hullFocusFrame);
+        const started = performance.now();
+        const focus = () => {
+            this.hullFocusFrame = undefined;
+            const group = this.hulls.byId.get(id), network = this.commonService.visuals.twoD;
+            if (this.hulls.state !== owner || !group || !network) return;
+            if (network.isRendererReady() && !this.commonService.session.network.rendering && !network.rerenderOnActive) {
+                this.hulls.focus(group);
+            } else if (performance.now() - started < 30000) {
+                this.hullFocusFrame = requestAnimationFrame(focus);
+            }
+        };
+        this.hullFocusFrame = requestAnimationFrame(focus);
+    }
+
+    onAnalyticalSettingsSelected(): void {
+        this.analyticalSettingsMounted = true;
+        this.analyticalSettingsActive = true;
+        this.GlobalSettingsDialogStyle = this.getGlobalSettingsDialogBaseStyle();
+    }
+    onAnalyticalSettingsDeselected(): void {
+        this.analyticalSettingsActive = false;
+        this.analyticalSettingsWorkspace?.inspector?.closeWorkspace();
+        this.GlobalSettingsDialogStyle = this.getGlobalSettingsDialogBaseStyle();
+    }
+    onGlobalSettingsClosed(): void {
+        this.analyticalSettingsWorkspace?.inspector?.closeWorkspace();
+    }
+
     Viewclick(viewName: string) {
         viewName = this.normalizeDashboardLabel(viewName);
+        if (viewName === AnalyticalHullsResultsComponent.componentTypeName) {
+            // Initial analysis launch has no dashboard renderer to finish loading.
+            this.commonService.session.tabLoaded = true;
+            this.commonService.session.network.isFullyLoaded = true;
+            this.clearLoadingInformationModal();
+            this.hulls.openWorkspace({ task: 'results' });
+            return;
+        }
 
         if(this.commonService.debugMode) {
             console.log('--- viewClick: ', viewName);
@@ -6392,7 +6432,7 @@ ${warnings.join('\n')}`,
     DisplayGlobalSettingsDialog(request: GlobalSettingsDialogRequest = "Styling") {
         const dialogRequest = this.normalizeGlobalSettingsDialogRequest(request);
         if (['Analytical Hulls', 'Analytical Hulls Results', 'Analytical Groups'].includes(dialogRequest.activeTab)) {
-            this.hulls.openWorkspace({ task: 'groups' }); return;
+            dialogRequest.activeTab = 'Analytical Hulls';
         }
         this.hulls.sync();
         this.GlobalSettingsDialogStyle = this.getGlobalSettingsDialogBaseStyle();
@@ -6414,7 +6454,7 @@ ${warnings.join('\n')}`,
         this.commonService.updateThresholdHistogram(this.linkThresholdSparkline.nativeElement);
         this.refreshThresholdStabilityPanel(false);
 
-        const settingsTabs = ['Filtering', 'Styling', 'Timeline'];
+        const settingsTabs = ['Filtering', 'Styling', 'Timeline', 'Analytical Hulls'];
         const requestedTab = settingsTabs.indexOf(dialogRequest.activeTab);
         this.globalSettingsTab.tabs[Math.max(0, requestedTab)].active = true;
 
@@ -6483,7 +6523,7 @@ ${warnings.join('\n')}`,
     private getGlobalSettingsDialogBaseStyle(): Record<string, string> {
         return {
             'z-index': String(this.GlobalSettingsDialogBaseZIndex),
-            width: '580px',
+            width: this.analyticalSettingsActive ? '1120px' : '580px',
             'max-width': 'calc(100vw - 32px)'
         };
     }

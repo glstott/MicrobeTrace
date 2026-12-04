@@ -210,6 +210,7 @@ export class CommonService extends AppComponentBase implements OnInit {
     private readonly legacyViewNameMap: { [key: string]: string } = {
         'analytical_hulls': 'Analytical Hulls',
         'analytical_hulls_results': 'Analytical Hulls',
+        'analytical_groups': 'Analytical Hulls',
         '2d_network': '2D Network',
         '2dnetwork': '2D Network',
         'network': '2D Network',
@@ -1809,8 +1810,16 @@ export class CommonService extends AppComponentBase implements OnInit {
         return this.legacyViewNameMap[lookupKey] ?? rawValue;
     }
 
+    /** Legacy analysis panes reopen in Settings; Table retains a usable data pane. */
+    analyticalSettingsOnRestore = false;
+    private migrateAnalyticalDashboardView(viewName: string | null): string | null {
+        if (viewName !== 'Analytical Hulls') return viewName;
+        this.analyticalSettingsOnRestore = true;
+        return 'Table';
+    }
+
     private normalizeRestorableDashboardViewName(value: any): string | null {
-        const viewName = this.normalizeViewName(value);
+        const viewName = this.migrateAnalyticalDashboardView(this.normalizeViewName(value));
 
         if (!viewName || !this.restorableDashboardViews.has(viewName)) {
             return null;
@@ -1820,7 +1829,7 @@ export class CommonService extends AppComponentBase implements OnInit {
     }
 
     private normalizeRegisteredDashboardViewName(value: any): string | null {
-        const viewName = this.normalizeViewName(value);
+        const viewName = this.migrateAnalyticalDashboardView(this.normalizeViewName(value));
 
         if (!viewName || (viewName !== 'Files' && !this.restorableDashboardViews.has(viewName))) {
             return null;
@@ -1974,12 +1983,14 @@ export class CommonService extends AppComponentBase implements OnInit {
         return loadableLayout;
     }
 
-    public normalizeDashboardLayout(layoutConfig: any): any {
+    public normalizeDashboardLayout(layoutConfig: any, restoring = false): any {
+        const priorSettingsRequest = this.analyticalSettingsOnRestore;
         const loadableLayout = this.toLoadableDashboardLayoutConfig(layoutConfig);
         const normalizedLayout = loadableLayout?.root
             ? this.normalizeDashboardLayoutViewNames(loadableLayout)
             : null;
 
+        if (!restoring) this.analyticalSettingsOnRestore = priorSettingsRequest;
         return normalizedLayout?.root ? normalizedLayout : null;
     }
 
@@ -3312,12 +3323,13 @@ export class CommonService extends AppComponentBase implements OnInit {
         const savedTabs = Array.isArray(stashObject.tabs) ? stashObject.tabs : [];
 
         const normalizedDefaultView = this.normalizeViewName(oldSession?.style?.widgets?.['default-view']);
+        this.analyticalSettingsOnRestore = normalizedDefaultView === 'Analytical Hulls';
         if (normalizedDefaultView && oldSession?.style?.widgets) {
             oldSession.style.widgets['default-view'] = normalizedDefaultView;
         }
 
         const savedDashboardLayout = stashObject.dashboardLayout ?? oldSession?.dashboardLayout;
-        const normalizedDashboardLayout = this.normalizeDashboardLayout(savedDashboardLayout);
+        const normalizedDashboardLayout = this.normalizeDashboardLayout(savedDashboardLayout, true);
 
         this.pendingDashboardRestore = normalizedDashboardLayout?.root
             ? {

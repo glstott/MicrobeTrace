@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, ElementRef } from '@angular/core';
+import { ChangeDetectorRef, ElementRef, SimpleChange } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { NoopAnimationsModule } from '@angular/platform-browser/animations';
@@ -36,6 +36,52 @@ describe('Analytical Hulls Results view', () => {
     view.ngOnInit();
   });
   afterEach(() => { view.ngOnDestroy(); hulls.ngOnDestroy(); });
+  it('mounts in Settings without a dashboard container and retains drafts while hidden', fakeAsync(() => {
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+    ] });
+    const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent);
+    fixture.componentRef.setInput('embedded', true); fixture.detectChanges(); tick(32);
+    const embedded = fixture.componentInstance;
+    embedded.inspector!.configureSection('dates'); fixture.detectChanges();
+    embedded.inspector!.draftConfig.dateField = 'group';
+    expect(hulls.drafts.configurationDraft()?.config.dateField).toBe('group');
+    const close = spyOn(embedded.inspector!, 'closeWorkspace').and.callThrough();
+    fixture.componentRef.setInput('active', false); fixture.detectChanges(); tick(32);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(hulls.state.config.dateField).not.toBe('group');
+    expect(hulls.drafts.configurationDraft()?.config.dateField).toBe('group');
+    fixture.componentRef.setInput('active', true); fixture.detectChanges(); tick(32);
+    expect(embedded.inspector!.draftConfig.dateField).toBe('group');
+    expect(fixture.nativeElement.classList.contains('settings-workspace')).toBeTrue();
+    fixture.destroy();
+    expect(hulls.summary(hulls.groups[0].id)).toBeDefined();
+  }));
+  it('supersedes pending ranking when the outer settings tab is hidden', fakeAsync(() => {
+    hulls.state.cohorts = Array.from({ length: 15 }, (_, index) => ({ id: 'hidden-' + index, name: 'Hidden ' + index, nodeIds: ['A'] }));
+    hulls.configure(); view.refresh();
+    let release!: (value: any) => void;
+    spyOn(hulls, 'resolvedSummary').and.callFake(() => new Promise(resolve => release = resolve));
+    view.sortBy = 'qc'; view.changeSort(); expect(view.ranking).toBeTrue();
+    view.active = false; view.ngOnChanges({ active: new SimpleChange(true, false, false) });
+    expect(view.ranking).toBeFalse();
+    const rows = view.catalog.rows; release(undefined); tick();
+    expect(view.catalog.rows).toBe(rows);
+  }));
+  it('offers explicit network focus from Settings with 2D closed', fakeAsync(() => {
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+    ] });
+    const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent); fixture.detectChanges(); tick(32);
+    const embedded = fixture.componentInstance;
+    hulls.inspectGroup(hulls.groups[0].id); embedded.inspector!.showGroups(); fixture.detectChanges(); tick(32);
+    const request = spyOn(hulls.networkFocusRequested, 'next');
+    const button = Array.from(fixture.nativeElement.querySelectorAll('button') as NodeListOf<HTMLButtonElement>)
+      .find(item => item.textContent!.trim() === 'Focus members')!;
+    expect(hulls.hasRenderer).toBeFalse(); expect(button.disabled).toBeFalse();
+    button.click(); expect(request).toHaveBeenCalledWith(hulls.groups[0].id);
+    fixture.destroy();
+  }));
   const selectionCases: { mode: HullSelectionMode; before: string[]; after: string[]; feedback: string }[] = [
     { mode: 'replace', before: ['A', 'C'], after: ['B'], feedback: '1 original record missing exposure selected' },
     { mode: 'add', before: ['A', 'C'], after: ['A', 'B', 'C'], feedback: 'Added 1 original record missing exposure' },
