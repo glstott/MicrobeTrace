@@ -238,6 +238,9 @@ describe('analytical hull scientific contracts', () => {
     expect(exactHullDate('2021/7/12 00:30+0200')).toBe('2021-07-11T22:30:00.000Z');
     expect(exactHullDate('July 12, 2021 12:00 AM')).toBe('2021-07-12T00:00:00.000Z');
     expect(exactHullDate('2021-07-12 23:30:00-05:00')).toBe('2021-07-13T04:30:00.000Z');
+    expect(exactHullDate(JSON.stringify(new Date('2026-01-01T23:00:00-02:00')))).toBe('2026-01-02T01:00:00.000Z');
+    expect(exactHullDate('"2026-02-30T00:00:00.000Z"')).toBeNull();
+    expect(exactHullDate('"2026-01"')).toBeNull();
   });
   it('uses common calendar dates in previews, summaries and the recorded interpretation policy', () => {
     const f = fixture(); ['7/12/2021', '7/13/2021', 'Jul 14, 2021', '2021-07'].forEach((value, i) => f.nodes[i].date = value);

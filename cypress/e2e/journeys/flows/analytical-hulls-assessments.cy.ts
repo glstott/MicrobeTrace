@@ -1,5 +1,5 @@
 /// <reference types="cypress" />
-import { hullConfiguration, hullGroups, hullResults, openHullWorkspace } from '../../../support/analytical-hulls-helpers';
+import { hullField, hullConfiguration, hullGroups, hullResults, openHullWorkspace } from '../../../support/analytical-hulls-helpers';
 import { waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 
 (['sigma', 'cytoscape-canvas'] as const).forEach(renderer => {
@@ -20,10 +20,10 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       cy.get('#launch').should('not.be.disabled').click(); waitForProcessingDialogToClear();
       cy.get('.lm_tab[title="2D Network"] .lm_close_tab').click();
       openHullWorkspace('configuration');
-      hullConfiguration('Dates'); cy.get('#hull-date-field').select('Date');
-      hullConfiguration('Geography'); cy.get('#hull-location-field').select('Location');
+      hullConfiguration('Dates'); hullField('hull-date-field', 'Date');
+      hullConfiguration('Geography'); hullField('hull-location-field', 'Location');
       hullConfiguration('Missingness'); cy.get('[aria-label="Missingness fields"]').contains('label', /^Exposure$/).find('input').check();
-      hullConfiguration('Data quality'); cy.get('#hull-qc-sequence-field').select('Sequence QC');
+      hullConfiguration('Data quality'); hullField('hull-qc-sequence-field', 'Sequence QC');
       cy.get('#hull-qc-minimum-length').clear().type('4').blur();
       cy.get('#hull-qc-ambiguity').clear().type('0').blur();
       hullConfiguration('Growth and surveillance');

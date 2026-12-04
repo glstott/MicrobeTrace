@@ -27,6 +27,38 @@ describe('unresolved comparison replacement', () => {
     expect(hulls.summary(hulls.groups[0].id).metrics.growthObserved.value).toBe(0);
     expect(hulls.drafts.newBaselineName).toBe('');
   });
+  it('distinguishes matching baseline names and counts and keeps the applied marker separate from a draft choice', () => {
+    const first = hulls.addBaseline({ id: 'baseline-abc-first-middle-999999', name: 'Weekly snapshot', capturedAt: '2026-11-30T08:00:00-05:00', recordIds: ['A'] });
+    const second = hulls.addBaseline({ id: 'baseline-abc-other-middle-999999', name: 'Weekly snapshot', capturedAt: '2026-11-30T13:00:00Z', recordIds: ['B'] });
+    inspector.draftConfig.baselineId = first.id; inspector.applyConfiguration();
+    const firstLabel = inspector.baselineChoices.find(choice => choice.id === first.id)!.label;
+    const secondLabel = inspector.baselineChoices.find(choice => choice.id === second.id)!.label;
+    expect(firstLabel).toContain('2026-11-30 13:00:00 UTC');
+    expect(firstLabel).toContain(first.id); expect(secondLabel).toContain(second.id);
+    expect(firstLabel).not.toEqual(secondLabel);
+    inspector.draftConfig.baselineId = second.id; inspector.updatePreview();
+    expect(inspector.selectedBaseline!.id).toBe(second.id);
+    expect(inspector.appliedBaselineDescription).toContain(first.id);
+    expect(inspector.baselineChoices.filter(choice => choice.label.endsWith(' · Applied')).map(choice => choice.id)).toEqual([first.id]);
+    expect(hulls.state.config.baselineId).toBe(first.id);
+    inspector.applyConfiguration();
+    expect(inspector.baselineChoices.filter(choice => choice.label.endsWith(' · Applied')).map(choice => choice.id)).toEqual([second.id]);
+  });
+  it('keeps a deleted applied baseline explicit until restored instead of marking another snapshot applied', () => {
+    const first = hulls.addBaseline({ id: 'baseline-first-1234567890-AAAAAA', name: 'Before', capturedAt: '2026-11-30T13:00:00Z', recordIds: ['A'] });
+    const second = hulls.addBaseline({ id: 'baseline-other-1234567890-BBBBBB', name: 'Before', capturedAt: '2026-11-30T14:00:00Z', recordIds: ['B'] });
+    inspector.draftConfig.baselineId = first.id; inspector.applyConfiguration();
+    expect(inspector.appliedBaselineDescription).toContain('…');
+    inspector.draftConfig.baselineId = second.id; inspector.updatePreview();
+    hulls.deleteBaseline(first.id);
+    expect(inspector.appliedBaselineDescription).toContain('Unavailable');
+    expect(inspector.appliedBaselineDescription).toContain(first.id);
+    expect(inspector.baselineChoices.some(choice => choice.label.endsWith(' · Applied'))).toBeFalse();
+    expect(hulls.state.config.baselineId).toBe(first.id);
+    hulls.undoBaselineDelete();
+    expect(inspector.baselineChoices.find(choice => choice.id === first.id)!.label).toContain(' · Applied');
+    expect(inspector.draftConfig.baselineId).toBe(second.id);
+  });
   it('retains a baseline import preview across workspace recreation and applies only on request', async () => {
     const payload = { format: 'microbetrace-analytical-baseline', version: 1,
       baseline: { id: 'old', name: 'Earlier', capturedAt: '2026-01-01T00:00:00Z', recordIds: ['A'] } };
@@ -67,6 +99,18 @@ describe('unresolved comparison replacement', () => {
     inspector.addField('category', false);
     expect(inspector.configurationPreview.missingness.value).toBeUndefined();
     inspector.resetConfiguration(); expect(inspector.hasField('category')).toBeTrue();
+  });
+  it('offers draft inputs as missingness hints without selecting them or changing existing rules', () => {
+    inspector.draftConfig.dateField = 'category';
+    inspector.draftConfig.missingFields = [{ field: 'category', kinds: ['case'], missingTokens: ['unknown'] }];
+    inspector.updatePreview();
+    expect(inspector.missingnessSuggestions).toContain('category');
+    expect(inspector.missingnessSelection).toEqual(['category']);
+    expect(hulls.state.config.missingFields).toEqual([]);
+    inspector.addField('id', true);
+    expect(inspector.draftConfig.missingFields[0]).toEqual({ field: 'category', kinds: ['case'], missingTokens: ['unknown'] });
+    inspector.resetConfiguration();
+    expect(inspector.missingnessSelection).toEqual([]);
   });
   it('reveals missing original members and clears a search that would hide them', fakeAsync(() => {
     hulls.inspectGroup(hulls.groups.find(group => group.loadedIds.includes('A'))!.id);

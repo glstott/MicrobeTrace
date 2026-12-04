@@ -138,6 +138,8 @@
       </div>
     }
 
+    <app-cohort-shared-filter></app-cohort-shared-filter>
+
     @if (isNetworkSubsetFilterActive()) {
       <div id="network-subset-filter-notice" class="network-subset-filter-notice" data-testid="network-subset-filter-notice" role="status">
         <span>Subset active: {{ getNetworkSubsetFilterLabel() }}</span>

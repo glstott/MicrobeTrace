@@ -10,16 +10,18 @@ const holdLayout = (key: string): void => {
   cy.window().then((win: any) => {
     const view = win.commonService.visuals.twoD;
     const original = view.precomputePositionsWithD3.bind(view);
-    const state = win[key] = { started: false };
+    const state = win[key] = { started: false, settled: false };
     view.precomputePositionsWithD3 = async (...args: any[]) => {
       state.started = true;
       await new Promise<void>(resolve => state.release = resolve);
       return original(...args);
     };
     state.finished = view.sigmaActive ? view.updateLayout() : view._rerender();
+    state.finished.then(() => state.settled = true, () => state.settled = true);
   });
   cy.window().should((win: any) => {
     expect(win[key].started, 'layout is pending').to.equal(true);
+    expect(win[key].settled, 'requested render remains pending at the layout gate').to.equal(false);
     expect(win.commonService.session.network.rendering, 'render is active').to.equal(true);
   });
 };
@@ -75,6 +77,8 @@ TWO_D_RENDERER_CASES.forEach(({ label, mode }) => {
       assertProcessingFinished();
       openDashboardViews(['2D Network']);
       assertTwoDRendererReady(mode);
+      // Canvas can exist before reopening finishes and flushes its deferred update.
+      assertProcessingFinished();
       holdLayout('__currentLayout');
       releaseLayout('__retiredLayout');
       cy.window().should((win: any) => {

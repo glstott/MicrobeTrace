@@ -32,6 +32,9 @@
   width: 100%;
   position: relative;
 }
+:host.cohort-scoped { display: flex; flex-direction: column; }
+:host.cohort-scoped app-cohort-view-scope { margin-top: 50px; flex-shrink: 0; }
+:host.cohort-scoped .map-container { flex: 1; min-height: 0; height: auto; }
 
 .map-boundary-editor-toolbar {
   background: rgba(255, 255, 255, .97);

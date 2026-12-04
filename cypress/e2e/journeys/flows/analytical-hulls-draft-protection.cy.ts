@@ -1,5 +1,5 @@
 /// <reference types="cypress" />
-import { openHullWorkspace, leaveHullWorkspace, waitForHullNetwork as ready, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
+import { hullField, openHullWorkspace, leaveHullWorkspace, waitForHullNetwork as ready, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
 import { waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 
 (['sigma', 'cytoscape-canvas'] as const).forEach(renderer => {
@@ -34,7 +34,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       hullGroups();
       cy.get('#hull-group-by').select('Category'); ready();
       cy.get(panel).contains('.group-row button', 'G').click();
-      cohortCreate();
+      cohortCreate('group');
       cy.get('#cohort-new-name').type('Study');
       cy.get(panel).contains('button', 'Copy inspected group').click();
       cy.get('#cohort-name').clear().type('Unsaved study');
@@ -67,7 +67,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
     it('downloads applied data only and retains cohort and summary drafts after confirming a save', () => {
       hullConfiguration();
       hullConfiguration('Dates');
-      cy.get('#hull-date-field').select('Date');
+      hullField('hull-date-field', 'Date');
       const name = 'draft-applied-' + renderer + '-' + Date.now();
       const path = Cypress.config('downloadsFolder') + '/' + name + '.microbetrace';
       openSave(name);
@@ -121,7 +121,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       cy.get(panel).contains('button', 'Discard cohort draft').click();
       hullConfiguration();
       hullConfiguration('Dates');
-      cy.get('#hull-date-field').select('Date');
+      hullField('hull-date-field', 'Date');
       leaveHullWorkspace(); reloadMenu();
       cy.get(warning).should('contain.text', 'Reloading').and('contain.text', 'unapplied summary settings');
       cy.get(warning).contains('button', /^Cancel$/).click();
@@ -132,7 +132,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       reloadMenu(); cy.get(warning).contains('button', 'Review changes').click();
       cy.get('#hull-counting-unit').should('be.focused');
       hullConfiguration('Dates');
-      cy.get('#hull-date-field').should('have.value', 'Date');
+      cy.get('#hull-date-field').invoke('text').should(text => expect(text.trim()).to.equal('Date'));
       cy.window().then((win: any) => {
         const event = new win.Event('beforeunload', { cancelable: true });
         win.dispatchEvent(event); expect(event.defaultPrevented).to.equal(true);

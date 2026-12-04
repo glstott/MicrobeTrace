@@ -1,6 +1,8 @@
-import { HullCohort, validateHullCohorts } from './analytical-hulls.model';
+import { HullCohort, validateHullCohorts, validateHullCohortDates } from './analytical-hulls.model';
+import type { CohortDateDraft } from './analytical-date-cohorts.model';
 
 export type CohortImportMode = 'merge' | 'replace';
+export type CohortCreationMethod = '' | 'dates' | 'selection' | 'group' | 'empty' | 'import';
 export interface CohortImportIssue { row?: number; message: string; }
 export interface CohortImportResult { cohorts: HullCohort[]; issues: CohortImportIssue[]; }
 export interface CohortChange {
@@ -21,6 +23,7 @@ export interface CohortEditorDraft {
   memberFormat: 'lines' | 'json';
   originalMemberText: string;
   mergeSourceId: string;
+  dates?: CohortDateDraft;
 }
 
 /** IDs are exact original references: never trim, change case, or match names. */
@@ -46,6 +49,10 @@ export function inspectCohortJson(value: unknown): CohortImportResult {
       if (!['string', 'number'].includes(typeof id) || String(id).trim() === '')
         issue('Member ' + (member + 1) + ' must be a nonblank original record ID.');
     });
+    if (row?.dateCriteria !== undefined) {
+      try { validateHullCohortDates(row.dateCriteria); }
+      catch (error) { issue((error as Error).message); }
+    }
   });
   return { cohorts: issues.length ? [] : validateHullCohorts(rows), issues };
 }
@@ -88,7 +95,8 @@ export function planCohortImport(current: readonly HullCohort[], incoming: reado
     const removedIds = (previous?.nodeIds || []).filter(id => !ids.has(id));
     const unresolvedIds = cohort.nodeIds.filter(id => !loadedIds.has(id));
     return { cohort, previousName: previous?.name, action: !previous ? 'add'
-      : previous.name !== cohort.name || addedIds.length || removedIds.length ? 'update' : 'unchanged',
+      : previous.name !== cohort.name || addedIds.length || removedIds.length
+        || JSON.stringify(previous.dateCriteria) !== JSON.stringify(cohort.dateCriteria) ? 'update' : 'unchanged',
       addedIds, removedIds, unresolvedIds, matched: cohort.nodeIds.length - unresolvedIds.length };
   });
   if (mode === 'replace') current.filter(cohort => !next.has(cohort.id)).forEach(cohort => changes.push({

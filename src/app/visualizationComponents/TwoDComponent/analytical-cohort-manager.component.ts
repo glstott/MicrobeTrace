@@ -3,17 +3,21 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { AccordionModule } from 'primeng/accordion';
 import { AnalyticalHelpComponent } from './analytical-help.component';
+import { CohortViewActionsComponent } from '../shared/cohort-view-controls.component';
+import { AnalyticalDateCohortBuilderComponent } from './analytical-date-cohort-builder.component';
 import { Subscription } from 'rxjs';
 import * as Papa from 'papaparse';
 import { saveAs } from 'file-saver';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
 import { HullCohort, HullState, validateHullCohorts } from '@app/contactTraceCommonServices/analytical-hulls.model';
-import { CohortImportIssue, CohortImportMode, CohortImportPlan, cohortMemberLines, inspectCohortCsv,
+import { CohortCreationMethod, CohortImportIssue, CohortImportMode, CohortImportPlan, cohortMemberLines, inspectCohortCsv,
   inspectCohortJson, planCohortImport, unionCohortMembers } from '@app/contactTraceCommonServices/analytical-cohorts.model';
+import { CohortDateDraft, CohortDateIndex, CohortDatePreview, cloneCohortDateDraft, cohortDateDraft, cohortDateDraftKey,
+  indexCohortDates, previewCohortDates, suggestDateCohortName } from '@app/contactTraceCommonServices/analytical-date-cohorts.model';
 
 @Component({
   selector: 'app-analytical-cohort-manager', standalone: true,
-  imports: [CommonModule, FormsModule, AccordionModule, AnalyticalHelpComponent],
+  imports: [CommonModule, FormsModule, AccordionModule, AnalyticalHelpComponent, AnalyticalDateCohortBuilderComponent, CohortViewActionsComponent],
   templateUrl: './analytical-cohort-manager.component.html',
   styleUrls: ['./analytical-cohort-manager.component.scss'],
 })
@@ -28,6 +32,32 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
   private savedCohortIds = new Set<string>();
   get newName(): string { return this.hulls.drafts.newCohortName; }
   set newName(value: string) { this.hulls.drafts.newCohortName = value; }
+  get creationMethod(): CohortCreationMethod { return this.mode === 'import' ? 'import' : this.hulls.drafts.newCohortMethod; }
+  chooseCreationMethod(method: CohortCreationMethod): void {
+    if (method !== 'import') this.hulls.drafts.newCohortMethod = method;
+    this.mode = method === 'import' ? 'import' : 'create';
+    this.cd.markForCheck();
+  }
+  startCreate(): void {
+    this.rememberDraft();
+    if (!this.hulls.drafts.hasNewCohort) this.hulls.drafts.newCohortMethod = '';
+    this.mode = 'create';
+    this.cd.markForCheck();
+  }
+  continueCreating(): void {
+    if (!this.hulls.drafts.newCohortMethod) this.hulls.drafts.newCohortMethod = this.hulls.drafts.newCohortDates ? 'dates' : 'selection';
+    this.mode = 'create';
+  }
+  private pristineDates = cohortDateDraft();
+  private dateIndexes = new Map<string, { key: string; index: CohortDateIndex }>();
+  get newDates(): CohortDateDraft { return this.hulls.drafts.newCohortDates ?? this.pristineDates; }
+  newDateIndex!: CohortDateIndex;
+  newDatePreview!: CohortDatePreview;
+  editorDates?: CohortDateDraft;
+  editorDateIndex?: CohortDateIndex;
+  editorDatePreview?: CohortDatePreview;
+  dateAdded: string[] = [];
+  dateRemoved: string[] = [];
   managePanels: string[] = [];
   selectedIds: string[] = [];
   selectedOutsideScope = 0;
@@ -37,6 +67,7 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
   memberFormat: 'lines' | 'json' = 'lines';
   mergeSourceId = '';
   editorIds: string[] = [];
+  savedMemberJson = '';
   unresolvedEditorIds: string[] = [];
   editorLoaded = 0;
   editorIncluded = 0;
@@ -64,13 +95,13 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
     this.refresh();
     this.subscription = hulls.changes.subscribe(() => { this.refresh(); this.cd.markForCheck(); });
     this.subscription.add(hulls.drafts.discarded.subscribe(() => {
-      const id = this.editingId; this.original = null; this.loadEditor(id); this.cd.markForCheck();
+      const id = this.editingId; this.original = null; this.loadEditor(id); this.updateDatePreviews(); this.cd.markForCheck();
     }));
   }
   reviewDrafts(): void {
     this.managePanels = ['manage-cohorts'];
     const id = this.hasDraft(this.editingId) ? this.editingId : this.hulls.cohortDrafts.keys().next().value;
-    if (id) this.editCohort(id); else this.mode = 'create';
+    if (id) this.editCohort(id); else this.continueCreating();
     this.cd.markForCheck();
   }
   get localCohorts(): HullCohort[] { return this.hulls.state?.cohorts || []; }
@@ -100,13 +131,23 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
     this.cd.markForCheck();
   }
   createEmpty(): void {
-    this.action(() => { const id = this.hulls.createLocalCohort(this.newName, []); this.newName = ''; this.editCohort(id); });
+    this.action(() => { const id = this.hulls.createLocalCohort(this.newName, []); this.discardNew(); this.editCohort(id); });
   }
   get editable(): boolean { return !!this.original; }
+  get dateRecipeDirty(): boolean {
+    return !!this.editorDates && cohortDateDraftKey(this.editorDates) !== cohortDateDraftKey(cohortDateDraft(this.original?.dateCriteria));
+  }
+  get canUpdateFromDates(): boolean {
+    return !!this.editorDates && !!this.editorDatePreview?.criteria && !this.editorDatePreview.error && !!this.draftName.trim()
+      && !this.editorStale && (this.dateRecipeDirty || this.draftName !== this.original?.name || !!this.dateAdded.length || !!this.dateRemoved.length);
+  }
+  get canSaveDateName(): boolean {
+    return !!this.editorDates && !this.dateRecipeDirty && !!this.draftName.trim() && this.draftName !== this.original?.name && !this.editorStale;
+  }
   get hasMultilineIds(): boolean { return this.editorIds.some(id => /[\r\n]/.test(id)); }
   get editorDirty(): boolean {
     return !!this.original && (this.editorStale || !!this.editorError || this.draftName !== this.original.name
-      || this.memberText !== this.originalMemberText);
+      || this.memberText !== this.originalMemberText || this.dateRecipeDirty);
   }
   get removedDrafts() {
     const saved = new Set(this.localCohorts.map(cohort => cohort.id));
@@ -125,6 +166,7 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
       this.libraryKey = '';
       this.mode = 'library';
       this.owner = this.hulls.state; this.original = null; this.editingId = '';
+      this.dateIndexes.clear(); this.pristineDates = cohortDateDraft(undefined, this.hulls.state?.config.dateField || '');
       this.cancelImport(); this.notice = ''; this.error = '';
       this.loadEditor(this.hulls.cohortEditingId);
     }
@@ -142,6 +184,70 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
       }
       this.refreshImport();
     }
+    this.updateDatePreviews(true);
+  }
+  private dateIndex(field: string, refresh: boolean): CohortDateIndex {
+    const cached = this.dateIndexes.get(field);
+    if (cached && !refresh) return cached.index;
+    const included = this.hulls.context?.includedIds || new Set<string>();
+    const key = field && this.hulls.fields.includes(field)
+      ? JSON.stringify([...this.hulls.nodes].map(([id, node]) => [id, String(node[field] ?? ''), included.has(id)])) : 'unavailable';
+    if (cached?.key === key) return cached.index;
+    const index = indexCohortDates(this.hulls.nodes, included, this.hulls.fields, field);
+    for (const key of this.dateIndexes.keys()) {
+      if (key !== this.newDates.field && key !== this.editorDates?.field) this.dateIndexes.delete(key);
+    }
+    this.dateIndexes.set(field, { key, index });
+    return index;
+  }
+  private updateDatePreviews(refresh = false): void {
+    if (!this.hulls.drafts.newCohortDates && this.pristineDates.field !== (this.hulls.state?.config.dateField || ''))
+      this.pristineDates = cohortDateDraft(undefined, this.hulls.state?.config.dateField || '');
+    this.newDateIndex = this.dateIndex(this.newDates.field, refresh);
+    this.newDatePreview = previewCohortDates(this.newDates, this.newDateIndex);
+    this.dateAdded = []; this.dateRemoved = [];
+    if (!this.editorDates || !this.original) { this.editorDateIndex = undefined; this.editorDatePreview = undefined; return; }
+    this.editorDateIndex = this.editorDates.field === this.newDates.field ? this.newDateIndex : this.dateIndex(this.editorDates.field, refresh);
+    this.editorDatePreview = previewCohortDates(this.editorDates, this.editorDateIndex);
+    const saved = new Set(this.original.nodeIds), matched = new Set(this.editorDatePreview.ids);
+    this.dateAdded = this.editorDatePreview.ids.filter(id => !saved.has(id));
+    this.dateRemoved = this.original.nodeIds.filter(id => !matched.has(id));
+  }
+  changeNewDates(draft: CohortDateDraft): void {
+    this.hulls.drafts.newCohortMethod = 'dates';
+    const suggestion = suggestDateCohortName(this.newDates);
+    this.hulls.drafts.newCohortDates = cloneCohortDateDraft(draft);
+    if (!this.newName.trim() || this.newName === suggestion) this.newName = suggestDateCohortName(draft);
+    this.updateDatePreviews();
+  }
+  discardNew(): void {
+    this.newName = ''; this.hulls.drafts.newCohortMethod = ''; this.hulls.drafts.newCohortDates = undefined; this.updateDatePreviews();
+  }
+  changeEditorDates(draft: CohortDateDraft): void {
+    this.editorDates = cloneCohortDateDraft(draft); this.updateDatePreviews(); this.rememberDraft();
+  }
+  createFromDates(): void {
+    this.action(() => {
+      const owner = this.owner;
+      this.hulls.sync();
+      if (owner !== this.hulls.state) throw new Error('The session changed. Review the current records before creating a cohort.');
+      this.updateDatePreviews(true);
+      const preview = this.newDatePreview;
+      if (preview.error || !preview.criteria) throw new Error(preview.error);
+      if (!preview.ids.length) throw new Error('Choose dates matching at least one loaded record.');
+      const id = this.hulls.createLocalCohort(this.newName || suggestDateCohortName(this.newDates), preview.ids, preview.criteria);
+      this.discardNew(); this.editCohort(id);
+    });
+  }
+  updateFromDates(): void {
+    this.action(() => {
+      this.hulls.sync(); this.updateDatePreviews(true);
+      if (!this.canUpdateFromDates || !this.original) return;
+      this.hulls.updateLocalCohort({ ...this.original, name: this.draftName,
+        nodeIds: this.editorDatePreview!.ids, dateCriteria: this.editorDatePreview!.criteria }, this.original, this.owner);
+      const id = this.editingId;
+      this.hulls.cohortDrafts.delete(id); this.original = null; this.loadEditor(id);
+    });
   }
   private action(work: () => void): void {
     try { this.error = ''; work(); this.notice = this.hulls.message; }
@@ -153,7 +259,7 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
       const ids = this.hulls.selectedOriginalIds();
       if (!ids.length) throw new Error('Select original records before creating a cohort.');
       const id = this.hulls.createLocalCohort(this.newName, ids);
-      this.newName = ''; this.editCohort(id);
+      this.discardNew(); this.editCohort(id);
     });
   }
   copyInspected(): void {
@@ -162,7 +268,7 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
       const group = this.hulls.inspected;
       if (!group) throw new Error('Inspect a group before copying it.');
       const id = this.hulls.createLocalCohort(this.newName.trim() || group.label + ' (copy)', [...group.loadedIds, ...group.unresolvedIds]);
-      this.newName = ''; this.editCohort(id);
+      this.discardNew(); this.editCohort(id);
     });
   }
   editCohort(id: string): void {
@@ -177,6 +283,7 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
       original: { ...this.original, nodeIds: [...this.original.nodeIds] }, name: this.draftName,
       memberText: this.memberText, memberFormat: this.memberFormat, originalMemberText: this.originalMemberText,
       mergeSourceId: this.mergeSourceId,
+      ...(this.editorDates ? { dates: cloneCohortDateDraft(this.editorDates) } : {}),
     });
   }
   private loadEditor(id: string): void {
@@ -184,10 +291,11 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
     const cohort = draft?.original || saved;
     this.editingId = cohort?.id || ''; this.hulls.cohortEditingId = this.editingId;
     this.original = cohort ? validateHullCohorts([cohort])[0] : null;
+    this.editorDates = draft?.dates ? cloneCohortDateDraft(draft.dates) : cohort?.dateCriteria ? cohortDateDraft(cohort.dateCriteria) : undefined;
     this.editorStale = false; this.editorError = ''; this.mergeSourceId = '';
     if (!cohort) {
       this.draftName = ''; this.memberText = ''; this.originalMemberText = ''; this.editorIds = [];
-      this.unresolvedEditorIds = []; this.editorLoaded = 0; this.editorIncluded = 0; return;
+      this.unresolvedEditorIds = []; this.editorLoaded = 0; this.editorIncluded = 0; this.updateDatePreviews(); return;
     }
     if (draft) {
       this.draftName = draft.name; this.memberText = draft.memberText; this.memberFormat = draft.memberFormat;
@@ -221,7 +329,9 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
     } catch (error) { this.editorError = (error as Error).message; this.editorIds = []; }
     this.unresolvedEditorIds = this.editorIds.filter(id => !this.hulls.nodes.has(id));
     this.editorLoaded = this.editorIds.length - this.unresolvedEditorIds.length;
+    this.savedMemberJson = this.editorDates ? JSON.stringify(this.editorIds, null, 2) : '';
     this.editorIncluded = this.editorIds.filter(id => this.hulls.context?.includedIds.has(id)).length;
+    this.updateDatePreviews();
     this.rememberDraft();
   }
   useSelection(replace: boolean): void {
@@ -236,9 +346,9 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
   }
   saveEditor(): void {
     this.updateEditorPreview();
-    if (!this.original || this.editorError || this.editorStale) return;
+    if (!this.original || this.editorError || this.editorStale || this.editorDates && !this.canSaveDateName) return;
     this.action(() => {
-      this.hulls.updateLocalCohort({ id: this.original!.id, name: this.draftName, nodeIds: this.editorIds }, this.original!, this.owner);
+      this.hulls.updateLocalCohort({ ...this.original!, name: this.draftName, nodeIds: this.editorIds }, this.original!, this.owner);
       const id = this.editingId;
       this.hulls.cohortDrafts.delete(id); this.original = null; this.loadEditor(id);
     });
@@ -250,7 +360,9 @@ export class AnalyticalCohortManagerComponent implements OnDestroy {
     this.action(() => {
       this.hulls.sync();
       if (owner !== this.hulls.state) throw new Error('The session changed. Review the current cohorts before creating one.');
-      const id = this.hulls.createLocalCohort(name, ids);
+      this.updateDatePreviews(true);
+      if (this.editorDates && this.editorDatePreview?.error) throw new Error(this.editorDatePreview.error);
+      const id = this.hulls.createLocalCohort(name, this.editorDates ? this.editorDatePreview!.ids : ids, this.editorDatePreview?.criteria);
       this.hulls.cohortDrafts.delete(priorId); this.original = null; this.loadEditor(id);
     });
   }

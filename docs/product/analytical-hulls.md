@@ -12,7 +12,9 @@ New workspaces open on **Results**. Choose **Groups** for inspection and compari
 **Cohorts** to manage saved definitions, or **Configuration** to change display
 options and summary inputs. One task is shown
 at a time; switching tasks retains unapplied configuration and cohort drafts.
-The compact scope bar remains visible, with expandable **Scope details**.
+The compact toolbar includes **Analysis settings** (gear) and, on Results,
+**Download displayed results (JSON)** (download icon). Hover over these controls
+to see their names. The scope bar remains visible, with expandable **Scope details**.
 Configuration and cohort drafts survive closing and reopening the workspace.
 Applied configuration, cohorts and comparison choices remain shared across all
 views. The workspace has no separate per-view copy of those settings. Save,
@@ -38,6 +40,21 @@ status, coverage and limitations. Missingness, growth, baseline and QC rows can
 select their identified original records across views, including with 2D closed.
 Unknown distance pairs have no invented affected-record list.
 
+**Result selection** above the detailed plots controls how result bars and their
+table actions update the shared selection. **Replace selection** is the default.
+**Add to selection** keeps existing selections and adds the matching original
+records; **Remove from selection** removes matching records and keeps the rest.
+Both preserve selected records in other groups or outside the current filters.
+**Keep matching** retains only currently selected originals matching the chosen
+result, removing selected records elsewhere. It can leave zero records selected.
+For example, select a date interval, then use Keep matching on a missingness
+result to retain only those dated records missing that field. Hover over the
+selection menu for the current action's explanation. The selected-record count
+is visible, and result feedback reports additions, removals and empty intersections.
+Changing this menu applies no selection until a result is activated. Group bars
+continue to inspect groups, and the separate Select included records action
+continues to replace selection with the group's included originals.
+
 Group-size bars open the group's detailed plots using the same action as
 **Inspect** in the overview table. Date bins, location bars, missingness bars,
 growth windows and known/new baseline bars select their identified original
@@ -49,17 +66,26 @@ action and do not clear existing selection. Genetic-distance bins remain read-on
 because they represent comparable pairs. QC keeps its existing table actions.
 
 Tab enters each actionable plot at one bar. Arrow keys move between available
-bars; **Home** and **End** choose the first and last. **Enter** or **Space** performs
+bars on the displayed page; **Home** and **End** choose the first and last.
+**Page Up** and **Page Down** change the chart and table page together and focus
+the first applicable bar. Pages with no selectable bars remain keyboard pageable
+without changing selection. **Enter** or **Space** performs
 the same action as clicking, with a visible keyboard focus outline. Selection
 leaves focus in the plot and announces the selected record count; inspecting a
-group focuses its detailed heading. The table actions remain available. SVG
+group focuses its detailed heading. The result-selection menu is keyboard
+accessible, and bar labels and table buttons identify its current action. The
+same action applies to mouse clicks and Enter/Space activation. The table actions remain available. SVG
 downloads remain static plots and exclude keyboard controls and focus outlines.
 
 Search and page through current groups, or switch to comparison groups. Group
 sizes are plotted and summarized one page at a time; unresolved comparisons
-remain unavailable. Detailed plots always identify their selected group. Bar
-plots show at most 12 categories, with all categories available in the table and
-CSV. Date histograms include empty intervals and automatically use UTC days,
+remain unavailable. Detailed plots always identify their selected group. Each
+detailed chart and table shows the same page of up to 12 rows or histogram
+intervals, with an explicit displayed range and page number. Previous/Next
+controls remain available when the data table is collapsed. Each detailed plot
+keeps its scale across its pages. Table CSV and Results JSON retain the complete
+data; Plot SVG contains the displayed page and labels its range and page.
+Date histograms include empty intervals and automatically use UTC days,
 weeks, months or years to bound the number of bins. Distance histograms use the
 same distinct comparable original-record pairs as the median, including valid
 zeros and excluding conflicts, mismatched metrics and contact-only values.
@@ -93,7 +119,7 @@ surveillance and QC are built in and use the applied configuration; no external
 analysis service is required.
 **Download displayed results (JSON)** includes the group-size page, the selected
 group's full summary and all detailed plot tables, with configuration, scope and
-revision. SVG downloads include that context and any displayed category limit.
+revision. SVG downloads include that context and the displayed row or interval range.
 
 ## Groups and configuration
 
@@ -189,6 +215,17 @@ Choose **Apply to all views** to save the draft or **Discard changes** to restor
 the applied configuration. Comparisons, overview cards and exports continue to
 use the applied configuration while a draft is being edited.
 
+Field menus support searching by name, including readable searches such as
+`collection date` for `collection_date` or `collectionDate`. **Suggested fields**
+appear first based on field names; all other loaded fields remain available.
+Suggestions do not select fields or apply settings. Saved choices whose fields
+are no longer loaded remain labelled **not loaded** until explicitly changed.
+Menus refresh when fields are added, renamed or removed while the workspace is
+open, preserving the current search and selected fields.
+The missingness checklist has its own search and selected-field count. Its
+**Configured fields** section highlights the draft's existing summary inputs;
+searching does not deselect hidden fields or change their eligibility/token rules.
+
 Genetic metric names and units are separate. Recognized metrics show established
 units; custom metrics require an exact source metric name and explicit units.
 Units label the original values without converting them. Legacy configurations
@@ -226,8 +263,9 @@ records interpreted this way. Four-digit years and a complete valid calendar
 date are required; short-year dates and impossible dates are not guessed.
 Date-only values retain their calendar day. Timestamps with a supplied UTC marker
 or offset preserve that instant and are normalized to UTC. Timestamps without a
-timezone are interpreted as UTC; no timezone selection is required. The preview
-counts those timestamps, and summaries/CSV/JSON exports identify the automatic
+timezone are interpreted as UTC; no timezone selection is required. Quoted ISO
+timestamps produced by CSV import are recognized too. The preview counts
+timestamps without offsets, and summaries/CSV/JSON exports identify the automatic
 UTC assumption and the versioned `calendar-utc-v2` interpretation policy. A summary using this
 assumption is marked partial even when all dates can be read. Invalid and partial
 dates remain uninterpreted. Existing sessions use this same rule when their live
@@ -270,6 +308,14 @@ views** to use it. Capturing a definition does not silently apply a draft.
 For example, a baseline containing A/B/C compared with later data containing
 A/B/C/D/E identifies D/E as newly observed, even if their collection dates are old.
 Changing group labels or filters does not make known IDs new.
+
+Baseline choices show the name, capture time in UTC, record count and a short
+reference ID. **Applied** marks the saved baseline used by results, even while
+another choice is selected in the draft. The applied baseline is also identified
+below the menu and in Scope details. The selected snapshot's full reference ID
+remains visible; colliding shortened IDs are shown in full in the menu. A deleted
+or unavailable applied snapshot stays explicitly unavailable until restored or
+another choice is applied.
 
 Download baseline JSON to transfer the snapshot to a later dataset. Import
 validates the entire file before showing matched and absent original-ID counts;
@@ -347,16 +393,75 @@ JSON accepts an array or a cohorts collection:
 
 The **Cohorts** section supports:
 
+- **Choose a creation method:** the Cohorts tab opens the saved-cohort library.
+  **Create cohort** starts with an unselected **Create from** menu: dates,
+  selected records, an inspected group, an empty cohort, or imported definitions.
+  Only the chosen form appears. Returning to the library keeps unfinished work;
+  **Continue creating** or **Review changes** restores its method and inputs.
+- **Create from dates:** start with the applied summary date field,
+  or choose any loaded field. Add inclusive date ranges and/or choose individual
+  available dates, with per-date record counts, search and paging. In **Available dates**,
+  **Choose dates by** switches between individual dates, Monday–Sunday weeks,
+  and calendar months. Week/month checkboxes add their complete inclusive calendar
+  ranges; a partially selected period has a mixed checkbox. Counts follow the chosen
+  matching scope. **Select matching dates/weeks/months** adds all search matches
+  across every page and retains previous selections hidden by the search.
+  **Clear selected dates** removes all added selections, including hidden ones,
+  while retaining any unfinished range inputs. These actions update the preview;
+  saved membership changes only on creation or **Update from dates**. Overlaps count
+  once; deselecting an individual date splits an encompassing range. The
+  **Selected dates** table shows every range with a Remove action, including
+  choices hidden by search or paging. Date ranges and individual dates use
+  the same expandable sections and aligned form rows as neighboring settings.
+  An editable name is suggested from the field and dates. The live preview
+  reports matching original records, currently included/outside-filter counts,
+  and missing/unreadable dates. Matching defaults to **All loaded records**;
+  **Current filters only** is an explicit alternative. Automatic date/UTC rules
+  are the same as summaries; no timezone setting is needed.
+- **Date snapshots:** creation saves fixed member IDs and the date criteria.
+  Loading records, editing date values or changing filters never changes saved
+  membership automatically. Reopen the cohort to review its criteria, matching
+  records and added/removed-ID preview, then choose **Update from dates**.
+  This replaces the saved snapshot, including removal of unresolved IDs that no
+  longer match loaded records. An empty refresh is permitted after reviewing
+  the removals; creation requires at least one match. **Save name only** keeps
+  membership fixed. Saved IDs for date cohorts are available under **Advanced**.
+  Pending ranges must be added or cleared before saving date changes.
+  JSON definitions/session saves retain date criteria; CSV definitions contain
+  fixed memberships only. Invalid date criteria reject the entire JSON import.
+  Session recovery preserves usable fixed memberships if optional date criteria
+  are damaged, with the original criteria retained in recovery data.
 - **Create from selection:** save selected loaded original records, including
-  selected records outside current filters. New cohorts receive a stable ID.
+  selected records outside current filters. Choose **Selected records** in
+  the creation-method menu. **Save selection as cohort** is also available by
+  right-clicking a record in 2D Network or the Nodes table, or a marker/map area
+  in Map. It opens the same selection form and focuses the name input; review
+  the member count and choose **Create from selection** to save. Right-clicking
+  another record leaves the shared selection intact. The action is disabled
+  for an empty selection, and operates on original records even when selection
+  includes records outside current filters. Existing cohort/configuration
+  drafts are retained. Table and Map also support the context-menu key or
+  **Shift+F10**, with the normal text-editing menu retained in inputs.
+  New cohorts receive a stable ID.
+- **See saved membership in other views:** choose **Cohorts** in the Nodes
+  Table's existing column picker. This optional column shows every saved
+  membership, supports Table sorting/filtering and CSV/XLSX export, and retains
+  imported fields (a conflicting name is shown as **Cohorts (Analytical Hulls)**).
+  **View Attributes** in either 2D renderer and enabled record tooltips in 2D
+  and Map show the same labels and hull colours. Records outside all saved
+  cohorts show **None** in Table and Attributes. Labels reflect applied local
+  and shared cohorts, including overlaps; filters and unapplied drafts do not
+  change membership. Saved edits, deletion, Undo and session replacement update
+  the labels. The column and Map remain usable with 2D Network closed.
 - **Copy inspected group:** make a local copy of its loaded and unresolved
   members. Shared/investigation cohorts remain read-only in this panel.
-- **Manage cohorts:** rename, add or remove original member IDs, add/replace
+- **Manage manual cohorts:** rename, add or remove original member IDs, add/replace
   members from selection, or merge another local cohort's members into a draft.
   Merging deduplicates membership and keeps the source cohort. Save the draft
   to apply changes; the existing cohort ID and comparison references survive.
 - **Retained drafts:** each local cohort keeps its own unapplied name, exact
-  member text and entry format, including incomplete/invalid JSON. Switching
+  member text and entry format, including incomplete/invalid JSON, or date
+  choices including incomplete pending ranges. Switching
   cohorts, creating/copying another cohort and closing Settings retain those
   drafts. The cohort selector marks unsaved drafts. Save or explicitly discard
   each draft; applied membership, summaries and exports continue to use saved
@@ -366,8 +471,9 @@ The **Cohorts** section supports:
   offers **Review changes**, **Discard and continue**, or **Cancel** before the
   current session is changed. Review opens the affected Analytical Hulls editor;
   cancel preserves the current session and drafts. Browser reload/close uses the
-  browser's standard leave-page warning. Cohort drafts, an uncreated cohort name
-  unapplied summary settings, baseline names and baseline-import previews are
+  browser's standard leave-page warning. Cohort drafts, uncreated date choices
+  even without a name, an uncreated cohort name, unapplied summary settings,
+  baseline names and baseline-import previews are
   covered, including incomplete entries.
   Saving a session or local session link warns that only applied settings and
   saved cohort and baseline definitions are included. **Save applied changes** leaves drafts
@@ -411,6 +517,43 @@ reload the current saved definition, or save the retained draft as a new cohort.
 
 ## Persistence, exports and integration
 
+Saved cohorts have a **Use cohort** menu in the cohort library, inspected group
+and selected-cohort results. Choose **Open in Table**, **Open in Map** or **Open in Epi Curve** to open
+that view with the cohort's loaded original records. These actions use the
+applied cohort definition; save cohort edits before opening their revised scope.
+
+Each destination keeps its own scope, shown above its data with **Clear cohort
+scope**. Existing view settings and filters still apply. Opening a cohort does
+not change global filters, shared selection or the other destinations' scopes.
+The banner reports loaded membership, which can exceed the records shown after
+filters or when records lack map coordinates or valid dates. Table exports use
+its scoped rows; Links include only relationships between scoped records, and
+Clusters are recalculated within that scope. Record attributes such as their
+original global cluster assignments remain unchanged.
+
+Epi Curve keeps its chosen date fields. When no first date field is configured,
+opening a cohort suggests its saved date-creation field, or the applied
+Analytical Hulls date field. Otherwise choose a date field in Epi Curve Settings.
+Scope references survive session saves and follow subsequent applied membership
+edits. Deleting a cohort leaves a clearly marked unavailable, empty scope;
+restore the cohort with Undo or clear the scope to return to normal view data.
+
+Choose **Use cohort → Show only this cohort** to use a saved cohort as a shared
+filter. The scope banner above the views names the cohort and reports included,
+loaded and unresolved original records. **Clear cohort filter** removes only
+this filter. Existing node/link field rules, thresholds, timeline restrictions,
+selection and independent destination scopes are preserved. The existing
+**Reveal Everything** action also removes the shared cohort filter.
+
+The shared filter uses exact original IDs, retains only relationships whose
+endpoints remain in scope, and recalculates shared clusters within that scope.
+It follows applied cohort edits and survives session saves. Draft edits do not
+affect it. Deleting the cohort or losing its shared source keeps the filter
+active with no included records and an explicit unavailable notice; restore the
+definition or clear the filter. Clearing field filters does not clear the cohort
+filter. Epi Curve honors this shared cohort scope even without a destination
+scope. Analytical summaries and their exported scope include the cohort filter.
+
 Normal sessions retain versioned configuration, imported cohorts, saved baseline snapshots, comparison
 references, collapse/lock choices and member positions in
 session.state.analyticalHulls. Legacy sessions receive defaults. Live summaries
@@ -445,6 +588,35 @@ excluded from image capture.
 The member CSV provides one row per original membership, including loaded,
 included, selected and unresolved-reference status. Summary CSV/JSON also retain
 contributing current internal and external relationship IDs.
+
+Group, comparison, all-group, **Download displayed results (JSON)** and **Table
+CSV** exports share one active export and show collection progress in the workspace
+header, followed by **Preparing download** while the file is serialized in a
+background worker. The status remains visible when switching workspace tasks.
+**Cancel export** stops either phase immediately and discards the unfinished
+file. A new export can start after cancellation or failure; shared scientific
+assessments continue independently.
+
+Each export captures its requested groups, selection, configuration, scope and
+baseline when it starts. JSON includes `capturedAt` and `exportScope`; summary
+and member CSVs include `captured_at` and `export_scope`. Results JSON uses
+`exportScope: "results"`; table CSV uses `export_scope: "table"`, with the capture
+time and original table context also retained in its `context` column. Results
+JSON retains the clicked group-overview page, search and sort order, the selected
+group's displayed summary and every complete detailed plot table. Table CSV
+includes all rows, including rows on other table pages or beyond the chart's
+displayed chart page. These exports capture the displayed assessment state without
+waiting for later provider results. Changing inspection,
+comparison choices, selection or unapplied drafts while it runs does not change
+that snapshot. Applying analytical changes, replacing the session or closing the
+Analytical Hulls view interrupts the export and prevents its download.
+
+Completed, cancelled, interrupted and failed exports have distinct status
+messages. **Export complete** means the complete file was handed to the browser
+for downloading; the browser controls its final save location. Cancelled and
+interrupted exports do not download partial files. Dismiss clears the status and
+returns keyboard focus to the initiating download button or export menu, or the
+current task when that control is no longer visible.
 
 Reproducibility/reporting remains separate. The importer uses its existing
 id/name/nodeIds cohort structure. The controller reads existing investigation

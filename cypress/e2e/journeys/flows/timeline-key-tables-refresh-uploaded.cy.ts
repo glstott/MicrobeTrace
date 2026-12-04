@@ -12,7 +12,6 @@ import {
 } from '../../../support/journey-helpers';
 import {
   assertTableDatasetMatchesSession,
-  selectTableDataset,
 } from '../../../support/table-helpers';
 
 type WinWithMT = Window & {
@@ -166,7 +165,13 @@ describe('Journey Flow - Timeline key table refresh', () => {
     setTimelineDate(midCheckpoint.date);
 
     goToTableView();
-    selectTableDataset('Link');
+    cy.get('.table-wrapper #dataType [role="combobox"]').as('timelineTableDataset').click();
+    cy.get('@timelineTableDataset').should('have.attr', 'aria-expanded', 'true')
+      .invoke('attr', 'aria-controls').should('be.a', 'string').then((listId) => {
+        cy.get(`#${listId}`).contains('[role="option"]', /^Links$/).should('be.visible').click();
+      });
+    cy.get('@timelineTableDataset').should('have.attr', 'aria-expanded', 'false');
+    cy.get('body').find('.p-select-overlay:visible').should('have.length', 0);
     assertTableDatasetMatchesSession('Link');
 
     setTimelineField('None');

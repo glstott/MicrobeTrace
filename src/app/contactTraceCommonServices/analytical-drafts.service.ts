@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Subject } from 'rxjs';
-import type { CohortEditorDraft } from './analytical-cohorts.model';
+import type { CohortCreationMethod, CohortEditorDraft } from './analytical-cohorts.model';
+import type { CohortDateDraft } from './analytical-date-cohorts.model';
 import type { HullBaseline, HullConfig, HullState } from './analytical-hulls.model';
 
 export interface HullConfigurationDraft { config: HullConfig; customMetric: boolean; }
@@ -16,6 +17,8 @@ export class AnalyticalDraftsService {
   readonly reviewRequested = new Subject<'cohorts' | 'configuration'>();
   pending: { action: DraftAction } | null = null;
   newCohortName = '';
+  newCohortMethod: CohortCreationMethod = '';
+  newCohortDates?: CohortDateDraft;
   newBaselineName = '';
   baselineImport?: HullBaseline;
   baselineImportOwner?: HullState;
@@ -27,7 +30,7 @@ export class AnalyticalDraftsService {
   bindSession(owner: HullState): void {
     if (owner === this.owner) return;
     this.decide('cancel');
-    this.owner = owner; this.cohortDrafts.clear(); this.newCohortName = ''; this.newBaselineName = '';
+    this.owner = owner; this.cohortDrafts.clear(); this.newCohortName = ''; this.newCohortMethod = ''; this.newCohortDates = undefined; this.newBaselineName = '';
     this.baselineImport = undefined; this.baselineImportOwner = undefined; this.retainedConfiguration = undefined; this.editor = undefined;
   }
   configurationDraft(): HullConfigurationDraft | undefined {
@@ -41,11 +44,12 @@ export class AnalyticalDraftsService {
       this.editor = undefined;
     };
   }
-  get hasChanges(): boolean { return this.cohortDrafts.size > 0 || !!this.newCohortName.trim() || !!this.newBaselineName.trim()
+  get hasNewCohort(): boolean { return !!this.newCohortName.trim() || !!this.newCohortDates; }
+  get hasChanges(): boolean { return this.cohortDrafts.size > 0 || this.hasNewCohort || !!this.newBaselineName.trim()
     || !!this.baselineImport || !!this.configurationDraft(); }
   get description(): string {
     return [this.cohortDrafts.size ? this.cohortDrafts.size + ' unsaved cohort ' + (this.cohortDrafts.size === 1 ? 'draft' : 'drafts') : '',
-      this.newCohortName.trim() ? 'an uncreated cohort' : '', this.newBaselineName.trim() ? 'an uncaptured baseline name' : '',
+      this.hasNewCohort ? 'an uncreated cohort' : '', this.newBaselineName.trim() ? 'an uncaptured baseline name' : '',
       this.baselineImport ? 'a baseline import preview' : '', this.configurationDraft() ? 'unapplied summary settings' : ''].filter(Boolean).join(' and ');
   }
   request(action: DraftAction): Promise<boolean> {
@@ -61,7 +65,7 @@ export class AnalyticalDraftsService {
     this.pending = null; this.resolve = undefined;
     const allowed = decision === 'discard' && pending.action !== 'save' || decision === 'save' && pending.action === 'save';
     if (allowed && decision === 'discard') {
-      this.cohortDrafts.clear(); this.newCohortName = ''; this.newBaselineName = '';
+      this.cohortDrafts.clear(); this.newCohortName = ''; this.newCohortMethod = ''; this.newCohortDates = undefined; this.newBaselineName = '';
       this.baselineImport = undefined; this.baselineImportOwner = undefined; this.retainedConfiguration = undefined;
       if (this.editor?.owner === this.owner) this.editor.discard();
       this.discarded.next();
@@ -69,7 +73,7 @@ export class AnalyticalDraftsService {
     resolve?.(allowed); this.changes.next();
     if (decision === 'review') this.review();
   }
-  review(): void { this.reviewRequested.next(this.cohortDrafts.size || this.newCohortName.trim() ? 'cohorts' : 'configuration'); }
+  review(): void { this.reviewRequested.next(this.cohortDrafts.size || this.hasNewCohort ? 'cohorts' : 'configuration'); }
   beforeUnload(event: BeforeUnloadEvent): void {
     if (!this.hasChanges) return;
     event.preventDefault(); event.returnValue = '';

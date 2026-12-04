@@ -1,3 +1,7 @@
+<app-cohort-view-scope view="Epi Curve"></app-cohort-view-scope>
+@if (cohortInputScoped && SelectedDateFieldVariable === 'None' && (selectedGraphType === 'Single Date Field' || (SelectedDateFieldVariable2 === 'None' && SelectedDateFieldVariable3 === 'None'))) {
+  <p class="cohort-date-prompt">Choose a date field to plot this cohort. <button type="button" class="btn btn-link btn-sm" (click)="openSettings()">Epi Curve Settings</button></p>
+}
 <div #epiCurve id="epiCurve">
   <svg #epiCurveSVG id="epiCurveSVG"></svg>
 </div>

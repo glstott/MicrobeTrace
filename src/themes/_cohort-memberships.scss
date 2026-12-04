@@ -1,0 +1,34 @@
+.analytical-cohort-memberships {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: .25rem;
+  max-width: 100%;
+  vertical-align: middle;
+}
+.analytical-cohort-membership {
+  display: inline-flex;
+  align-items: baseline;
+  gap: .3rem;
+  padding: .1rem .4rem;
+  border: 1px solid #d5dce3;
+  border-radius: .25rem;
+  background: #f8f9fa;
+  color: #343a40;
+  font-size: .875em;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.analytical-cohort-membership-dot {
+  display: inline-block;
+  flex: 0 0 .5rem;
+  width: .5rem;
+  height: .5rem;
+  border-radius: 50%;
+}
+.analytical-cohort-tooltip {
+  display: flex;
+  flex-direction: column;
+  gap: .25rem;
+  margin-top: .5rem;
+}

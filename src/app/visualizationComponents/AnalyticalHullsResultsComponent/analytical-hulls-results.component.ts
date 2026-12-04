@@ -1,13 +1,14 @@
 import { CommonModule } from '@angular/common';
+import { CohortViewActionsComponent } from '../shared/cohort-view-controls.component';
 import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, ElementRef, Inject, OnDestroy, OnInit, ViewChild } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { BaseComponentDirective } from '@app/base-component.directive';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
-import { AnalyticalHullGroup, HullMetric, HullSummary, HullWorkspaceTask, hullMetricText } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { AnalyticalHullGroup, HullMetric, HullSelectionMode, HullSummary, HullWorkspaceTask, hullMetricText } from '@app/contactTraceCommonServices/analytical-hulls.model';
 import { buildHullResultPlots, HullResultPlot, HullResultRow } from '@app/contactTraceCommonServices/analytical-hulls-results.model';
 import { ComponentContainer } from 'golden-layout';
 import { Subscription } from 'rxjs';
-import { saveAs } from 'file-saver';
+import type { HullResultsExportSource } from '@app/contactTraceCommonServices/analytical-hulls-export.model';
 import { AnalyticalHullResultPlotComponent } from './analytical-hull-result-plot.component';
 import { AnalyticalHullInspectorComponent } from '../TwoDComponent/analytical-hull-inspector.component';
 import { HULL_OVERVIEW_COLUMNS, HullOverviewMetrics, HullOverviewSort, hullOverviewMetrics, sortHullOverview } from '@app/contactTraceCommonServices/analytical-hulls-overview.model';
@@ -15,7 +16,7 @@ import { HULL_OVERVIEW_COLUMNS, HullOverviewMetrics, HullOverviewSort, hullOverv
 @Component({
   selector: 'app-analytical-hulls-results', standalone: true,
   changeDetection: ChangeDetectionStrategy.Eager,
-  imports: [CommonModule, FormsModule, AnalyticalHullResultPlotComponent, AnalyticalHullInspectorComponent],
+  imports: [CommonModule, FormsModule, AnalyticalHullResultPlotComponent, AnalyticalHullInspectorComponent, CohortViewActionsComponent],
   templateUrl: './analytical-hulls-results.component.html', styleUrls: ['./analytical-hulls-results.component.scss'],
 })
 export class AnalyticalHullsResultsComponent extends BaseComponentDirective implements OnInit, AfterViewInit, OnDestroy {
@@ -36,6 +37,14 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
   metadata: Record<string, unknown> = {};
   catalogMetadata: Record<string, unknown> = {};
   selectionMessage = '';
+  selectionMode: HullSelectionMode = 'replace';
+  selectedRecordCount = 0;
+  readonly selectionDescriptions: Record<HullSelectionMode, string> = {
+    replace: 'Replace the shared selection with the original records matching a result.',
+    add: 'Add matching original records, preserving selected records elsewhere and outside the current filters.',
+    remove: 'Remove matching original records, preserving the rest of the shared selection.',
+    intersect: 'Keep only currently selected original records matching a result. This can leave no records selected.',
+  };
   readonly overviewColumns = HULL_OVERVIEW_COLUMNS;
   sortBy: HullOverviewSort = 'name';
   sortDirection: 'asc' | 'desc' = 'asc';
@@ -48,7 +57,8 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
   private rankingGeneration = 0;
   private rankingKey = '';
   private sortFocus?: HullOverviewSort;
-  private selectionNotice?: { groupId: string; plotId: string; field: string; rowIndex: number; ids: string[] };
+  private selectionNotice?: { groupId: string; plotId: string; field: string; rowIndex: number;
+    matchingIds: string[]; selectedIds: string[]; message: string };
   readonly metrics = [['size', 'Included size'], ['dates', 'Date range'], ['locations', 'Locations'],
     ['distance', 'Complete-pair median'], ['knownDistance', 'Available-pair median'], ['missingness', 'Missingness'],
     ['growthDated', 'Dated growth'], ['growthObserved', 'Newly observed'], ['qc', 'QC assessment']];
@@ -88,7 +98,8 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
     const request = this.hulls.takeWorkspaceRequest();
     if (!request) return;
     if (this.focusFrame !== undefined) cancelAnimationFrame(this.focusFrame);
-    if (request.review && (request.task === 'cohorts' || request.task === 'configuration')) this.inspector.reviewUnsavedChanges(request.task);
+    if (request.task === 'cohorts' && request.createFromSelection) this.inspector.createCohortFromSelection();
+    else if (request.review && (request.task === 'cohorts' || request.task === 'configuration')) this.inspector.reviewUnsavedChanges(request.task);
     else if (request.task === 'configuration') this.inspector.configureSection(request.section || 'identity');
     else if (request.task === 'groups') this.inspector.showGroups();
     else this.inspector.setTask(request.task);
@@ -176,6 +187,7 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
     }
     if (this.owner !== this.hulls.state) {
       this.owner = this.hulls.state; this.selectedGroupId = ''; this.inspectedId = ''; this.page = 0; this.plotKey = ''; this.selectionMessage = ''; this.selectionNotice = undefined;
+      this.selectionMode = 'replace';
     }
     const query = this.search.trim().toLocaleLowerCase();
     let ids = (this.scope === 'comparison' ? this.hulls.state.compared : this.hulls.groups.map(group => group.id))
@@ -239,24 +251,39 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
   selectMissing(row: HullResultRow): void { this.selectAssessment('missingness', row); }
   selectAssessment(plotId: string, row: HullResultRow): void {
     const group = this.group, plot = this.plots.find(plot => plot.id === plotId), rowIndex = plot?.rows.indexOf(row) ?? -1;
-    if (!group || !plot || rowIndex < 0 || !plot.action || this.summary?.revision !== this.hulls.context?.revision
+    if (!group || !plot || rowIndex < 0 || !plot.action || plot.action === 'inspect'
+      || row.value === null || !Number.isFinite(row.value) || row.value <= 0
+      || row.status === 'unavailable' || row.status === 'not-assessed' || this.summary?.revision !== this.hulls.context?.revision
       || this.summary?.groupId !== group.id) return;
     const included = new Set(group.includedIds), ids = [...new Set(row.affectedIds || [])]
       .filter(id => included.has(id) && this.hulls.nodes.has(id));
     if (!ids.length) return;
-    this.hulls.select({ ...group, includedIds: ids }, false, false);
-    this.selectionNotice = { groupId: group.id, plotId, field: row.label, rowIndex, ids }; this.updateSelectionMessage();
+    const before = new Set(this.hulls.selectedOriginalIds());
+    this.hulls.selectRecords(ids, this.selectionMode);
+    const selectedIds = this.hulls.selectedOriginalIds(), after = new Set(selectedIds);
+    const added = selectedIds.filter(id => !before.has(id)).length, removed = [...before].filter(id => !after.has(id)).length;
+    const records = (count: number) => count + ' original ' + (count === 1 ? 'record' : 'records');
+    const source = (plotId === 'missingness' ? ' missing ' : ' from ') + row.label;
+    const total = records(selectedIds.length) + ' selected across views.';
+    const message = this.selectionMode === 'replace' ? records(selectedIds.length) + source + ' selected across views.'
+      : this.selectionMode === 'add' ? 'Added ' + records(added) + source + '. ' + total
+      : this.selectionMode === 'remove' ? 'Removed ' + records(removed) + source + '. ' + total
+      : 'Kept ' + records(selectedIds.length) + ' matching ' + row.label + '. Removed ' + removed + ' from the selection. ' + total;
+    this.selectionNotice = { groupId: group.id, plotId, field: row.label, rowIndex, matchingIds: ids, selectedIds, message };
+    this.updateSelectionMessage();
   }
   private updateSelectionMessage(): void {
+    const selectedIds = this.hulls.selectedOriginalIds(), selected = new Set(selectedIds);
+    this.selectedRecordCount = selectedIds.length;
     const notice = this.selectionNotice;
     const row = notice ? this.plots.find(plot => plot.id === notice.plotId)?.rows[notice.rowIndex] : undefined;
     const affected = new Set(row?.affectedIds || []);
-    if (!notice || row?.label !== notice.field || notice.groupId !== this.group?.id || !notice.ids.length
-      || notice.ids.some(id => !affected.has(id) || !this.hulls.nodes.get(id)?.selected)) {
+    if (!notice || row?.label !== notice.field || notice.groupId !== this.group?.id
+      || notice.matchingIds.length !== affected.size || notice.matchingIds.some(id => !affected.has(id))
+      || notice.selectedIds.length !== selected.size || notice.selectedIds.some(id => !selected.has(id))) {
       this.selectionMessage = ''; this.selectionNotice = undefined; return;
     }
-    this.selectionMessage = notice.ids.length + ' original ' + (notice.ids.length === 1 ? 'record' : 'records')
-      + (notice.plotId === 'missingness' ? ' missing ' : ' from ') + notice.field + ' selected across views.';
+    this.selectionMessage = notice.message;
   }
   openSettings(section = 'identity'): void {
     this.hulls.openWorkspace(section === 'groups' || section === 'cohorts' ? { task: section } : { task: 'configuration', section });
@@ -265,12 +292,15 @@ export class AnalyticalHullsResultsComponent extends BaseComponentDirective impl
   status(metric: HullMetric): string {
     return ({ available: 'Available', partial: 'Partial coverage', unavailable: 'Unavailable', 'not-assessed': 'Not assessed' })[metric.status];
   }
-  exportResults(): void {
-    if (this.ranking || this.rankingError) return;
-    const report = { ...this.metadata, baseline: this.hulls.context?.baseline, exportedAt: new Date().toISOString(), groupTable: { scope: this.scope, search: this.search,
+  async exportResults(): Promise<void> {
+    if (this.disposed || !this.inspector || this.ranking || this.rankingError) return;
+    const report = { ...this.metadata, baseline: this.hulls.context?.baseline, groupTable: { scope: this.scope, search: this.search,
       page: this.page + 1, totalGroups: this.count, sortBy: this.sortBy, sortDirection: this.sortDirection, rows: this.catalog.rows }, summary: this.summary,
       plots: this.plots, note: 'Group-size rows reflect the displayed page; each detailed plot contains its complete data table.' };
-    saveAs(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }), 'analytical-hulls-results.json');
+    await this.inspector.exportResultsData({ kind: 'results', report });
+  }
+  async exportTable(source: Extract<HullResultsExportSource, { kind: 'table' }>): Promise<void> {
+    if (!this.disposed) await this.inspector?.exportResultsData(source);
   }
   ngOnDestroy(): void {
     this.stopRanking();

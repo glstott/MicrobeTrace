@@ -3,8 +3,9 @@ import { buildVisibleClusterSummary } from './threshold-analysis';
 /** Serializable contracts shared by hull consumers, optional analyses, and reports. */
 export type HullStatus = 'available' | 'partial' | 'unavailable' | 'not-assessed';
 export type HullWorkspaceTask = 'results' | 'groups' | 'cohorts' | 'configuration';
-export interface HullWorkspaceRequest { task: HullWorkspaceTask; section?: string; review?: boolean; }
+export interface HullWorkspaceRequest { task: HullWorkspaceTask; section?: string; review?: boolean; createFromSelection?: boolean; }
 export type HullUnit = 'records' | 'sequences' | 'specimens' | 'cases';
+export type HullSelectionMode = 'replace' | 'add' | 'remove' | 'intersect';
 export interface HullMetric {
   status: HullStatus;
   value?: any;
@@ -37,7 +38,15 @@ export interface HullQualityConfig {
   minimumSequenceLength: number;
   maximumAmbiguityPercent: number | null;
 }
-export interface HullCohort { id: string; name: string; nodeIds: string[]; }
+export interface HullCohortDateRange { start: string; end: string; }
+export interface HullCohortDateCriteria {
+  version: 1;
+  policy: 'calendar-utc-v2';
+  field: string;
+  scope: 'loaded' | 'included';
+  ranges: HullCohortDateRange[];
+}
+export interface HullCohort { id: string; name: string; nodeIds: string[]; dateCriteria?: HullCohortDateCriteria; }
 export interface HullBaseline {
   id: string;
   name: string;
@@ -99,6 +108,7 @@ export interface AnalyticalHullGroup {
   color: string;
   sourceId?: string;
 }
+export type HullCohortMembership = Readonly<Pick<AnalyticalHullGroup, 'id' | 'label' | 'color'>>;
 export interface HullAnalysisContext {
   revision: string;
   /** All loaded distance inputs, independent of current analytical/display filters. */
@@ -298,7 +308,14 @@ export function normalizeHullState(input: any, widgets: any = {}): HullState {
   rows.forEach((row, index) => {
     try {
       if (cohortIds.get(row?.id)! > 1) throw new Error('Duplicate cohort ID; conflicting definitions were not applied.');
-      cohorts.push(validateHullCohorts([row])[0]);
+      // A damaged optional recipe must not discard a usable membership snapshot.
+      const { dateCriteria, ...snapshot } = row;
+      const cohort = validateHullCohorts([snapshot])[0];
+      if (dateCriteria !== undefined) {
+        try { cohort.dateCriteria = validateHullCohortDates(dateCriteria); }
+        catch (error) { invalid('cohorts[' + index + '].dateCriteria', (error as Error).message); }
+      }
+      cohorts.push(cohort);
     } catch (error) { invalid('cohorts[' + index + ']', (error as Error).message); }
   });
   const baselines: HullBaseline[] = [];
@@ -379,8 +396,30 @@ export function validateHullCohorts(value: any): HullCohort[] {
     ids.add(row.id);
     if (row.nodeIds.some(id => !['string', 'number'].includes(typeof id) || String(id).trim() === ''))
       throw new Error('Member IDs must be nonblank original node IDs.');
-    return { id: row.id, name: row.name.trim(), nodeIds: Array.from(new Set(row.nodeIds.map(String))) };
+    return { id: row.id, name: row.name.trim(), nodeIds: Array.from(new Set(row.nodeIds.map(String))) as string[],
+      ...(row.dateCriteria === undefined ? {} : { dateCriteria: validateHullCohortDates(row.dateCriteria) }) };
   });
+}
+
+/** Date criteria describe an explicit refresh; nodeIds remain the saved membership. */
+export function validateHullCohortDates(value: any): HullCohortDateCriteria {
+  if (value?.version !== 1 || value.policy !== 'calendar-utc-v2' || typeof value.field !== 'string' || !value.field.trim()
+    || !['loaded', 'included'].includes(value.scope) || !Array.isArray(value.ranges) || !value.ranges.length)
+    throw new Error('Date criteria need a date field, matching scope, and at least one date or range (calendar-utc-v2, version 1).');
+  const ranges: HullCohortDateRange[] = value.ranges.map(range => {
+    const valid = (day: any) => typeof day === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(day) && !!parseExactHullDate(day);
+    if (!valid(range?.start) || !valid(range?.end) || range.start > range.end)
+      throw new Error('Date ranges require valid inclusive YYYY-MM-DD bounds, with the start on or before the end.');
+    return { start: range.start, end: range.end };
+  }).sort((a, b) => a.start.localeCompare(b.start) || a.end.localeCompare(b.end));
+  const merged: HullCohortDateRange[] = [];
+  ranges.forEach(range => {
+    const last = merged[merged.length - 1];
+    if (last && Date.parse(range.start + 'T00:00:00Z') - Date.parse(last.end + 'T00:00:00Z') <= 86400000) {
+      if (range.end > last.end) last.end = range.end;
+    } else merged.push({ ...range });
+  });
+  return { version: 1, policy: 'calendar-utc-v2', field: value.field, scope: value.scope, ranges: merged };
 }
 export function hullCohortsFromCsv(rows: Record<string, any>[]): HullCohort[] {
   const groups = new Map<string, HullCohort>();
@@ -500,7 +539,10 @@ export function parseExactHullDate(value: any): ParsedHullDate | null {
   if (value instanceof Date) return Number.isFinite(value.getTime())
     ? { iso: value.toISOString(), time: value.getTime(), dateOnly: false, assumedUtc: false } : null;
   if (typeof value !== 'string') return null;
-  const text = value.trim();
+  // CSV dynamic typing creates Date objects; the import sanitizer serializes them
+  // as JSON string literals. Accept that exact stored representation too.
+  const stored = value.trim();
+  const text = /^"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z"$/.test(stored) ? stored.slice(1, -1) : stored;
   let year: string, month: string, date: string, suffix: string, monthFirst = false;
   const yearFirst = /^(\d{4})([-/])(\d{1,2})\2(\d{1,2})(.*)$/.exec(text);
   const slash = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/.exec(text);

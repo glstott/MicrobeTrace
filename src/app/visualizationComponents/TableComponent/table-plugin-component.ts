@@ -26,6 +26,10 @@
   import { Subject, takeUntil } from 'rxjs';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanitization';
+import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
+import { hullNodeId } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { CohortViewScopeService } from '@app/contactTraceCommonServices/cohort-view-scope.service';
+import { buildVisibleClusterSummary } from '@app/contactTraceCommonServices/threshold-analysis';
   
   /**
    * @title Complex Example
@@ -42,6 +46,10 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
     implements OnInit, OnDestroy, MicobeTraceNextPluginEvents {
     @Output() DisplayGlobalSettingsDialogEvent = new EventEmitter();
     private destroy$ = new Subject<void>();
+    private cohortMembershipRevision = -1;
+    private cohortScopeResizeTimer?: ReturnType<typeof setTimeout>;
+    private nodeRowIds = new WeakMap<object, string>();
+    cohortColumnField = '__analytical_cohorts';
   
     viewActive = true;
     SelectedTableExportFilenameVariable = '';
@@ -145,7 +153,9 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
       private cdref: ChangeDetectorRef,
       private eventManager: EventManager,
       private commonService: CommonService,
-      private store: CommonStoreService
+      private store: CommonStoreService,
+      public hulls: AnalyticalHullsService,
+      public cohortViews: CohortViewScopeService = new CohortViewScopeService(hulls)
     ) {
       super(elRef.nativeElement);
   
@@ -154,6 +164,16 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
     }
   
     ngOnInit() {
+      this.hulls.initialize();
+      this.cohortViews.initialize();
+      this.cohortViews.changes.pipe(takeUntil(this.destroy$)).subscribe(view => {
+        if (view !== 'Table') return;
+        this.createTable(this.dataSetViewSelected);
+        if (this.cohortScopeResizeTimer) clearTimeout(this.cohortScopeResizeTimer);
+        this.cohortScopeResizeTimer = setTimeout(() => this.goldenLayoutComponentResize(), 0);
+      });
+      this.cohortMembershipRevision = this.hulls.cohortMembershipRevision;
+      this.hulls.changes.pipe(takeUntil(this.destroy$)).subscribe(() => this.refreshCohortMemberships());
       this.dataSetView = [];
       this.dataSetView.push({ label: 'Nodes', value: 'Node' });
       this.dataSetView.push({ label: 'Links', value: 'Link' });
@@ -453,11 +473,15 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
       this.dataSetViewSelected =
         type.charAt(0).toUpperCase() + type.slice(1);
       this.TableType = type;
+      const scopedNodes = this.cohortViews.nodes('Table', this.commonService.getVisibleNodes());
+      const scopedLinks = this.cohortViews.links('Table', this.commonService.getVisibleLinksForCurrentTimeline());
       const sourceData = type === 'node'
-        ? this.visuals.tableComp.commonService.getVisibleNodes()
+        ? scopedNodes
         : type === 'link'
-          ? this.visuals.tableComp.commonService.getVisibleLinksForCurrentTimeline()
-          : this.visuals.tableComp.commonService.session.data.clusters.filter((cluster) => cluster.visible);
+          ? scopedLinks
+          : this.cohortViews.scope('Table')
+            ? buildVisibleClusterSummary(scopedNodes, scopedLinks, this.commonService.session.style.widgets['link-sort-variable']).clusters
+            : this.visuals.tableComp.commonService.session.data.clusters.filter((cluster) => cluster.visible);
   
       // checks if data for tableData exists in TableDatas, if not, creates a new TableData object and adds it to TableDatas
       let tableData: TableData | undefined = this.TableDatas.find(
@@ -517,7 +541,7 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
           };
   
           const foundAvailableColumn = tableData.availableColumns.find(
-            (x) => x.label === column.header
+            (x) => x.label === column.header && x.value.derived !== 'analytical-cohorts'
           );
   
           if (foundAvailableColumn) {
@@ -538,10 +562,12 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
           .filter((curVal, index) => index <= 5)
           .map((x) => x.value);
       }
+      // A derived column belongs to this view, never to imported node fields or records.
+      if (type === 'node') this.addCohortColumn(tableData);
   
       tableData.tableColumns.forEach((x) => {
         const c = tableData.availableColumns.find(
-          (y) => y.value.header === x.header
+          (y) => y.value.field === x.field
         ).value;
         x.filterValue = c.filterValue;
         x.filterType = c.filterType;
@@ -574,6 +600,10 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
          * This key is **never** shown as a column.
          * -----------------------------------------------------------------*/
         nrow[this._original_index_key] = tableData.data.length;
+        if (type === 'node') {
+          this.nodeRowIds.set(nrow, hullNodeId(d));
+          nrow[this.cohortColumnField] = this.cohortMembershipText(nrow);
+        }
         tableData.data.push(nrow);
       });
   
@@ -598,6 +628,40 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
   
       //set selected nodes
       this.visuals.tableComp.setSelectedNodes();
+      this.goldenLayoutComponentResize();
+    }
+
+    private addCohortColumn(tableData: TableData): void {
+      const fields: string[] = this.commonService.session.data.nodeFields;
+      this.cohortColumnField = '__analytical_cohorts';
+      while (fields.includes(this.cohortColumnField)) this.cohortColumnField += '_';
+      const header = tableData.availableColumns.some(column => column.label.toLowerCase() === 'cohorts'
+        && column.value.derived !== 'analytical-cohorts') ? 'Cohorts (Analytical Hulls)' : 'Cohorts';
+      const saved = tableData.tableColumns.find(column => column.derived === 'analytical-cohorts');
+      const column = { ...saved, field: this.cohortColumnField, header, derived: 'analytical-cohorts',
+        filterValue: saved?.filterValue ?? '', filterType: saved?.filterType ?? 'contains' };
+      const available = tableData.availableColumns.find(option => option.value.derived === 'analytical-cohorts');
+      if (available) { available.label = header; available.value = column; }
+      else tableData.availableColumns.push({ label: header, value: column });
+      if (saved) tableData.tableColumns = tableData.tableColumns.map(value => value === saved ? column : value);
+    }
+
+    cohortsForRow(row: object) { return this.hulls.cohortsForRecord(this.nodeRowIds.get(row) || ''); }
+    private cohortMembershipText(row: object): string { return this.cohortsForRow(row).map(cohort => cohort.label).join('\n'); }
+    private refreshCohortMemberships(): void {
+      if (this.cohortMembershipRevision === this.hulls.cohortMembershipRevision) return;
+      this.cohortMembershipRevision = this.hulls.cohortMembershipRevision;
+      const nodes = this.TableDatas.find(table => table.tableType === 'node');
+      if (!nodes) return;
+      nodes.data.forEach(row => row[this.cohortColumnField] = this.cohortMembershipText(row));
+      nodes.data = [...nodes.data];
+      if (this.TableType === 'node' && this.dataTable) {
+        this.dataTable.value = nodes.data;
+        const column = nodes.availableColumns.find(option => option.value.derived === 'analytical-cohorts')?.value;
+        if (column?.filterValue) this.onTableFilter(column);
+        if (this.dataTable.sortField === this.cohortColumnField) this.dataTable.sortSingle();
+      }
+      this.cdref.markForCheck();
     }
 
     private shouldFormatFieldForDisplay(
@@ -812,8 +876,9 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
     onRecallSession() {}
   
     goldenLayoutComponentResize() {
+      const scopeHeight = this.rootHtmlElement.querySelector('app-cohort-view-scope')?.getBoundingClientRect().height || 0;
       this.scrollHeight =
-        ($('tableComponent').height() - 70 - 60 - 10) + 'px';
+        Math.max(40, $('tableComponent').height() - 70 - 60 - 10 - scopeHeight) + 'px';
       let width = $('tableComponent').width() - 23 + 'px';
       this.tableStyle = {
         width: width,
@@ -826,6 +891,7 @@ import { sanitizeExportCell } from '@app/contactTraceCommonServices/export-sanit
      * Called before the component is destroyed; it saves tableColumns for each node, link, and cluster in commonService.session.data
      */
     ngOnDestroy(): void {
+      if (this.cohortScopeResizeTimer) clearTimeout(this.cohortScopeResizeTimer);
       let foundTableData = this.TableDatas.find((x) => x.tableType === 'node');
       if (foundTableData) {
         this.visuals.tableComp.commonService.session.data.nodeTableColumns =

@@ -1,5 +1,5 @@
 /// <reference types="cypress" />
-import { openHullWorkspace, leaveHullWorkspace, waitForHullNetwork as ready, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
+import { hullField, openHullWorkspace, leaveHullWorkspace, waitForHullNetwork as ready, hullResults, hullGroups, hullComparison, hullConfiguration, cohortCreate, cohortImport, cohortEdit, cohortLibrary, hullAction, hullExport } from '../../../support/analytical-hulls-helpers';
 import { saveSessionFromFileMenu, waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
 
@@ -8,9 +8,8 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
     const panel = '[data-testid="hull-inspector"]';
     const openGroups = () => {
       openHullWorkspace();
-      cy.get(panel).should('have.attr', 'aria-label', 'Analytical Hulls');
-      cy.get(panel).find('h2').scrollIntoView({ offset: { top: -100, left: 0 } })
-        .should('be.visible').and('have.text', 'Analytical Hulls');
+      cy.get(panel).should('be.visible').and('have.attr', 'aria-label', 'Analytical Hulls');
+      cy.get(panel).find('h2').should('have.text', 'Analytical Hulls');
       hullGroups();
     };
     const configuration = '[data-testid="hull-configuration"]';
@@ -59,14 +58,14 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.window().then((win: any) => {
         const applied = win.commonService.visuals.microbeTrace.hulls.state.config.dateField;
         const selected = applied === 'Date' ? '' : 'Date';
-        cy.get('#hull-date-field').select(selected);
+        hullField('hull-date-field', selected);
         cy.get('[data-testid="hull-setup-status"]').should('contain.text', 'Draft setup')
           .and('contain.text', 'Dates: ' + (selected || 'No date field chosen'));
         cy.window().should((current: any) => expect(current.commonService.visuals.microbeTrace.hulls.state.config.dateField).to.equal(applied));
         cy.get(panel).contains('button', 'Discard changes').click();
         cy.get('[data-testid="hull-setup-status"]').should('contain.text', 'Applied setup')
           .and('contain.text', 'Dates: ' + (applied || 'No date field chosen'));
-        cy.get('#hull-date-field').select(selected);
+        hullField('hull-date-field', selected);
         cy.get('[data-testid="hull-apply-configuration"]').click();
         cy.get('[data-testid="hull-setup-status"]').should('contain.text', 'Applied setup')
           .and('contain.text', 'Dates: ' + (selected || 'No date field chosen'));
@@ -114,7 +113,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.get('#cohort-name').should('have.value', 'Study draft');
       cy.get('#cohort-member-ids').should('have.value', 'A\nC');
       cy.get('[data-testid="cohort-draft-status"]').should('contain.text', '2 unsaved cohort drafts');
-      cohortCreate();
+      cohortCreate('group');
       cy.get(manager).contains('button', 'Copy inspected group').click();
       cohortEdit('study');
       cy.get('#cohort-name').should('have.value', 'Study draft');
@@ -220,11 +219,11 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.get(preview).should('contain.text', 'Choose an ID field for cases');
       cy.get('[data-testid="hull-apply-configuration"]').should('be.disabled');
       hullConfiguration('Counting and identity');
-      cy.get(configuration).contains('.form-group', 'cases ID field').find('select').select('Case ID');
+      hullField('hull-entity-id-field', 'Case ID');
       hullConfiguration('Dates');
-      cy.get(configuration).contains('.form-group', 'Date field').find('select').select('Date');
+      hullField('hull-date-field', 'Date');
       hullConfiguration('Geography');
-      cy.get(configuration).contains('.form-group', 'Location field').find('select').select('Location');
+      hullField('hull-location-field', 'Location');
       hullConfiguration('Growth and surveillance');
       cy.get(configuration).contains('.form-group', 'Growth reference date').find('input').type('2026-01-10').blur();
       hullConfiguration('Growth and surveillance');
@@ -267,7 +266,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.get('[data-testid="hull-recovery"]').scrollIntoView().should('be.visible').and('contain.text', 'Valid settings and cohorts were kept');
       cy.get('[data-testid="hull-scope-details"]').should('contain.text', '14 calendar days');
       cohortLibrary();
-      cy.get('[data-testid="cohort-manager"]').should('contain.text', '3 local cohorts saved');
+      cy.get('[aria-label="Saved cohorts"] tbody tr').should('have.length', 3);
       cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json', {});
       cy.get('[data-testid="hull-recovery"]').contains('button', 'Download recovery data').click();
       cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json').should((capture: any) => {
@@ -287,7 +286,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       waitForProcessingDialogToClear(); ready(); openGroups();
       cy.get('[data-testid="hull-recovery"]').should('be.visible');
       cohortLibrary();
-      cy.get('[data-testid="cohort-manager"]').should('contain.text', '3 local cohorts saved');
+      cy.get('[aria-label="Saved cohorts"] tbody tr').should('have.length', 3);
     });
     it('preserves an unsupported saved version without applying its cohort definitions', () => {
       cy.window().then((win: any) => {
@@ -315,7 +314,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       });
       hullConfiguration();
       hullConfiguration('Dates');
-      cy.get('#hull-date-field').select('Date');
+      hullField('hull-date-field', 'Date');
       hullConfiguration('Dates');
       cy.get('[data-testid="hull-date-policy"] button').focus();
       cy.get('.p-tooltip[role="tooltip"]').should('be.visible').and('contain.text', 'without a timezone use UTC automatically');
@@ -404,7 +403,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       hullConfiguration('Counting and identity');
       cy.get(configuration).contains('.form-group', 'Counting unit').find('select').select('cases');
       hullConfiguration('Counting and identity');
-      cy.get(configuration).contains('.form-group', 'cases ID field').find('select').select('Case ID');
+      hullField('hull-entity-id-field', 'Case ID');
       cy.get('[data-testid="hull-apply-configuration"]').click();
       hullAction('Select included').click();
       hullGroups();

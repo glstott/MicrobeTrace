@@ -1,9 +1,10 @@
 :host { display: block; min-width: 0; }
-.result-card { height: 100%; border: 1px solid var(--p-content-border-color, #dce3eb); border-radius: var(--p-border-radius-sm, 4px); padding: 1rem; background: var(--p-content-background, white); }
+.result-card { height: 100%; border: 1px solid var(--p-content-border-color, #dce3eb); border-radius: var(--p-border-radius-sm, 4px); padding: .75rem; background: var(--p-content-background, white); }
 header, .actions, .pages { display: flex; align-items: center; justify-content: space-between; gap: .5rem; flex-wrap: wrap; }
-h3 { font-size: 1rem; margin: 0; }
+h3 { font-size: 1rem; font-weight: 600; margin: 0; }
 .note { color: var(--p-text-muted-color, #61718b); font-size: .875rem; margin: .65rem 0; overflow-wrap: anywhere; }
 svg { display: block; width: 100%; height: auto; }
+svg:focus-visible, .page-range:focus-visible, h3:focus-visible { outline: 2px solid var(--p-primary-color, #007baf); outline-offset: 2px; }
 .plot-row.actionable { cursor: pointer; }
 .plot-row.actionable:hover .bar-value { filter: brightness(.88); }
 .plot-row.actionable:hover .row-label { text-decoration: underline; }

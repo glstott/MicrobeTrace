@@ -1,0 +1,71 @@
+<section aria-label="Choose cohort dates">
+  <div class="form-group row">
+    <label class="col-5" [for]="idPrefix + '-field'">Date field</label>
+    <div class="col-7"><app-analytical-field-select [inputId]="idPrefix + '-field'" label="Cohort date field" purpose="date" clearLabel="Choose a date field"
+      [fields]="fields" [value]="draft.field" (valueChange)="change({ field: $event })"></app-analytical-field-select></div>
+  </div>
+  <div class="form-group row">
+    <div class="col-5"><label [for]="idPrefix + '-scope'">Match records from</label><app-analytical-help label="date cohort scope" text="All loaded records includes records outside current filters. Current filters only captures the records included now. Both save fixed member IDs; later data or filter changes do not update the cohort automatically."></app-analytical-help></div>
+    <div class="col-7"><select class="form-control form-control-sm" [id]="idPrefix + '-scope'" [ngModel]="draft.scope" (ngModelChange)="change({ scope: $event })">
+      <option value="loaded">All loaded records</option><option value="included">Current filters only</option>
+    </select></div>
+  </div>
+  <p-accordion [(value)]="sections" [multiple]="true">
+    <p-accordion-panel value="ranges"><p-accordion-header>Date ranges</p-accordion-header><p-accordion-content>
+      <div class="form-group row">
+        <div class="col-5"><label [for]="idPrefix + '-start'">Start date</label><app-analytical-help label="date range bounds" text="Both start and end dates are included. Add as many ranges as needed; overlapping dates count once. Ranges and individual dates combine into one selection."></app-analytical-help></div>
+        <div class="col-7"><input type="date" class="form-control form-control-sm" [id]="idPrefix + '-start'" [ngModel]="draft.start" (ngModelChange)="change({ start: $event })"></div>
+      </div>
+      <div class="form-group row">
+        <label class="col-5" [for]="idPrefix + '-end'">End date</label>
+        <div class="col-7"><input type="date" class="form-control form-control-sm" [id]="idPrefix + '-end'" [ngModel]="draft.end" (ngModelChange)="change({ end: $event })"></div>
+      </div>
+      @if (rangeError) { <p role="alert" class="error alert alert-danger py-2">{{ rangeError }}</p> }
+      <div class="actions">
+        <button type="button" class="btn btn-light btn-sm" (click)="addRange()" [disabled]="!draft.start || !draft.end">Add range</button>
+        @if (draft.start || draft.end) { <button type="button" class="btn btn-link btn-sm" (click)="change({ start: '', end: '' })">Clear pending range</button> }
+      </div>
+    </p-accordion-content></p-accordion-panel>
+    <p-accordion-panel value="dates"><p-accordion-header>Available dates</p-accordion-header><p-accordion-content>
+      <div class="form-group row">
+        <div class="col-5"><label [for]="idPrefix + '-unit'">Choose dates by</label><app-analytical-help label="calendar date selection" text="Weeks run Monday–Sunday. Choosing a week or month includes its full calendar range; a dash marks a partly selected period. Dates are saved as a fixed membership snapshot when you create or update the cohort."></app-analytical-help></div>
+        <div class="col-7"><select class="form-control form-control-sm" [id]="idPrefix + '-unit'" [(ngModel)]="dateUnit" (ngModelChange)="filter(true)">
+          <option value="day">Individual dates</option><option value="week">Weeks (Monday–Sunday)</option><option value="month">Months</option>
+        </select></div>
+      </div>
+      <div class="form-group row">
+        <label class="col-5" [for]="idPrefix + '-search'">Find dates</label>
+        <div class="col-7"><input type="search" class="form-control form-control-sm" [id]="idPrefix + '-search'" [(ngModel)]="search" (ngModelChange)="filter(true)" placeholder="YYYY-MM-DD or part of a date"></div>
+      </div>
+      <p class="hint">Record counts: {{ draft.scope === 'loaded' ? 'all loaded records' : 'current filters only' }}.</p>
+      <div class="actions">
+        <button type="button" class="btn btn-light btn-sm" [disabled]="!canSelectMatching" (click)="selectMatching()">Select matching {{ choiceLabel }} ({{ dates.length }})</button>
+        <app-analytical-help label="selecting matching dates" text="Adds every search match across all pages. Previously selected dates stay selected, including dates hidden by the search. Weeks and months add their full calendar ranges."></app-analytical-help>
+      </div>
+      <table class="table table-sm date-table"><caption class="sr-only">Available cohort dates</caption>
+        <thead><tr><th scope="col">Include {{ dateUnit === 'day' ? 'date' : dateUnit }}</th><th scope="col">Records</th></tr></thead>
+        <tbody>@for (date of visibleDates; track date.start) {
+          <tr><td><label class="date-option"><input type="checkbox" [checked]="selected(date)" [indeterminate]="partlySelected(date)" (change)="toggle(date)">{{ date.label }}</label></td><td>{{ draft.scope === 'loaded' ? date.loaded : date.included }}</td></tr>
+        } @empty { <tr><td colspan="2">No matching dates.</td></tr> }</tbody>
+      </table>
+      @if (dates.length > pageSize) {
+        <nav class="date-pages" aria-label="Available date pages"><button type="button" class="btn btn-light btn-sm" [disabled]="page === 0" (click)="changePage(-1)">Previous dates</button><span>{{ page * pageSize + 1 }}–{{ page * pageSize + visibleDates.length }} of {{ dates.length }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="(page + 1) * pageSize >= dates.length" (click)="changePage(1)">Next dates</button></nav>
+      }
+    </p-accordion-content></p-accordion-panel>
+  </p-accordion>
+  <div class="section-heading"><h4>Selected dates</h4><div class="actions"><button type="button" class="btn btn-link btn-sm" [disabled]="!draft.ranges.length" (click)="clearSelected()">Clear selected dates</button><app-analytical-help label="selected cohort dates" text="Remove a range to exclude it, or uncheck a date, week or month to remove that period. Clear selected dates removes all added selections, including hidden dates; pending range inputs remain available. Date-only values keep their calendar day. Timestamps use UTC automatically."></app-analytical-help></div></div>
+  @if (draft.ranges.length) {
+    <table class="table table-sm date-table" aria-label="Selected cohort dates"><thead><tr><th scope="col">Start</th><th scope="col">End</th><th scope="col"><span class="sr-only">Action</span></th></tr></thead>
+      <tbody>@for (range of draft.ranges; track range.start; let i = $index) {
+        <tr><td>{{ range.start }}</td><td>{{ range.end }}</td><td><button type="button" class="btn btn-link btn-sm" (click)="removeRange(i)" [attr.aria-label]="'Remove ' + range.start + (range.start === range.end ? '' : ' through ' + range.end)">Remove</button></td></tr>
+      }</tbody>
+    </table>
+  } @else { <p class="hint">No dates selected.</p> }
+  <section class="preview" aria-label="Date cohort preview" aria-live="polite" data-testid="cohort-date-preview">
+    <div class="section-heading"><h4>Membership preview</h4><app-analytical-help label="date membership preview" text="Counts use original records in the chosen matching scope. Records with missing or unreadable dates are excluded. Creating a cohort saves a fixed snapshot of these matching records."></app-analytical-help></div>
+    <p><strong>{{ preview.ids.length }} matching records</strong> · {{ draft.scope === 'loaded' ? 'All loaded records' : 'Current filters only' }}</p>
+    <p class="coverage">{{ preview.included }} currently included · {{ preview.outside }} outside current filters@if (preview.excludedByScope) { · {{ preview.excludedByScope }} additional matches excluded by filters }</p>
+    <p class="coverage">Missing dates: {{ preview.missing }} · Unreadable dates: {{ preview.unreadable }}@if (preview.assumedUtc) { · {{ preview.assumedUtc }} timestamps interpreted as UTC }</p>
+    @if (preview.error) { <p class="hint">{{ preview.error }}</p> }
+  </section>
+</section>

@@ -1,6 +1,7 @@
 ﻿import { ChangeDetectionStrategy, Component, OnInit, Injector, ViewChild, ViewChildren, AfterViewInit, ComponentRef, ViewContainerRef, QueryList, ElementRef, Output, EventEmitter, ChangeDetectorRef, OnDestroy, ViewEncapsulation, Renderer2 } from '@angular/core';
 import { CommonService } from './contactTraceCommonServices/common.service';
 import { AnalyticalHullsService } from './contactTraceCommonServices/analytical-hulls.service';
+import { CohortViewScopeService } from './contactTraceCommonServices/cohort-view-scope.service';
 import { AnalyticalDraftsService } from './contactTraceCommonServices/analytical-drafts.service';
 import { AnalyticalHullInspectorComponent } from './visualizationComponents/TwoDComponent/analytical-hull-inspector.component';
 import { AnalyticalHullsResultsComponent } from './visualizationComponents/AnalyticalHullsResultsComponent/analytical-hulls-results.component';
@@ -549,7 +550,8 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
         private colorAssignmentService: ColorAssignmentService,
         private analyticsService: AnalyticsService,
         public hulls: AnalyticalHullsService,
-        public analyticalDrafts: AnalyticalDraftsService
+        public analyticalDrafts: AnalyticalDraftsService,
+        private cohortViews: CohortViewScopeService
     ) {
 
 
@@ -587,6 +589,11 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
 
     ngOnInit() {
         this.hulls.initialize();
+        this.cohortViews.initialize();
+        this.draftSubscriptions.add(this.cohortViews.openRequested.subscribe(view => {
+            this.Viewclick(view);
+            if (view === 'Epi Curve') this.commonService.visuals.epiCurve?.applyCohortScope();
+        }));
         this.draftSubscriptions.add(this.analyticalDrafts.changes.subscribe(() => this.cdref.markForCheck()));
         this.draftSubscriptions.add(this.analyticalDrafts.reviewRequested.subscribe(target => {
             this.displayStashDialog = false;
@@ -4953,6 +4960,7 @@ ${warnings.join('\n')}`,
         this.commonService.GlobalSettingsModel.SelectedClusterMinimumSizeVariable = 1;
         this.commonService.session.style.widgets["cluster-minimum-size"] = 1;
         this._lastClusterMinimum = 1;
+        this.commonService.setCohortFilter(undefined, false);
         this.commonService.clearNetworkSubsetFilter(false);
         this.loadNetworkSubsetFilterSettings();
         $("#filtering-wrapper").slideDown();

@@ -1,5 +1,7 @@
 import { Component, ElementRef, EventEmitter, ChangeDetectorRef, Inject, OnInit, Output, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonService } from '../../contactTraceCommonServices/common.service';
+import { CohortViewScopeService } from '@app/contactTraceCommonServices/cohort-view-scope.service';
+import { HostBinding } from '@angular/core';
 import { BaseComponentDirective } from '@app/base-component.directive';
 import { MicobeTraceNextPluginEvents } from '@app/helperClasses/interfaces';
 import { ComponentContainer } from 'golden-layout';
@@ -37,6 +39,7 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
   @Output() DisplayGlobalSettingsDialogEvent = new EventEmitter();
   private destroy$ = new Subject<void>();
   private isDestroyed = false;
+  private cohortScopeRefreshTimer?: ReturnType<typeof setTimeout>;
   @ViewChild('epiCurve') epiCurveElement: ElementRef;
   @ViewChild('epiCurveSVG') epiCurveSVGElement: ElementRef;
   viewActive: boolean = true;
@@ -107,7 +110,8 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
     elRef: ElementRef,
     private cdref: ChangeDetectorRef,
     private store: CommonStoreService,
-    private exportService: ExportService) {
+    private exportService: ExportService,
+    public cohortViews: CohortViewScopeService) {
 
       super(elRef.nativeElement);
       this.visuals = commonService.visuals;
@@ -142,12 +146,19 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
   }
 
   ngOnInit() {
+    this.cohortViews.initialize();
+    this.cohortViews.changes.pipe(takeUntil(this.destroy$)).subscribe(view => {
+      if (view !== 'Epi Curve') return;
+      this.cdref.markForCheck();
+      if (this.cohortScopeRefreshTimer) clearTimeout(this.cohortScopeRefreshTimer);
+      this.cohortScopeRefreshTimer = setTimeout(() => this.onFilterDataChange(), 0);
+    });
 
     // populate this.twoD.FieldList with [None, ...nodeFields]
     this.updateFieldLists();
 
     this.tickInterval = 1;
-    this.updateSettingsRows();    
+    this.updateSettingsRows(!this.cohortInputScoped);
 
     this.store.clusterUpdate$.pipe(takeUntil(this.destroy$)).subscribe(() => {
       if (this.selectedGraphType == "Single Date Field" && (this.widgets['epiCurve-stackColorBy'] == 'cluster' || (this.widgets['epiCurve-stackColorBy'] == 'Node Color' && this.widgets['node-color-variable'] == 'cluster'))) {
@@ -157,6 +168,7 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
  }
   
   ngOnDestroy(): void {
+    if (this.cohortScopeRefreshTimer) clearTimeout(this.cohortScopeRefreshTimer);
     this.isDestroyed = true;
     this.destroy$.next();
     this.destroy$.complete();
@@ -240,7 +252,20 @@ export class TimelineComponent extends BaseComponentDirective implements OnInit,
 /**
  * Clears previous histogram/epi curve and creates a new one; calls refreshMulti if needed
  */
+get cohortScoped(): boolean { return !!this.cohortViews.scope('Epi Curve'); }
+@HostBinding('class.cohort-scoped') get cohortInputScoped(): boolean { return this.cohortScoped || !!this.commonService.isCohortFilterActive?.(); }
+private cohortNodes(): any[] {
+  return this.cohortViews.nodes('Epi Curve', this.cohortInputScoped ? this.commonService.getVisibleNodes() : this.commonService.session.data.nodes);
+}
+public applyCohortScope(): void {
+  const field = this.cohortViews.suggestedDateField('Epi Curve');
+  if (field && (!this.SelectedDateFieldVariable || this.SelectedDateFieldVariable === 'None')) {
+    this.SelectedDateFieldVariable = field; this.widgets['epiCurve-date-fields'][0] = field;
+  }
+  this.onFilterDataChange();
+}
 public refresh(): void {
+  if (this.cohortInputScoped && !this.cohortNodes().length) { this.vnodes = []; $('#epiCurveSVG').empty(); return; }
   if (this.selectedGraphType=='Multi: Overlay' || this.selectedGraphType=='Multi: Side by Side') {
     this.refreshMulti();
     return;
@@ -259,6 +284,7 @@ public refresh(): void {
 
   const field = this.SelectedDateFieldVariable;
   let times = this.getTimes([field]);
+  if (!times.length) return;
 
   // updates this.timeDomainStart and this.timeDomainInterval and returns the bin interval
   let binInterval = this.calculateBinInterval(times);
@@ -364,6 +390,7 @@ public refresh(): void {
  * Calls refresh() instead if needed
  */
 private refreshMulti(): void {
+  if (this.cohortInputScoped && !this.cohortNodes().length) { this.vnodes = []; $('#epiCurveSVG').empty(); return; }
   if (this.selectedGraphType=='Single Date Field') {
     this.refresh();
     return;
@@ -394,6 +421,7 @@ private refreshMulti(): void {
   }
   // current implementation of times is only used to calculate min and max time of all data given when setting up x axis and bins; there isn't a current need to link times by datapoint with times
   let times = this.getTimes(fields);
+  if (!times.length) return;
 
   // updates this.timeDomainStart and this.timeDomainInterval and returns the bin interval
   let binInterval = this.calculateBinInterval(times);
@@ -497,7 +525,7 @@ private refreshMulti(): void {
  */
 updateLocalColorMap() {
   let nodeColorTableKeys = [];
-  this.commonService.session.data.nodes.forEach((node) => {
+  this.cohortNodes().forEach((node) => {
     if (!node.visible) return;
     if (!nodeColorTableKeys.some(value => value == node[this.widgets['epiCurve-stackColorBy']])) {
       nodeColorTableKeys.push(node[this.widgets['epiCurve-stackColorBy']])
@@ -595,7 +623,7 @@ private initializeCustomStackOrder(reset = false) {
   }
 
   const keys = this.getCurrentStackKeys(colorVariable);
-  this.vnodes = JSON.parse(JSON.stringify(this.commonService.session.data.nodes));
+  this.vnodes = JSON.parse(JSON.stringify(this.cohortNodes()));
   const orderedKeys = this.getCustomOrderedStackKeys(keys, colorVariable, reset);
   this.setStackOrderItemsFromInternalOrder(orderedKeys);
 }
@@ -686,7 +714,7 @@ private getCurrentStackKeys(colorVariable) {
   }
 
   let keys = [];
-  this.commonService.session.data.nodes.forEach((node) => {
+  this.cohortNodes().forEach((node) => {
     if (!node.visible) return;
     if (!keys.some(value => value == node[colorVariable])) {
       keys.push(node[colorVariable])
@@ -708,10 +736,11 @@ private hasValidStackDate(node) {
 updateSizes() {
   this.updateBottomMargin();
   const wrapper = $(this.epiCurveElement.nativeElement).parent();
-  $('#epiCurve').height(wrapper.height() - 50);
+  const scopeHeight = this.rootHtmlElement.querySelector('app-cohort-view-scope')?.getBoundingClientRect().height || 0;
+  $('#epiCurve').height(wrapper.height() - 50 - scopeHeight);
   this.width = wrapper.width() - this.margin.left - this.margin.right;
   // height represents the height of y axis
-  this.height = wrapper.height() - this.margin.top - this.margin.bottom - 50;
+  this.height = wrapper.height() - this.margin.top - this.margin.bottom - 50 - scopeHeight;
   this.middle = this.height / 2;
 }
 
@@ -727,10 +756,12 @@ private updateBottomMargin() {
 
 getTimes(fields) {
   let times = [];
-  this.vnodes = JSON.parse(JSON.stringify(this.commonService.session.data.nodes));
+  const scoped = this.cohortInputScoped;
+  this.vnodes = JSON.parse(JSON.stringify(this.cohortNodes()));
   this.vnodes.forEach(d => {
     fields.forEach(field => {
-      const time = moment(d[field as string]); // Cast 'field' as string
+      const value = d[field as string];
+      const time = scoped && (value == null || value === '') ? moment.invalid() : moment(value);
       if (time.isValid()) {
         d[field as string] = time.toDate();
         times.push(d[field as string]); // Cast 'field' as string
@@ -740,7 +771,7 @@ getTimes(fields) {
     })
   });
 
-  if (times.length < 2) {
+  if (times.length < 2 && !scoped) {
     times = [new Date(2000, 1, 1), new Date()];
   }
   return times;
@@ -1016,6 +1047,8 @@ private setupEventListeners(): void {
 calculateBinInterval(times) {
   let minTime = Math.min(...times);
   let maxTime = Math.max(...times);
+  // A one-record cohort still needs a nonzero plotting interval.
+  if (this.cohortInputScoped && maxTime === minTime) maxTime = +d3.timeDay.offset(new Date(maxTime), 1);
 
   if (this.widgets['epiCurve-binSize'] == 'Day') {
     //@ts-ignore
@@ -1185,8 +1218,8 @@ onBinSizeChange() {
   this.refresh();
 }
 
-updateSettingsRows() {
-  this.ShowEpiSettingsPane = true;
+updateSettingsRows(showSettings = true) {
+  if (showSettings) this.ShowEpiSettingsPane = true;
   setTimeout(() => {
     if (this.selectedGraphType == 'Multi: Overlay' || this.selectedGraphType == 'Multi: Side by Side') {
       $('#useNodeColorRow').slideUp();
@@ -1632,7 +1665,7 @@ onLoadNewData() {
   this.widgets = this.commonService.session.style.widgets;
   this.setDefaultsWidgets();
   this.updateFieldLists();
-  this.updateSettingsRows();
+  this.updateSettingsRows(!this.cohortInputScoped);
 
   if (!this.epiCurveElement?.nativeElement || !this.epiCurveSVGElement?.nativeElement) {
     setTimeout(() => {

@@ -1,6 +1,6 @@
 import { AnalyticalHullsService } from './analytical-hulls.service';
 import { CommonStoreService } from './common-store.services';
-import { HullProvider, normalizeHullState } from './analytical-hulls.model';
+import { HullProvider, HullSelectionMode, normalizeHullState } from './analytical-hulls.model';
 import { fakeAsync, tick } from '@angular/core/testing';
 
 describe('analytical hull state transitions', () => {
@@ -20,6 +20,85 @@ describe('analytical hull state transitions', () => {
     return service.groups.find(g => g.label === 'G')!;
   };
   afterEach(() => service?.ngOnDestroy());
+  const selectionCases: { mode: HullSelectionMode; before: string[]; after: string[] }[] = [
+    { mode: 'replace', before: ['A', 'C'], after: ['B'] },
+    { mode: 'add', before: ['A', 'C'], after: ['A', 'B', 'C'] },
+    { mode: 'remove', before: ['A', 'B', 'C'], after: ['A', 'C'] },
+    { mode: 'intersect', before: ['B', 'C'], after: ['B'] },
+    { mode: 'intersect', before: ['A', 'C'], after: [] },
+  ];
+  selectionCases.forEach(({ mode, before, after }) => it('combines shared original selections with ' + mode + ' to yield ' + after.join(','), () => {
+    setup(); common.session.data.nodes[2].visible = false; service.sync();
+    common.session.data.nodeFilteredValues = common.session.data.nodes.map(node => ({ ...node }));
+    service.selectRecords(before);
+    const selection = jasmine.createSpy('renderer selection'), changed = jasmine.createSpy('shared selection event');
+    const detach = service.attach({ redraw: () => {}, selection, focus: () => {}, position: () => undefined, updatePosition: () => {} });
+    const context = service.context;
+    window.addEventListener('node-selected', changed);
+    try {
+      service.selectRecords(['B', 'B', 'not loaded'], mode);
+      expect(service.selectedOriginalIds()).toEqual(after);
+      expect(common.session.data.nodeFilteredValues.filter(node => node.selected).map(node => node.id)).toEqual(after);
+      expect(selection).toHaveBeenCalledOnceWith(new Set(after)); expect(changed).toHaveBeenCalledTimes(1);
+      expect(service.context).toBe(context);
+    } finally { window.removeEventListener('node-selected', changed); detach(); }
+  }));
+  it('combines selections after 2D is closed and preserves group add/replace behavior', () => {
+    const group = setup();
+    const detach = service.attach({ redraw: () => {}, selection: () => {}, focus: () => {}, position: () => undefined, updatePosition: () => {} }); detach();
+    service.selectRecords(['C']); service.select(group, true, false);
+    expect(service.selectedOriginalIds()).toEqual(['A', 'B', 'C']);
+    service.selectRecords(['A'], 'remove'); expect(service.selectedOriginalIds()).toEqual(['B', 'C']);
+    service.selectRecords(['B'], 'intersect'); expect(service.selectedOriginalIds()).toEqual(['B']);
+    service.select(group, false, false); expect(service.selectedOriginalIds()).toEqual(['A', 'B']);
+  });
+  it('indexes all saved overlapping memberships by exact original ID regardless of filters or drafts', () => {
+    setup();
+    service.createLocalCohort('First', ['A', 'B', 'not loaded']);
+    service.createLocalCohort('Second', ['A']);
+    const names = (id: string) => service.cohortsForRecord(id).map(cohort => cohort.label);
+    expect(names('A')).toEqual(['First', 'Second']); expect(names('B')).toEqual(['First']);
+    expect(names('C')).toEqual([]); expect(names(' A')).toEqual([]); expect(names('not loaded')).toEqual([]);
+    const revision = service.cohortMembershipRevision, original = service.cohortsForRecord('A');
+    common.session.data.nodes[0].visible = false; common.session.data.nodes[0].selected = true;
+    service.drafts.newCohortName = 'Unapplied'; service.sync();
+    expect(names('A')).toEqual(['First', 'Second']); expect(service.cohortMembershipRevision).toBe(revision);
+    expect(service.cohortsForRecord('A')).toBe(original);
+    service.cohortsForRecord('A').forEach(cohort => expect(cohort.color).toBe(service.byId.get(cohort.id).color));
+    expect(common.session.data.nodes[0].Cohorts).toBeUndefined();
+  });
+  it('refreshes record labels after rename, membership edits, deletion, undo and session replacement', () => {
+    setup(); const id = service.createLocalCohort('Before', ['A']);
+    const before = service.state.cohorts.find(cohort => cohort.id === id);
+    service.updateLocalCohort({ ...before, name: 'After', nodeIds: ['B'] }, before);
+    expect(service.cohortsForRecord('A')).toEqual([]);
+    expect(service.cohortsForRecord('B').map(cohort => cohort.label)).toEqual(['After']);
+    service.deleteLocalCohort(service.state.cohorts[0]); expect(service.cohortsForRecord('B')).toEqual([]);
+    service.undoCohortChange(); expect(service.cohortsForRecord('B').map(cohort => cohort.label)).toEqual(['After']);
+    common.session.state.analyticalHulls = normalizeHullState(null); service.sync();
+    expect(service.cohortsForRecord('B')).toEqual([]);
+  });
+  it('includes shared investigation cohorts even when their names match a local cohort', () => {
+    setup(); service.createLocalCohort('Same name', ['A']);
+    common.session.investigation = { cohorts: [{ id: 'external', name: 'Same name', nodeIds: ['A'] }] };
+    service.sync(); const memberships = service.cohortsForRecord('A');
+    expect(memberships.map(cohort => cohort.label)).toEqual(['Same name', 'Same name']);
+    expect(new Set(memberships.map(cohort => cohort.id)).size).toBe(2);
+  });
+  it('opens the selection cohort form without changing selection, saved cohorts, or retained drafts', () => {
+    setup(); const requested = jasmine.createSpy('workspace requested'); service.workspaceRequested.subscribe(requested);
+    expect(service.openSelectionCohort()).toBeFalse(); expect(requested).not.toHaveBeenCalled();
+    common.session.data.nodes[0].selected = true;
+    common.session.data.nodes[2].selected = true; common.session.data.nodes[2].visible = false;
+    service.drafts.newCohortName = 'Retained name';
+    const saved = JSON.stringify(service.state.cohorts);
+    expect(service.openSelectionCohort()).toBeTrue();
+    expect(service.takeWorkspaceRequest()).toEqual({ task: 'cohorts', createFromSelection: true });
+    expect(service.selectedOriginalIds()).toEqual(['A', 'C']);
+    expect(service.context.includedIds.has('C')).toBeFalse();
+    expect(service.drafts.newCohortName).toBe('Retained name'); expect(JSON.stringify(service.state.cohorts)).toBe(saved);
+    expect(requested).toHaveBeenCalledTimes(1);
+  });
   it('captures all loaded original IDs, persists snapshots and invalidates newly observed counts on edits', () => {
     const group = setup(); common.session.data.nodes[2].visible = false; service.sync();
     const baseline = service.captureBaseline('Investigation start');

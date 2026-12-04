@@ -1,5 +1,6 @@
 import { createNetworkCytoscapeStyles } from '../shared/network-cytoscape-styles';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
+import { appendCohortMemberships } from './cohort-memberships.component';
 import { hullNodeId, normalizeHullCategory } from '@app/contactTraceCommonServices/analytical-hulls.model';
 import { CytoscapeHullOverlayAdapter } from './cytoscape-hull-overlay.adapter';
 import { setNetworkNeighborHover } from '../shared/network-neighbor-hover';
@@ -977,7 +978,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
     Node2DNetworkExportDialogSettings: DialogSettings = new DialogSettings('#network-settings-pane', false);
 
     ContextSelectedNodeAttributes: { attribute: string, value: string }[] = [];
+    attributeNodeId = '';
     private contextMenuNodeId: string | null = null;
+    cohortSelectionAvailable = false;
 
     // TODO see if needed after transition to cytoscape
     // zoomScaleExtent: [number, number] = [0.005, 5]; // Minimum zoom of 0.1 and maximum zoom of 2
@@ -5120,6 +5123,10 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
         }
         this.hideContextMenu()
     }
+    saveSelectionAsCohort(): void {
+        this.hideContextMenu();
+        this.hulls.openSelectionCohort();
+    }
 
     /**
      * Upon right clicking a node, d, the context menu will appear, which allows the user to option to copy id, copy sequence, or view attributes
@@ -5136,6 +5143,9 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
 
         const nodeId = (d?._id ?? d?.id ?? node?.id?.()) as string;
         this.contextMenuNodeId = nodeId || null;
+        this.hulls.sync();
+        this.cohortSelectionAvailable = this.hulls.selectedOriginalIds().length > 0;
+        this.cdref.detectChanges();
         // if (node && node.select) {
         //     node.select();
         // }
@@ -5199,6 +5209,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
         }
 
         const excludedKeys = new Set(['_id', 'seq', 'data', 'hasDistance', 'x', 'y', 'vx', 'vy', 'selected', 'nodeSize', 'visible', 'index']);
+        this.hulls.sync();
+        this.attributeNodeId = hullNodeId(node);
         this.ContextSelectedNodeAttributes = Object.keys(node)
             .filter(key => !excludedKeys.has(key) && !key.startsWith('_'))
             .sort((a, b) => {
@@ -5357,6 +5369,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
             .style('z-index', 1000)
             .transition().duration(100)
             .style('opacity', 1);
+        if (!d.isCollapsedAggregate) appendCohortMemberships(tooltipElement, this.hulls.cohortsForRecord(hullNodeId(d)));
     }
 
     /**

@@ -1,4 +1,19 @@
 // Use the same Bootstrap controls and PrimeNG tokens as neighboring settings.
+@mixin view-tool {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  background: var(--p-content-background, white);
+  box-shadow: 2px 2px 2px rgba(0, 0, 0, .2);
+  &:hover:not(:disabled) { background: #eef2f6; }
+  &:focus-visible { outline: 2px solid #005daa; outline-offset: 2px; }
+  i::before { font-weight: 800; }
+}
+
 @mixin settings {
   :host { display: block; min-width: 0; color: var(--p-text-color); }
   h2 { font-size: 1.125rem; }
@@ -14,6 +29,9 @@
   .panel-heading app-analytical-help, .section-heading app-analytical-help { margin-left: 0; }
   p-accordion { display: block; margin-bottom: 1rem; }
   .form-group { margin-bottom: 1rem; }
+  .form-group.row { margin-left: 0; margin-right: 0; }
+  .form-group.row > :first-child { padding-left: 0; }
+  .form-group.row > :last-child { padding-right: 0; }
   .form-group > div.col-5 { display: flex; align-items: center; gap: .25rem; }
   .form-group > div.col-5 label { flex: 1; min-width: 0; }
   .form-group > div.col-5 app-analytical-help { flex-shrink: 0; margin-left: 0; }
@@ -46,5 +64,10 @@
     color: var(--p-highlight-color);
     background: var(--p-highlight-background);
     border-color: var(--p-primary-color);
+  }
+  @container analytical-workspace (max-width: 480px) {
+    .form-group.row { display: flex; flex-direction: column; gap: .35rem; }
+    .form-group.row > .col-5, .form-group.row > .col-7 { width: 100%; max-width: 100%; flex: none; padding: 0; }
+    .form-group.row label { margin-bottom: 0; }
   }
 }

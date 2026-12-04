@@ -1,7 +1,8 @@
 /// <reference types="cypress" />
-import { openHullWorkspace, leaveHullWorkspace, hullResults, hullConfiguration, hullGroups, cohortCreate, cohortEdit } from '../../../support/analytical-hulls-helpers';
+import { hullField, openHullWorkspace, leaveHullWorkspace, hullResults, hullConfiguration, hullGroups, cohortCreate, cohortEdit } from '../../../support/analytical-hulls-helpers';
 import { waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 import * as Papa from 'papaparse';
+import { prepareDownload } from '../../../support/download-helpers';
 
 (['sigma', 'cytoscape-canvas'] as const).forEach(renderer => {
   describe('Analytical Hulls workspace — ' + renderer, () => {
@@ -14,8 +15,8 @@ import * as Papa from 'papaparse';
       ]);
       cy.get('#launch').should('not.be.disabled').click(); waitForProcessingDialogToClear();
       openHullWorkspace();
-      hullConfiguration('Dates'); cy.get('#hull-date-field').select('Date');
-      hullConfiguration('Geography'); cy.get('#hull-location-field').select('Location');
+      hullConfiguration('Dates'); hullField('hull-date-field', 'Date');
+      hullConfiguration('Geography'); hullField('hull-location-field', 'Location');
       hullConfiguration('Missingness'); cy.get('[aria-label="Missingness fields"]').contains('label', /^Exposure$/).find('input').check();
       cy.get('[data-testid="hull-apply-configuration"]').click();
       hullGroups(); cy.get('#hull-group-by').select('Category');
@@ -33,11 +34,14 @@ import * as Papa from 'papaparse';
         .contains('button', 'Select missing').click();
       cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['C', 'D']));
       cy.get(results).should('contain.text', '2 original records missing Exposure selected across views');
+      prepareDownload('analytical-hulls-missingness.csv');
       cy.get('[data-testid="hull-result-missingness"]').contains('button', 'Table CSV').click();
       cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-missingness.csv').should('contain', 'Exposure,2,4,50%');
+      prepareDownload('analytical-hulls-dates.svg');
       cy.get('[data-testid="hull-result-dates"]').contains('button', 'Plot SVG').click();
       cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-dates.svg').should('contain', '<svg').and('contain', 'Date distribution');
-      cy.get(results).contains('button', 'Download displayed results (JSON)').click();
+      prepareDownload('analytical-hulls-results.json');
+      cy.get(results).find('button[aria-label="Download displayed results (JSON)"]').click();
       cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json').should((report: any) => {
         expect(report.summary.metrics.distance.value).to.equal(2.5);
         expect(report.plots.find((plot: any) => plot.id === 'dates').rows.reduce((sum: number, row: any) => sum + row.value, 0)).to.equal(2);
@@ -53,7 +57,7 @@ import * as Papa from 'papaparse';
         common.visuals.microbeTrace.hulls.configure();
       });
       cy.get('[data-testid="hull-result-dates"]').contains('button', 'Configure date distribution').click();
-      cy.get('#hull-date-field').select('Collection Date');
+      hullField('hull-date-field', 'Collection Date');
       cy.get('[data-testid="hull-configuration-preview"]').should('contain.text', '3/4 exact');
       cy.get('[data-testid="hull-apply-configuration"]').click(); hullResults();
       cy.get('[data-testid="hull-result-dates"]').should('contain.text', '3/4 records have exact dates')
@@ -87,6 +91,80 @@ import * as Papa from 'papaparse';
       cy.get('.lm_tab[title="2D Network"] .lm_close_tab').click();
       cy.get('[data-testid="hull-result-locations"] svg [role=button]').filter('[aria-label*="composition: X."]').focus().trigger('keydown', { key: ' ' });
       selected(['A', 'B']); cy.get(results).should('contain.text', '2 original records from X selected across views');
+    });
+    it('combines result selections across plots and groups with table and keyboard actions, including with 2D closed', () => {
+      const selected = (ids: string[]) => cy.window().should((win: any) =>
+        expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds().sort()).to.deep.equal(ids));
+      const dates = '[data-testid="hull-result-dates"]';
+      const day = (value: string) => cy.get(dates + ' svg [role=button]').filter('[aria-label*="' + value + '"]');
+      cy.get('#hull-result-selection-mode').should('have.value', 'replace');
+      cy.get('[data-testid="hull-result-locations"] svg [role=button]').filter('[aria-label*="composition: Y."]').click(); selected(['C', 'D']);
+      cy.window().then((win: any) => win.commonService.visuals.microbeTrace.hulls.createLocalCohort('Pair', ['A', 'B']));
+      cy.get('[data-testid="hull-result-sizes"] svg [role=button]').filter('[aria-label^="Inspect group Pair."]').click(); selected(['C', 'D']);
+      cy.get('#hull-result-selection-mode').select('add');
+      day('2026-01-01').click(); selected(['A', 'C', 'D']);
+      day('2026-01-10').focus().trigger('keydown', { key: ' ' }); selected(['A', 'B', 'C', 'D']);
+      cy.get('[data-testid="hull-result-selection"]').should('contain.text', '4 original records selected across views');
+      cy.get('#hull-result-selection-mode').select('remove');
+      day('2026-01-01').focus().trigger('keydown', { key: 'Enter' }); selected(['B', 'C', 'D']);
+      cy.get('#hull-result-selection-mode').select('intersect');
+      cy.get(dates + ' details').should('have.prop', 'open', true);
+      cy.get(dates).contains('tbody tr', '2026-01-10').contains('button', 'Keep matching').click(); selected(['B']);
+      day('2026-01-01').focus().trigger('keydown', { key: ' ' }); selected([]);
+      cy.get(dates + ' .feedback').should('contain.text', 'Kept 0 original records');
+      cy.get('[data-testid="hull-result-selection"]').should('contain.text', '0 original records selected across views');
+      cy.get('#hull-result-selection-mode').select('replace'); day('2026-01-01').click(); selected(['A']);
+      cy.get('#hull-result-selection-mode').select('add'); day('2026-01-10').click(); selected(['A', 'B']);
+      cy.get('.lm_tab[title="2D Network"] .lm_close_tab').click();
+      cy.get('#hull-result-selection-mode').select('remove');
+      day('2026-01-01').focus().trigger('keydown', { key: ' ' }); selected(['B']);
+      cy.focused().should('have.attr', 'aria-label').and('contain', 'Remove original records');
+      cy.get(dates + ' .feedback').should('contain.text', 'Removed 1 original record');
+    });
+    it('keeps paged charts and tables aligned, supports keyboard paging and exports the displayed SVG range', () => {
+      cy.window().then((win: any) => {
+        const common = win.commonService, dates = ['2026-01-01', '2026-01-28', '2026-01-14', '2026-01-07'];
+        common.session.data.nodes.forEach((node: any, index: number) => {
+          node.Location = Array.from({ length: 25 }, (_, i) => 'Place ' + String(i + 1).padStart(2, '0'));
+          node.Date = dates[index];
+        });
+        common.visuals.microbeTrace.hulls.configure();
+      });
+      const locations = '[data-testid="hull-result-locations"]', dates = '[data-testid="hull-result-dates"]';
+      cy.get(locations + ' [role=status]').should('contain.text', 'Rows 1–12 of 25');
+      cy.get(locations + ' svg [tabindex="0"]').focus().trigger('keydown', { key: 'PageDown' });
+      cy.get(locations + ' [role=status]').should('contain.text', 'Rows 13–24 of 25').and('contain.text', 'Page 2 of 3');
+      cy.focused().should('have.attr', 'aria-label').and('contain', 'Place 13');
+      cy.get(locations + ' tbody th').first().should('have.text', 'Place 13');
+      cy.get(locations + ' svg .row-label').first().should(label => expect(label[0].lastChild.textContent).to.equal('Place 13'));
+      cy.focused().trigger('keydown', { key: 'End' });
+      cy.focused().should('have.attr', 'aria-label').and('contain', 'Place 24');
+      cy.focused().trigger('keydown', { key: ' ' });
+      cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['A', 'B', 'C', 'D']));
+      prepareDownload('analytical-hulls-locations.svg');
+      cy.get(locations).contains('button', 'Plot SVG').click();
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-locations.svg').should((text: string) => {
+        const svg = new DOMParser().parseFromString(text, 'image/svg+xml');
+        expect(svg.querySelector('desc').textContent).to.contain('Rows 13–24 of 25');
+        expect([...svg.querySelectorAll('.row-label')].map(row => row.lastChild.textContent)).to.deep.equal(
+          Array.from({ length: 12 }, (_, i) => 'Place ' + (i + 13)));
+      });
+      prepareDownload('analytical-hulls-locations.csv');
+      cy.get(locations).contains('button', 'Table CSV').click();
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-locations.csv').should((text: string) => {
+        const rows = Papa.parse<Record<string, string>>(text, { header: true, skipEmptyLines: true }).data;
+        expect(rows).to.have.length(25); expect(rows[0].label).to.equal('Place 01'); expect(rows[24].label).to.equal('Place 25');
+      });
+      cy.get(locations + ' svg [tabindex="0"]').focus().trigger('keydown', { key: 'PageDown' });
+      cy.get(locations + ' [role=status]').should('contain.text', 'Rows 25–25 of 25');
+      cy.focused().should('have.attr', 'aria-label').and('contain', 'Place 25');
+      cy.get(locations + ' tbody tr').should('have.length', 1);
+      cy.get(dates + ' svg [tabindex="0"]').focus().trigger('keydown', { key: 'PageDown' });
+      cy.get(dates + ' [role=status]').should('contain.text', 'Intervals 13–24 of 28');
+      cy.get(dates + ' tbody tr').should('have.length', 12);
+      cy.focused().should('have.attr', 'aria-label').and('contain', '2026-01-14');
+      cy.focused().trigger('keydown', { key: 'Enter' });
+      cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['C']));
     });
     it('sorts assessment results with coverage, preserves inspection and exports an unresolved first row', () => {
       const overview = '[data-testid="hull-results-overview"]';
@@ -122,6 +200,7 @@ import * as Papa from 'papaparse';
       cy.get('.group-results h2').should('have.text', 'Alpha');
       cy.get('#hull-results-order').select('asc'); expectOrder(['Alpha', 'Gamma', 'Beta', '0 Previous group']);
       cy.get('#hull-results-sort').select('name'); expectOrder(['0 Previous group', 'Alpha', 'Beta', 'Gamma']);
+      prepareDownload('analytical-hulls-sizes.csv');
       cy.get('[data-testid="hull-result-sizes"]').contains('button', 'Table CSV').click();
       cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-sizes.csv').should((text: string) => {
         const rows = Papa.parse<Record<string, string>>(text, { header: true }).data;
@@ -133,7 +212,8 @@ import * as Papa from 'papaparse';
         expect(Number(rows[1].qc_assessed)).to.be.lessThan(Number(rows[1].qc_eligible));
         expect(JSON.parse(rows[1].context)).to.include({ sortBy: 'name', sortDirection: 'asc', groups: 'comparison' });
       });
-      cy.get(results).contains('button', 'Download displayed results (JSON)').click();
+      prepareDownload('analytical-hulls-results.json');
+      cy.get(results).find('button[aria-label="Download displayed results (JSON)"]').click();
       cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json').should((report: any) => {
         expect(report.groupTable).to.include({ sortBy: 'name', sortDirection: 'asc', scope: 'comparison', totalGroups: 4 });
         expect(report.groupTable.rows[1].id).to.equal(alphaId);
@@ -168,7 +248,7 @@ import * as Papa from 'papaparse';
     });
     it('keeps drafts separate and updates the plots after applying or filtering', () => {
       cy.get('[data-testid="hull-result-dates"]').contains('button', 'Configure date distribution').click();
-      cy.get('#hull-date-field').select('');
+      hullField('hull-date-field', '');
       hullResults();
       cy.get(results).should('contain.text', 'Unapplied configuration');
       cy.get('[data-testid="hull-result-dates"]').find('svg').should('have.length', 1);
@@ -198,10 +278,10 @@ import * as Papa from 'papaparse';
       cy.get('[data-testid="app-global-settings-button"]').click();
       cy.get('#global-settings-modal').contains('.nav-link', 'Analytical Hulls').should('not.exist');
       cy.closeGlobalSettings();
-      cohortCreate(); cy.get('#cohort-new-name').type('Saved cohort');
+      cohortCreate('group'); cy.get('#cohort-new-name').type('Saved cohort');
       cy.get('[data-testid="cohort-manager"]').contains('button', 'Copy inspected group').click();
       cy.get('#cohort-name').clear().type('Retained draft');
-      hullConfiguration('Dates'); cy.get('#hull-date-field').select('');
+      hullConfiguration('Dates'); hullField('hull-date-field', '');
       cy.window().then((win: any) => cy.wrap(win.commonService.visuals.microbeTrace.hulls.state.cohorts[0].id).as('cohortId'));
       cy.get('.lm_tab[title="Analytical Hulls"] .lm_close_tab').click(); cy.get(results).should('not.exist');
       cy.window().should((win: any) => {
@@ -210,7 +290,7 @@ import * as Papa from 'papaparse';
         expect(h.state.cohorts[0].name).to.equal('Saved cohort'); expect([...h.cohortDrafts.values()][0].name).to.equal('Retained draft');
         expect(win.commonService.normalizeViewName('Analytical Hulls Results')).to.equal('Analytical Hulls');
       });
-      openHullWorkspace('configuration'); hullConfiguration('Dates'); cy.get('#hull-date-field').should('have.value', '');
+      openHullWorkspace('configuration'); hullConfiguration('Dates'); cy.get('#hull-date-field').invoke('text').should(text => expect(text.trim()).to.equal('Not configured'));
       cy.get('[data-testid="hull-inspector"]').contains('button', 'Discard changes').click();
       cy.get('@cohortId').then(id => { cohortEdit(String(id)); cy.get('#cohort-name').should('have.value', 'Retained draft'); });
       cy.get('[data-testid="cohort-manager"]').contains('button', 'Discard cohort draft').click();

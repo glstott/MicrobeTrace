@@ -603,12 +603,17 @@
   <button type="button" id="copyID" class="dropdown-item" (click)="copyID()">Copy ID</button>
   <button type="button" id="copySeq" class="dropdown-item" (click)="copySeq()" disabled>Copy Sequence</button>
   <button type="button" id="viewAttributes" class="dropdown-item" (click)="viewSelectedNodeAttributes()">View Attributes</button>
+  <button type="button" class="dropdown-item" data-testid="twod-save-selection-cohort" [disabled]="!cohortSelectionAvailable" (click)="saveSelectionAsCohort()">Save selection as cohort</button>
 </div>
 
 
 <p-dialog id="network-attribute-table-wrapper" [(visible)]="ShowNetworkAttributes" header="Node Attributes" [style]="{'width': '40vw', 'max-height': '60vw'}" >
   <div class="col-12" style="width:100%;">
     <table id="network-attribute-table" style="width:100%">
+      <tr data-testid="record-cohort-memberships">
+        <th scope="row">Cohorts</th>
+        <td><app-cohort-memberships [memberships]="hulls.cohortsForRecord(attributeNodeId)"></app-cohort-memberships></td>
+      </tr>
       @for (item of ContextSelectedNodeAttributes; track item) {
         <tr>
           <td>

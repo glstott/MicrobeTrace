@@ -50,7 +50,7 @@ describe('Journey Flow - Epi Curve export on uploaded data', () => {
 
   it('exports the uploaded Epi Curve view as a PNG file', () => {
     const exportFileBase = `cypress_epi_curve_export_${Date.now()}`;
-    const exportPath = `cypress/downloads/${exportFileBase}.png`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.png`;
 
     openExportDialog();
     fillExportFilename(exportFileBase);
@@ -65,7 +65,7 @@ describe('Journey Flow - Epi Curve export on uploaded data', () => {
 
   it('exports the uploaded Epi Curve view as an SVG file', () => {
     const exportFileBase = `cypress_epi_curve_export_${Date.now()}`;
-    const exportPath = `cypress/downloads/${exportFileBase}.svg`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.svg`;
 
     openExportDialog();
     fillExportFilename(exportFileBase);
@@ -85,7 +85,7 @@ describe('Journey Flow - Epi Curve export on uploaded data', () => {
 
   it('updates calculated resolution when the uploaded PNG export scale changes', () => {
     const exportFileBase = `cypress_epi_curve_export_scaled_${Date.now()}`;
-    const exportPath = `cypress/downloads/${exportFileBase}.png`;
+    const exportPath = `${Cypress.config('downloadsFolder')}/${exportFileBase}.png`;
     const updatedScale = 1.5;
 
     openExportDialog();

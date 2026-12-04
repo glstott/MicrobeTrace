@@ -8,7 +8,7 @@ import { AnalyticalDraftsService } from './analytical-drafts.service';
 import { BUILT_IN_ASSESSMENT_REVISION, createHullAssessments } from './analytical-hulls-assessments.model';
 import {
   AnalyticalHullGroup, buildAnalyticalHullGroups, computeHullSummary, HullAnalysisContext,
-  HullBaseline, HullCohort, HullCohortSource, HullConfig, HullProvider, HullRendererGroup, HullState, HullSummary, HullWorkspaceRequest,
+  HullBaseline, HullCohort, HullCohortMembership, HullCohortDateCriteria, HullCohortSource, HullConfig, HullProvider, HullRendererGroup, HullSelectionMode, HullState, HullSummary, HullWorkspaceRequest,
   hullBaselinesEqual, hullComparableDistances, hullDistanceInputRevision, hullEntityCount, hullKey, hullNodeId, normalizeHullState,
   previewHullConfiguration, validateHullBaseline, validateHullCohorts,
 } from './analytical-hulls.model';
@@ -38,6 +38,10 @@ export class AnalyticalHullsService implements OnDestroy {
   context: HullAnalysisContext;
   groups: AnalyticalHullGroup[] = [];
   byId = new Map<string, AnalyticalHullGroup>();
+  cohortMembershipRevision = 0;
+  private cohortMembershipKey = '';
+  private recordCohorts = new Map<string, readonly HullCohortMembership[]>();
+  private readonly noCohorts: readonly HullCohortMembership[] = [];
   nodes = new Map<string, any>();
   inspectedId = '';
   message = '';
@@ -74,7 +78,43 @@ export class AnalyticalHullsService implements OnDestroy {
   constructor(public common: CommonService, private store: CommonStoreService,
     @Optional() @Inject(HULL_PROVIDERS) private providers: readonly HullProvider[] | null,
     @Optional() @Inject(HULL_COHORT_SOURCES) private sources: readonly HullCohortSource[] | null,
-    public drafts: AnalyticalDraftsService = new AnalyticalDraftsService()) {}
+    public drafts: AnalyticalDraftsService = new AnalyticalDraftsService()) {
+    this.common.cohortFilterResolver = this.resolveCohortFilter;
+  }
+
+  /** Resolve applied definitions directly, including before a restored session's first visibility update. */
+  private readonly resolveCohortFilter = (groupId: string) => {
+    const session = this.common.session, saved = session.state?.['analyticalHulls'];
+    const state = saved === this.state ? this.state : normalizeHullState(saved);
+    const cohort = this.appliedCohorts(state).find(value =>
+      state.datasetId + ':cohort:' + encodeURIComponent(value.id) === groupId);
+    return cohort && { label: cohort.name, nodeIds: cohort.nodeIds };
+  };
+
+  private appliedCohorts(state: HullState): HullCohort[] {
+    const cohorts = state.cohorts.map(c => ({ ...c, id: 'import:' + c.id }));
+    (this.sources || []).forEach(source => {
+      try { validateHullCohorts([...source.cohorts(this.common.session)]).forEach(c =>
+        cohorts.push({ ...c, id: JSON.stringify(['source', source.id, c.id]) })); }
+      catch { this.message = 'A shared cohort source is unavailable.'; }
+    });
+    try { validateHullCohorts((this.common.session as any).investigation?.cohorts || []).forEach(c =>
+      cohorts.push({ ...c, id: JSON.stringify(['investigation', c.id]) })); }
+    catch { this.message = 'Shared cohorts contain invalid definitions and were not loaded.'; }
+    return cohorts;
+  }
+
+  showOnlyCohort(groupId: string): boolean {
+    this.initialize(); this.sync();
+    const group = this.byId.get(groupId);
+    if (group?.source !== 'cohort') return false;
+    this.common.setCohortFilter({ groupId, label: group.label });
+    this.sync(); this.changes.next(); return true;
+  }
+  clearCohortFilter(updateNetwork = true): void {
+    this.common.setCohortFilter(undefined, updateNetwork);
+    this.sync(); this.changes.next();
+  }
 
   initialize(): void {
     if (this.initialized || this.disposed) return;
@@ -102,6 +142,12 @@ export class AnalyticalHullsService implements OnDestroy {
   get hasRenderer(): boolean { return !!this.bridge; }
   openWorkspace(request: HullWorkspaceRequest = { task: 'results' }): void {
     this.initialize(); this.workspaceRequest = { ...request }; this.workspaceRequested.next();
+  }
+  openSelectionCohort(): boolean {
+    this.initialize(); this.sync();
+    if (!this.selectedOriginalIds().length) return false;
+    this.openWorkspace({ task: 'cohorts', createFromSelection: true });
+    return true;
   }
   takeWorkspaceRequest(): HullWorkspaceRequest | undefined {
     const request = this.workspaceRequest; this.workspaceRequest = undefined; return request;
@@ -149,6 +195,7 @@ export class AnalyticalHullsService implements OnDestroy {
       this.state.config.distanceMetric = inherited.distanceMetric;
       this.defaultsPending = false;
     }
+    this.common.refreshCohortFilter?.();
     const included = new Set<string>(this.common.getVisibleNodes().map(hullNodeId));
     const layers = session.investigation?.edgeLayers || [];
     const links = this.common.getVisibleLinksForCurrentTimeline().filter(l => {
@@ -161,19 +208,11 @@ export class AnalyticalHullsService implements OnDestroy {
       threshold: widgets['link-threshold'], metric: widgets['link-sort-variable'],
       layers: session.investigation?.edgeLayers?.map(l => [l.source, l.enabled]) || [],
       filter: session.state.networkSubsetFilter, nearestNeighbor: widgets['link-show-nn'],
+      cohortFilter: session.state['analyticalCohortFilter'],
       minimumSize: widgets['cluster-minimum-size'], timelineField: widgets['timeline-date-field'],
       timelineStart: session.state.timeStart, timelineEnd: session.state.timeEnd,
     };
-    const cohorts: HullCohort[] = this.state.cohorts.map(c => ({ ...c, id: 'import:' + c.id }));
-    (this.sources || []).forEach(source => {
-      try { validateHullCohorts([...source.cohorts(session)]).forEach(c =>
-        cohorts.push({ ...c, id: JSON.stringify(['source', source.id, c.id]) })); }
-      catch { this.message = 'A shared cohort source is unavailable.'; }
-    });
-    // Read the established contract without creating a partial investigation workspace.
-    try { validateHullCohorts(session.investigation?.cohorts || []).forEach(c =>
-      cohorts.push({ ...c, id: JSON.stringify(['investigation', c.id]) })); }
-    catch { this.message = 'Shared cohorts contain invalid definitions and were not loaded.'; }
+    const cohorts = this.appliedCohorts(this.state);
     const config = this.state.config;
     const fields = [...new Set([field, config.kindField, config.parentField, config.dateField, config.locationField,
       config.quality?.sequenceField,
@@ -214,6 +253,18 @@ export class AnalyticalHullsService implements OnDestroy {
         catch { /* Existing palettes may not contain a newly computed cluster yet. */ }
       } else g.color = '#9a45ba';
     });
+    const cohortGroups = this.groups.filter(group => group.source === 'cohort');
+    const membershipKey = JSON.stringify(cohortGroups.map(group => [group.id, group.label, group.color, group.loadedIds]));
+    if (membershipKey !== this.cohortMembershipKey) {
+      this.cohortMembershipKey = membershipKey;
+      const memberships = new Map<string, HullCohortMembership[]>();
+      cohortGroups.forEach(group => group.loadedIds.forEach(id => {
+        if (!memberships.has(id)) memberships.set(id, []);
+        memberships.get(id)!.push({ id: group.id, label: group.label, color: group.color });
+      }));
+      this.recordCohorts = memberships;
+      this.cohortMembershipRevision++;
+    }
     // Changed clusters release constraints. Unresolved comparisons remain visible.
     this.state.collapsed = this.state.collapsed.filter(id => this.byId.has(id));
     this.state.locked = this.state.locked.filter(id => this.byId.has(id));
@@ -271,12 +322,14 @@ export class AnalyticalHullsService implements OnDestroy {
     const snapshot = this.removedBaseline.snapshot; this.removedBaseline = undefined; this.addBaseline(snapshot);
   }
   get localCohortSignature(): string { return JSON.stringify(this.state?.cohorts || []); }
+  /** Saved memberships use exact original IDs and do not depend on current filters or drafts. */
+  cohortsForRecord(id: string): readonly HullCohortMembership[] { return this.recordCohorts.get(id) || this.noCohorts; }
   get cohortUndoLabel(): string { return this.cohortUndo?.label || ''; }
   localCohortGroupId(id: string): string { return this.state.datasetId + ':cohort:' + encodeURIComponent('import:' + id); }
   selectedOriginalIds(): string[] { return [...this.nodes].filter(([, node]) => node.selected === true).map(([id]) => id); }
-  createLocalCohort(name: string, nodeIds: string[]): string {
+  createLocalCohort(name: string, nodeIds: string[], dateCriteria?: HullCohortDateCriteria): string {
     this.sync();
-    const cohort = { id: 'cohort-' + crypto.randomUUID(), name, nodeIds };
+    const cohort = { id: 'cohort-' + crypto.randomUUID(), name, nodeIds, ...(dateCriteria ? { dateCriteria } : {}) };
     this.replaceLocalCohorts([...this.state.cohorts, cohort], 'Created ' + name, this.localCohortSignature);
     this.inspectGroup(this.localCohortGroupId(cohort.id));
     return cohort.id;
@@ -427,8 +480,14 @@ export class AnalyticalHullsService implements OnDestroy {
     return result;
   }
   select(group: AnalyticalHullGroup, add: boolean, loaded: boolean): void {
-    const ids = new Set(add ? [...this.nodes.values()].filter(n => n.selected).map(hullNodeId) : []);
-    (loaded ? group.loadedIds : group.includedIds).forEach(id => ids.add(id));
+    this.selectRecords(loaded ? group.loadedIds : group.includedIds, add ? 'add' : 'replace');
+  }
+  /** Combine exact original IDs with the shared selection, including originals hidden by filters. */
+  selectRecords(recordIds: readonly string[], mode: HullSelectionMode = 'replace'): void {
+    const matching = new Set(recordIds.filter(id => this.nodes.has(id)));
+    const selected = this.selectedOriginalIds();
+    const ids = mode === 'replace' ? matching : mode === 'add' ? new Set([...selected, ...matching])
+      : new Set(selected.filter(id => mode === 'remove' ? !matching.has(id) : matching.has(id)));
     this.nodes.forEach((n, id) => n.selected = ids.has(id));
     (this.common.session.data.nodeFilteredValues || []).forEach(n => n.selected = ids.has(hullNodeId(n)));
     this.bridge?.selection(ids);
@@ -577,10 +636,10 @@ export class AnalyticalHullsService implements OnDestroy {
     });
     this.lastAggregatePositions.set(id, { ...p });
   }
-  evidence(): any {
+  evidence(includeCatalog = true): any {
     return JSON.parse(JSON.stringify({ version: 1, scope: this.context.scope, configuration: this.state.config, revision: this.context.revision,
       baseline: this.context.baseline,
-      groups: this.groups.map(g => ({ ...g, counts: this.counts(g) })), comparisons: this.state.compared,
+      groups: includeCatalog ? this.groups.map(g => ({ ...g, counts: this.counts(g) })) : undefined, comparisons: this.state.compared,
       comparisonLabels: this.state.comparisonLabels,
       definitions: 'Hull geometry represents membership, not geography, transmission direction, or epidemiological relatedness.' }));
   }
@@ -588,12 +647,14 @@ export class AnalyticalHullsService implements OnDestroy {
     this.jobs.forEach(job => job.abort()); this.jobs.clear(); this.reads.clear(); this.pendingProviders.clear(); this.cache.clear();
   }
   ngOnDestroy(): void {
+    if (this.common.cohortFilterResolver === this.resolveCohortFilter) this.common.cohortFilterResolver = undefined;
     this.cohortDrafts.clear(); this.cohortEditingId = '';
     this.disposed = true; if (this.timer) clearTimeout(this.timer);
     this.cancel(); this.subscriptions.unsubscribe(); $(document).off(this.namespace);
     this.changes.complete(); this.inspectionRequested.complete(); this.configurationRequested.complete();
     this.workspaceRequested.complete(); this.networkFocusRequested.complete(); this.workspaceRequest = undefined;
     this.bridge = undefined; this.nodes.clear(); this.groups = []; this.byId.clear();
+    this.recordCohorts.clear();
     this.projectedMembers.clear(); this.lastAggregatePositions.clear(); this.internalRelationships.clear();
     this.renderedMembers.clear();
     this.layoutLocks.clear();

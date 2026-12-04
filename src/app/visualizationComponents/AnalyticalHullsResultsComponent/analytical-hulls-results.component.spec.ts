@@ -6,8 +6,18 @@ import { BaseComponentDirective } from '@app/base-component.directive';
 import { AnalyticalCohortManagerComponent } from '../TwoDComponent/analytical-cohort-manager.component';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
-import { normalizeHullState } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { HullSelectionMode, normalizeHullState } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { HULL_EXPORT_DOWNLOAD, HULL_EXPORT_WORKER_FACTORY } from '@app/contactTraceCommonServices/analytical-hulls-export-job';
+import type { HullExportRequest } from '@app/contactTraceCommonServices/analytical-hulls-export.model';
 import { AnalyticalHullsResultsComponent } from './analytical-hulls-results.component';
+
+class ResultsWorker extends EventTarget {
+  messages: HullExportRequest[] = [];
+  terminated = false;
+  postMessage(message: HullExportRequest) { this.messages.push(structuredClone(message)); }
+  terminate() { this.terminated = true; }
+  ready() { this.dispatchEvent(new MessageEvent('message', { data: { kind: 'ready', blob: new Blob(['complete']) } })); }
+}
 
 describe('Analytical Hulls Results view', () => {
   let view: AnalyticalHullsResultsComponent, hulls: AnalyticalHullsService, common: any, container: any;
@@ -26,6 +36,41 @@ describe('Analytical Hulls Results view', () => {
     view.ngOnInit();
   });
   afterEach(() => { view.ngOnDestroy(); hulls.ngOnDestroy(); });
+  const selectionCases: { mode: HullSelectionMode; before: string[]; after: string[]; feedback: string }[] = [
+    { mode: 'replace', before: ['A', 'C'], after: ['B'], feedback: '1 original record missing exposure selected' },
+    { mode: 'add', before: ['A', 'C'], after: ['A', 'B', 'C'], feedback: 'Added 1 original record missing exposure' },
+    { mode: 'remove', before: ['B', 'C'], after: ['C'], feedback: 'Removed 1 original record missing exposure' },
+    { mode: 'intersect', before: ['B', 'C'], after: ['B'], feedback: 'Kept 1 original record matching exposure' },
+    { mode: 'intersect', before: ['A', 'C'], after: [], feedback: 'Kept 0 original records matching exposure' },
+  ];
+  selectionCases.forEach(({ mode, before, after, feedback }) => it('applies ' + mode + ' to plot records with accurate feedback for ' + after.join(','), () => {
+    common.getVisibleNodes = () => common.session.data.nodes.slice(0, 2); hulls.sync(); view.refresh();
+    hulls.selectRecords(before); view.selectionMode = mode;
+    view.selectMissing(view.plots.find(plot => plot.id === 'missingness')!.rows[0]);
+    expect(hulls.selectedOriginalIds()).toEqual(after); expect(view.selectedRecordCount).toBe(after.length);
+    expect(view.selectionMessage).toContain(feedback); expect(view.selectionPlotId).toBe('missingness');
+    hulls.configure(); view.refresh(); expect(view.selectionMessage).toContain(feedback);
+    hulls.selectRecords(after.length ? [] : ['C']); view.refresh();
+    expect(view.selectionMessage).toBe(''); expect(view.selectedRecordCount).toBe(after.length ? 0 : 1);
+  }));
+  it('reports zero added or removed records accurately and resets the action for a replacement session', () => {
+    hulls.selectRecords(['B']); view.selectionMode = 'add';
+    const row = view.plots.find(plot => plot.id === 'missingness')!.rows[0];
+    view.selectMissing(row); expect(view.selectionMessage).toContain('Added 0 original records');
+    view.selectionMode = 'remove'; view.selectMissing(row); view.selectMissing(row);
+    expect(view.selectionMessage).toContain('Removed 0 original records'); expect(view.selectedRecordCount).toBe(0);
+    common.session.state.analyticalHulls = normalizeHullState(null); hulls.sync(); view.refresh();
+    expect(view.selectionMode).toBe('replace'); expect(view.selectionMessage).toBe('');
+  });
+  it('does not let unavailable, empty or stale results clear a selection in Keep matching mode', () => {
+    hulls.selectRecords(['A', 'C']); view.selectionMode = 'intersect';
+    const row = view.plots.find(plot => plot.id === 'missingness')!.rows[0];
+    row.value = 0; view.selectMissing(row); row.value = null; view.selectMissing(row);
+    row.value = 1; row.status = 'unavailable'; view.selectMissing(row); row.status = 'not-assessed'; view.selectMissing(row);
+    row.status = 'available'; row.affectedIds = []; view.selectMissing(row);
+    row.affectedIds = ['B']; common.getVisibleNodes = () => common.session.data.nodes.slice(1); hulls.sync(); view.selectMissing(row);
+    expect(hulls.selectedOriginalIds()).toEqual(['A', 'C']);
+  });
   it('shows built-in QC findings and selects only the affected original records', () => {
     const plot = view.plots.find(plot => plot.id === 'quality');
     expect(plot.kind).toBe('table');
@@ -75,7 +120,7 @@ describe('Analytical Hulls Results view', () => {
     expect(view.selectionMessage).toContain('1 original record');
   });
   it('ignores stale and unmapped plot actions without clearing the existing selection', () => {
-    const old = view.plots.find(plot => plot.id === 'missingness')!.rows[0], select = spyOn(hulls, 'select').and.callThrough();
+    const old = view.plots.find(plot => plot.id === 'missingness')!.rows[0], select = spyOn(hulls, 'selectRecords').and.callThrough();
     common.getVisibleNodes = () => common.session.data.nodes.slice(1); hulls.sync();
     view.selectMissing(old); expect(select).not.toHaveBeenCalled(); view.refresh();
     view.selectMissing(old); expect(select).not.toHaveBeenCalled();
@@ -181,6 +226,57 @@ describe('Analytical Hulls Results view', () => {
     hulls.openWorkspace({ task: 'configuration', section: 'dates' }); view.applyWorkspaceRequest();
     expect(editor.configureSection).toHaveBeenCalledWith('dates');
   });
+    it('routes selection-cohort navigation once, including when requested before the editor is mounted', () => {
+      hulls.openWorkspace({ task: 'cohorts', createFromSelection: true }); view.applyWorkspaceRequest();
+      const editor = { createCohortFromSelection: jasmine.createSpy('selection cohort'), setTask: jasmine.createSpy('task') };
+      view.inspector = editor as any; view.applyWorkspaceRequest(); view.applyWorkspaceRequest();
+      expect(editor.createCohortFromSelection).toHaveBeenCalledTimes(1);
+      expect(editor.setTask).not.toHaveBeenCalled(); expect(hulls.takeWorkspaceRequest()).toBeUndefined();
+    });
+    it('opens the rendered selection form from an already active cohort editor and preserves its unsaved draft', fakeAsync(() => {
+      TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+        { provide: AnalyticalHullsService, useValue: hulls },
+        { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
+      ] });
+      const saved = hulls.createLocalCohort('Saved cohort', ['A']);
+      const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent); fixture.detectChanges(); tick(32);
+      fixture.componentInstance.inspector!.setTask('cohorts'); fixture.detectChanges();
+      const manager = fixture.debugElement.query(By.directive(AnalyticalCohortManagerComponent)).componentInstance as AnalyticalCohortManagerComponent;
+      manager.editCohort(saved); manager.draftName = 'Unsaved edit'; manager.updateEditorPreview();
+      common.session.data.nodes[0].selected = true;
+      expect(hulls.openSelectionCohort()).toBeTrue(); tick(32); fixture.detectChanges(); tick(32);
+      expect(manager.mode).toBe('create'); expect(manager.creationMethod).toBe('selection');
+      expect(fixture.nativeElement.querySelector('#cohort-new-name')).toBeTruthy();
+      expect(hulls.cohortDrafts.get(saved)!.name).toBe('Unsaved edit');
+      expect(hulls.state.cohorts).toEqual([{ id: saved, name: 'Saved cohort', nodeIds: ['A'] }]);
+      fixture.destroy();
+    }));
+  it('shares an accessible selection action between rendered table buttons and keyboard plot activation', fakeAsync(() => {
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+      { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
+    ] });
+    const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent); fixture.detectChanges(); tick(32); fixture.detectChanges();
+    const select = fixture.nativeElement.querySelector('#hull-result-selection-mode') as HTMLSelectElement;
+    expect(select.labels[0].textContent).toBe('Result selection'); expect(select.value).toBe('replace');
+    const choose = (value: string) => { select.value = value; select.dispatchEvent(new Event('change')); tick(32); fixture.detectChanges(); };
+    const plot = fixture.nativeElement.querySelector('[data-testid="hull-result-missingness"]') as HTMLElement;
+    const bar = () => plot.querySelector('svg [role=button]') as SVGGElement;
+    hulls.selectRecords(['A', 'C']); tick(32); fixture.detectChanges();
+    choose('add'); expect(plot.querySelector('details').open).toBeTrue();
+    (plot.querySelector('tbody button') as HTMLButtonElement).click(); tick(32); fixture.detectChanges();
+    expect(hulls.selectedOriginalIds()).toEqual(['A', 'B', 'C']);
+    expect(plot.querySelector('tbody button').textContent.trim()).toBe('Add to selection');
+    expect(bar().getAttribute('aria-label')).toContain('to selection');
+    choose('remove'); bar().focus(); bar().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })); tick(32); fixture.detectChanges();
+    expect(hulls.selectedOriginalIds()).toEqual(['A', 'C']); expect(document.activeElement).toBe(bar());
+    choose('intersect'); bar().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true })); tick(32); fixture.detectChanges();
+    expect(hulls.selectedOriginalIds()).toEqual([]);
+    expect(plot.querySelector('.feedback').textContent).toContain('Kept 0 original records');
+    expect(fixture.nativeElement.querySelector('[data-testid="hull-result-selection"] [role=status]').textContent).toContain('0 original records selected');
+    expect(fixture.nativeElement.querySelector('#hull-result-selection-help').textContent).toContain('can leave no records selected');
+    fixture.destroy();
+  }));
   it('retains shared applied settings, cohorts and unsaved drafts when the rendered workspace is closed', fakeAsync(() => {
     TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
       { provide: AnalyticalHullsService, useValue: hulls },
@@ -202,5 +298,56 @@ describe('Analytical Hulls Results view', () => {
     const restored = second.debugElement.query(By.directive(AnalyticalCohortManagerComponent)).componentInstance as AnalyticalCohortManagerComponent;
     restored.editCohort(saved); expect(restored.draftName).toBe('Unsaved cohort');
     second.destroy();
+  }));
+  it('routes rendered JSON and table buttons through one accessible job and restores their keyboard focus', fakeAsync(() => {
+    const workers: ResultsWorker[] = [], download = jasmine.createSpy('download');
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+      { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
+      { provide: HULL_EXPORT_DOWNLOAD, useValue: download },
+      { provide: HULL_EXPORT_WORKER_FACTORY, useValue: () => { const worker = new ResultsWorker(); workers.push(worker); return worker; } },
+    ] });
+    const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent); fixture.detectChanges(); tick(32); fixture.detectChanges();
+    const resultView = fixture.componentInstance, editor = resultView.inspector!;
+    const json = fixture.nativeElement.querySelector('button[aria-label="Download displayed results (JSON)"]') as HTMLButtonElement;
+    json.focus(); json.click(); fixture.detectChanges(); tick(32); fixture.detectChanges();
+    const status = fixture.nativeElement.querySelector('[data-testid="hull-export-status"]') as HTMLElement;
+    expect(status.textContent).toContain('Preparing download'); expect(status.textContent).toContain('rows collected');
+    expect(document.activeElement!.textContent).toBe('Cancel export'); expect(json.disabled).toBeTrue();
+    expect([...fixture.nativeElement.querySelectorAll('header button[aria-label$="table as CSV"]')]
+      .every((button: HTMLButtonElement) => button.disabled)).toBeTrue();
+    expect(workers[0].messages.some(message => message.kind === 'results')).toBeTrue();
+    hulls.inspectGroup(hulls.groups[1].id); resultView.refresh(); fixture.detectChanges();
+    workers[0].ready(); tick(); fixture.detectChanges();
+    expect(download.calls.mostRecent().args[1]).toBe('analytical-hulls-results.json');
+    (status.querySelector('button') as HTMLButtonElement).click(); fixture.detectChanges();
+    expect(document.activeElement).toBe(json); expect(json.disabled).toBeFalse();
+    const csv = fixture.nativeElement.querySelector('[data-testid="hull-result-missingness"] header button[aria-label$="table as CSV"]') as HTMLButtonElement;
+    const groupId = resultView.group!.id;
+    csv.focus(); csv.click(); fixture.detectChanges(); tick(32); fixture.detectChanges();
+    expect(workers.length).toBe(2); expect(editor.exportJob!.format).toBe('table');
+    const start = workers[1].messages.find(message => message.kind === 'start')!;
+    expect(start.kind === 'start' && start.metadata.groupId).toBe(groupId);
+    expect(workers[1].messages.find(message => message.kind === 'table')!.plot.id).toBe('missingness');
+    editor.cancelExport(); tick(); fixture.detectChanges();
+    expect(workers[1].terminated).toBeTrue(); expect(download).toHaveBeenCalledTimes(1);
+    (fixture.nativeElement.querySelector('[data-testid="hull-export-status"] button') as HTMLButtonElement).click(); fixture.detectChanges();
+    expect(document.activeElement).toBe(csv);
+    fixture.destroy();
+  }));
+  for (const format of ['results', 'table'] as const) it('discards a pending ' + format + ' download when the rendered workspace closes', fakeAsync(() => {
+    const worker = new ResultsWorker(), download = jasmine.createSpy('download');
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+      { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
+      { provide: HULL_EXPORT_DOWNLOAD, useValue: download }, { provide: HULL_EXPORT_WORKER_FACTORY, useValue: () => worker },
+    ] });
+    const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent); fixture.detectChanges(); tick(32);
+    const resultView = fixture.componentInstance;
+    if (format === 'results') void resultView.exportResults();
+    else void resultView.exportTable({ kind: 'table', plot: resultView.plots[0], metadata: resultView.metadata });
+    tick(32); const job = resultView.inspector!.exportJob!;
+    fixture.destroy(); tick(); worker.ready(); tick();
+    expect(job.status).toBe('interrupted'); expect(worker.terminated).toBeTrue(); expect(download).not.toHaveBeenCalled();
   }));
 });

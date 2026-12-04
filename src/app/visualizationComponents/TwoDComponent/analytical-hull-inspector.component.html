@@ -1,20 +1,39 @@
 @if (hulls.state) {
 <section #workspace class="analytical-groups-panel" aria-label="Analytical Hulls" data-testid="hull-inspector" (click)="closeActionMenus($event)" (keydown.escape)="closeActionMenus($event)">
   <header #workspaceHeader class="workspace-header">
-    <div class="panel-heading"><h2>Analytical Hulls</h2><app-analytical-help label="Analytical Hulls" text="Configuration, cohorts, summaries and selection are shared across views and retained when this view closes. Collapse, layout locks and focus affect 2D Network. Hull boundaries show membership, not geographic extent, transmission direction or epidemiological relatedness."></app-analytical-help></div>
+    <h2 class="sr-only">Analytical Hulls</h2>
+    <div class="workspace-toolbar">
+      <div class="workspace-tools" role="group" aria-label="Analytical Hulls controls">
+        <button type="button" class="btn btn-sm btn-clean btn-icon btn-icon-md" title="Analysis settings" aria-label="Analysis settings" (click)="configureSection('identity')"><i class="flaticon-settings primary" aria-hidden="true"></i></button>
+        <ng-content select="[hullToolbarActions]"></ng-content>
+      </div>
     @if (hulls.context; as context) {
       <section class="scope-summary" aria-label="Current analytical scope" data-testid="hull-scope">
-        <div class="scope-bar"><span>Shared across views · <strong>{{ context.includedIds.size }} included / {{ context.nodes.length }} loaded records</strong></span><button type="button" class="btn btn-link btn-sm" [attr.aria-expanded]="scopeOpen" aria-controls="hull-scope-details" (click)="scopeOpen = !scopeOpen; onSectionChange()">Scope details</button></div>
+        <div class="scope-bar"><span><strong>{{ context.includedIds.size }} included / {{ context.nodes.length }} loaded records</strong><span class="scope-shared">Shared across views</span></span><button type="button" class="btn btn-link btn-sm" [attr.aria-expanded]="scopeOpen" aria-controls="hull-scope-details" (click)="scopeOpen = !scopeOpen; onSectionChange()">Scope details</button></div>
 
       </section>
     }
-    <div class="task-tabs" role="tablist" aria-label="Analytical Hulls tasks">
+      <app-analytical-help label="Analytical Hulls" text="Configuration, cohorts, summaries and selection are shared across views and retained when this view closes. Plots and tables use the applied configuration and current analytical filters. Collapse, layout locks and focus affect 2D Network. Hull boundaries show membership, not geographic extent, transmission direction or epidemiological relatedness."></app-analytical-help>
+    </div>
+    <div class="task-tabs nav nav-tabs" role="tablist" aria-label="Analytical Hulls tasks">
       @for (task of tasks; track task[0]; let index = $index) {
-        <button type="button" role="tab" [id]="'hull-task-' + task[0]" [attr.aria-label]="task[1]" [attr.aria-controls]="'hull-view-' + task[0]" [attr.aria-selected]="activeTask === task[0]" [attr.aria-describedby]="task[0] === 'configuration' && configurationDirty ? 'hull-config-task-status' : task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.newCohortName.trim()) ? 'hull-cohort-task-status' : null" [attr.tabindex]="activeTask === task[0] ? 0 : -1" (click)="setTask(task[0])" (keydown)="onTaskKeydown($event, index)">{{ task[1] }}@if (task[0] === 'configuration' && configurationDirty) { <span aria-hidden="true"> •</span> }@if (task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.newCohortName.trim())) { <span aria-hidden="true"> •</span> }</button>
+        <button type="button" role="tab" class="nav-link" [class.active]="activeTask === task[0]" [id]="'hull-task-' + task[0]" [attr.aria-label]="task[1]" [attr.aria-controls]="'hull-view-' + task[0]" [attr.aria-selected]="activeTask === task[0]" [attr.aria-describedby]="task[0] === 'configuration' && configurationDirty ? 'hull-config-task-status' : task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.hasNewCohort) ? 'hull-cohort-task-status' : null" [attr.tabindex]="activeTask === task[0] ? 0 : -1" (click)="setTask(task[0])" (keydown)="onTaskKeydown($event, index)">{{ task[1] }}@if (task[0] === 'configuration' && configurationDirty) { <span aria-hidden="true"> •</span> }@if (task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.hasNewCohort)) { <span aria-hidden="true"> •</span> }</button>
       }
     </div>
     <span id="hull-config-task-status" class="sr-only">Unapplied configuration changes</span>
     <span id="hull-cohort-task-status" class="sr-only">Unsaved cohort drafts</span>
+    @if (exportJob; as job) {
+      <section class="export-status" [class.failed]="job.status === 'failed'" aria-label="Export status" data-testid="hull-export-status" [attr.aria-busy]="exporting">
+        <div class="export-headline">
+          <span [attr.role]="job.status === 'failed' ? 'alert' : 'status'">{{ exporting ? job.phase === 'preparing' ? 'Preparing download…' : job.label || 'Exporting ' + (job.scope === 'all' ? 'all groups' : job.scope === 'comparison' ? 'comparison groups' : 'inspected group') : job.message }}</span>
+          <button #exportControl type="button" class="btn btn-light btn-sm" (click)="exporting ? cancelExport() : dismissExport()">{{ exporting ? 'Cancel export' : 'Dismiss' }}</button>
+        </div>
+        @if (exporting) {
+          <div class="export-count">{{ job.completedGroups }}/{{ job.totalGroups }} {{ job.progressUnit }} collected@if (job.format === 'members') { · {{ job.memberRows }} member rows }</div>
+          <progress [attr.aria-label]="job.progressUnit === 'rows' ? 'Export row progress' : 'Export group progress'" [max]="job.totalGroups || 1" [attr.value]="job.phase === 'collecting' ? job.completedGroups : null"></progress>
+        }
+      </section>
+    }
   </header>
 @if (hulls.context; as context) {
         <section id="hull-scope-details" class="scope-expanded" data-testid="hull-scope-details" [hidden]="!scopeOpen"><h3>Current scope</h3><p>{{ context.includedIds.size }} included / {{ context.nodes.length }} loaded records</p>      <dl class="scope-grid">
@@ -28,7 +47,7 @@
           {{ context.scope.timelineField }}: {{ timelineBound(context.scope.timelineStart, 'Open start') }} — {{ timelineBound(context.scope.timelineEnd, 'Open end') }}
         } @else { No active timeline date filter }</dd></div>
         <div><dt>Growth window</dt><dd>{{ hulls.state.config.lookbackDays }} calendar days; reference: {{ scopeValue(hulls.state.config.referenceDate) }}</dd></div>
-        <div><dt>Surveillance baseline</dt><dd [title]="hulls.state.config.baselineId">{{ scopeValue(hulls.context?.baseline?.name || hulls.state.config.baselineId) }}</dd></div>
+        <div><dt>Surveillance baseline</dt><dd [title]="hulls.state.config.baselineId">{{ appliedBaselineDescription }}</dd></div>
       </dl>
 </section>
 }
@@ -85,6 +104,7 @@
               {{ group.unresolvedIds.length }} unresolved references.</p>
 
             <div class="actions group-actions">
+              @if (group.source === 'cohort') { <app-cohort-view-actions [groupId]="group.id" [label]="group.label"></app-cohort-view-actions> }
               <button class="btn btn-primary btn-sm" type="button" (click)="hulls.select(group, false, false)">Select included</button>
               <button class="btn btn-light btn-sm" type="button" (click)="compareInspected(group)">Compare</button>
               <details class="action-menu"><summary class="btn btn-light btn-sm">More actions <i class="pi pi-angle-down" aria-hidden="true"></i></summary>
@@ -299,8 +319,7 @@
       @if (config.mapping === 'fields' && config.unit !== 'records') {
         <div class="form-group row">
         <label class="col-5" for="hull-entity-id-field">{{ config.unit }} ID field</label>
-        <div class="col-7"><select class="form-control form-control-sm" id="hull-entity-id-field" [(ngModel)]="config.idFields[config.unit]" (ngModelChange)="updatePreview()">
-          <option value="">Choose a field</option>@for (field of hulls.fields; track field) { <option [value]="field">{{ field }}</option> }</select></div>
+        <div class="col-7"><app-analytical-field-select inputId="hull-entity-id-field" [label]="config.unit + ' ID field'" [fields]="hulls.fields" [purpose]="config.unit" clearLabel="Choose a field" [(value)]="config.idFields[config.unit]" (valueChange)="updatePreview()"></app-analytical-field-select></div>
       </div>
       }
 <details class="advanced-fields" [open]="config.mapping === 'hierarchy'"><summary>Advanced identity mapping</summary>
@@ -310,14 +329,12 @@
       </div>
       <div class="form-group row">
         <label class="col-5" for="hull-record-type-field">Record-type field</label>
-        <div class="col-7"><select class="form-control form-control-sm" id="hull-record-type-field" [(ngModel)]="config.kindField" (ngModelChange)="updatePreview()">
-        <option value="">Not configured</option>@for (field of hulls.fields; track field) { <option [value]="field">{{ field }}</option> }</select></div>
+        <div class="col-7"><app-analytical-field-select inputId="hull-record-type-field" label="Record-type field" [fields]="hulls.fields" purpose="kind" [(value)]="config.kindField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
       </div>
       @if (config.mapping === 'hierarchy') {
         <div class="form-group row">
         <label class="col-5" for="hull-parent-id-field">Parent record ID field</label>
-        <div class="col-7"><select class="form-control form-control-sm" id="hull-parent-id-field" [(ngModel)]="config.parentField" (ngModelChange)="updatePreview()">
-          <option value="">Choose a field</option>@for (field of hulls.fields; track field) { <option [value]="field">{{ field }}</option> }</select></div>
+        <div class="col-7"><app-analytical-field-select inputId="hull-parent-id-field" label="Parent record ID field" [fields]="hulls.fields" purpose="parent" clearLabel="Choose a field" [(value)]="config.parentField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
       </div>
         <div class="form-group row">
         <label class="col-5" for="hull-case-type">Case type value</label>
@@ -338,16 +355,14 @@
 <p-accordion-panel value="dates"><p-accordion-header>Dates</p-accordion-header><p-accordion-content>
       <div class="form-group row">
         <div class="col-5"><label for="hull-date-field">Date field</label><app-analytical-help data-testid="hull-date-policy" label="date interpretation" text="Recognizes full ISO/year-first dates, month/day/year slash dates (for example, 7/12/2021), and English month names. Calendar dates keep their day. Timestamp offsets are honored; timestamps without a timezone use UTC automatically. Partial dates are not treated as exact."></app-analytical-help></div>
-        <div class="col-7"><select class="form-control form-control-sm" id="hull-date-field" [(ngModel)]="config.dateField" (ngModelChange)="updatePreview()">
-        <option value="">Not configured</option>@for (field of hulls.fields; track field) { <option [value]="field">{{ field }}</option> }</select></div>
+        <div class="col-7"><app-analytical-field-select inputId="hull-date-field" label="Date field" [fields]="hulls.fields" purpose="date" [(value)]="config.dateField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
       </div>
 
 </p-accordion-content></p-accordion-panel>
 <p-accordion-panel value="geography"><p-accordion-header>Geography</p-accordion-header><p-accordion-content>
       <div class="form-group row">
         <label class="col-5" for="hull-location-field">Location field</label>
-        <div class="col-7"><select class="form-control form-control-sm" id="hull-location-field" [(ngModel)]="config.locationField" (ngModelChange)="updatePreview()">
-        <option value="">Not configured</option>@for (field of hulls.fields; track field) { <option [value]="field">{{ field }}</option> }</select></div>
+        <div class="col-7"><app-analytical-field-select inputId="hull-location-field" label="Location field" [fields]="hulls.fields" purpose="location" [(value)]="config.locationField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
       </div>
       <div class="form-group row">
         <label class="col-5" for="hull-location-level">Geographic level</label>
@@ -358,8 +373,7 @@
 <p-accordion-panel value="distance"><p-accordion-header>Genetic distances</p-accordion-header><p-accordion-content>
       <div class="form-group row">
         <label class="col-5" for="hull-distance-field">Genetic distance field</label>
-        <div class="col-7"><select class="form-control form-control-sm" id="hull-distance-field" [(ngModel)]="config.distanceField" (ngModelChange)="updatePreview()">
-        @for (field of hulls.common.session.data.linkFields; track field) { <option [value]="field">{{ field }}</option> }</select></div>
+        <div class="col-7"><app-analytical-field-select inputId="hull-distance-field" label="Genetic distance field" [fields]="hulls.common.session.data.linkFields" purpose="distance" clearLabel="Choose a field" [(value)]="config.distanceField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
       </div>
       <div class="form-group row">
         <div class="col-5"><label for="hull-distance-metric">Genetic metric</label><app-analytical-help label="genetic metric" text="Metric names match source annotations, ignoring case. SNP/SNPs and allelic/alleles are equivalent. Custom names must otherwise match exactly. Units label values and do not convert them."></app-analytical-help></div>
@@ -387,11 +401,8 @@
 </details>
 </p-accordion-content></p-accordion-panel>
 <p-accordion-panel value="missingness"><p-accordion-header>Missingness</p-accordion-header><p-accordion-content>
-<p class="hint">Choose fields to see missing counts below, then apply to update group summaries and comparisons. This does not filter records.</p><div class="missing-fields" role="group" aria-label="Missingness fields">
-        @for (field of hulls.fields; track field) {
-          <label class="check"><input type="checkbox" [checked]="hasField(field)" (change)="addField(field, $any($event.target).checked)">{{ field }}</label>
-        }
-</div>
+<p class="hint">Choose fields to see missing counts below, then apply to update group summaries and comparisons. This does not filter records.</p>
+      <app-analytical-field-select inputId="hull-missing-field-search" label="Missingness fields" [fields]="hulls.fields" [multiple]="true" [selectedFields]="missingnessSelection" [suggestedFields]="missingnessSuggestions" (fieldToggle)="addField($event.field, $event.checked)"></app-analytical-field-select>
       @if (configurationPreview?.missingness.value; as rates) {
         <section aria-label="Missingness preview" data-testid="hull-missingness-preview" aria-live="polite">
           <h4>Preview · all included records</h4>
@@ -432,18 +443,22 @@
       </div>
       <div class="form-group row">
         <div class="col-5"><label for="hull-baseline-id">Surveillance baseline</label><app-analytical-help label="surveillance baseline" text="A saved snapshot of all loaded original record IDs. Newly observed means absent from that snapshot, even when the collection date is old. IDs must stay consistent between datasets. Filters and regrouping do not make known IDs new."></app-analytical-help></div>
-        <div class="col-7"><select class="form-control form-control-sm" id="hull-baseline-id" [(ngModel)]="config.baselineId" (ngModelChange)="updatePreview()">
-          <option value="">No baseline selected</option>
-          @if (config.baselineId && !selectedBaseline) { <option [value]="config.baselineId">Missing saved baseline: {{ config.baselineId }}</option> }
-          @for (baseline of hulls.state.baselines || []; track baseline.id) { <option [value]="baseline.id">{{ baseline.name }} · {{ baseline.recordIds.length }} records</option> }
+        <div class="col-7"><select class="form-control form-control-sm" id="hull-baseline-id" aria-describedby="hull-baseline-status" [(ngModel)]="config.baselineId" (ngModelChange)="updatePreview()">
+          <option value="">No baseline selected{{ !hulls.state.config.baselineId ? ' · Applied' : '' }}</option>
+          @if (config.baselineId && !selectedBaseline) { <option [value]="config.baselineId">Missing saved baseline: {{ config.baselineId }}{{ config.baselineId === hulls.state.config.baselineId ? ' · Applied' : '' }}</option> }
+          @for (baseline of baselineChoices; track baseline.id) { <option [value]="baseline.id">{{ baseline.label }}</option> }
         </select></div>
+      </div>
+      <div id="hull-baseline-status" class="baseline-status" role="status" data-testid="hull-baseline-status">
+        <p><strong>Applied baseline:</strong> {{ appliedBaselineDescription }}</p>
+        @if (config.baselineId !== hulls.state.config.baselineId) { <p class="hint">Draft choice · not applied. Choose Apply to all views to update the baseline used by results.</p> }
       </div>
       <div class="form-group row"><label class="col-5" for="hull-baseline-name">New baseline name</label>
         <div class="col-7"><input class="form-control form-control-sm" id="hull-baseline-name" [(ngModel)]="hulls.drafts.newBaselineName" placeholder="For example: Investigation start"></div>
       </div>
       <div class="actions"><button class="btn btn-light btn-sm" type="button" [disabled]="!hulls.nodes.size || !hulls.drafts.newBaselineName.trim()" (click)="captureBaseline()">Capture all loaded records</button></div>
       @if (selectedBaseline; as baseline) {
-        <p class="hint">{{ baseline.name }} · captured {{ baseline.capturedAt }} · {{ baseline.recordIds.length }} original records.</p>
+        <p class="hint baseline-reference">Selected baseline reference ID: <code>{{ baseline.id }}</code></p>
         <div class="actions"><button class="btn btn-light btn-sm" type="button" (click)="downloadBaseline()">Download baseline JSON</button>
           <button class="btn btn-light btn-sm" type="button" (click)="hulls.deleteBaseline(baseline.id); updatePreview()">Delete baseline</button></div>
       }
@@ -469,10 +484,7 @@
   <p class="hint">Built-in checks use the configured dates, locations, missingness and distance inputs. Results lists each check, its findings and affected records. Missing inputs are not assessed.</p>
   <div class="form-group row">
     <label class="col-5" for="hull-qc-sequence-field">Sequence field</label>
-    <div class="col-7"><select class="form-control form-control-sm" id="hull-qc-sequence-field" [(ngModel)]="config.quality.sequenceField" (ngModelChange)="updatePreview()">
-      <option value="">Do not assess sequences</option>
-      @for (field of hulls.fields; track field) { <option [value]="field">{{ field }}</option> }
-    </select></div>
+    <div class="col-7"><app-analytical-field-select inputId="hull-qc-sequence-field" label="Sequence field" [fields]="hulls.fields" purpose="sequence" clearLabel="Do not assess sequences" [(value)]="config.quality.sequenceField" (valueChange)="updatePreview()"></app-analytical-field-select></div>
   </div>
   @if (config.quality.sequenceField) {
     <div class="form-group row"><label class="col-5" for="hull-qc-sequence-types">Sequence record types</label>

@@ -1,20 +1,26 @@
-import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, EventEmitter, OnDestroy, Output, QueryList, ViewChild, ViewChildren } from '@angular/core';
+import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, EventEmitter, Inject, OnDestroy, Output, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { CommonModule } from '@angular/common';
+import { CohortViewActionsComponent } from '../shared/cohort-view-controls.component';
 import { FormsModule } from '@angular/forms';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import { AccordionModule } from 'primeng/accordion';
-import * as Papa from 'papaparse';
 import { saveAs } from 'file-saver';
 import { Subscription } from 'rxjs';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
-import { AnalyticalHullGroup, exactHullDate, HullBaseline, HullConfig, HullConfigurationPreview, HullMetric, HullState,
-  hullBaselinesEqual, hullDistanceUnit, hullMetricText, normalizeHullMetric, parseHullBaselineImport, HullWorkspaceTask } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { AnalyticalHullGroup, exactHullDate, HullAnalysisContext, HullBaseline, HullConfig, HullConfigurationPreview, HullMetric, HullState,
+  hullBaselinesEqual, hullDistanceUnit, hullMetricText, hullNodeId, normalizeHullMetric, parseHullBaselineImport, HullWorkspaceTask } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { createHullExportWorker, HULL_EXPORT_DOWNLOAD, HULL_EXPORT_WORKER_FACTORY, HullExportDownload, HullExportJob, HullExportWorkerFactory } from '@app/contactTraceCommonServices/analytical-hulls-export-job';
+import type { HullExportFormat, HullExportMetadata, HullExportRequest, HullExportScope, HullResultsExportSource } from '@app/contactTraceCommonServices/analytical-hulls-export.model';
+import type { HullResultRow } from '@app/contactTraceCommonServices/analytical-hulls-results.model';
 import { AnalyticalCohortManagerComponent } from './analytical-cohort-manager.component';
 import { AnalyticalHelpComponent } from './analytical-help.component';
+import { AnalyticalFieldSelectComponent } from './analytical-field-select.component';
+
+interface HullBaselineChoice { id: string; label: string; description: string; }
 
 @Component({
   selector: 'app-analytical-hull-inspector', standalone: true,
-  imports: [CommonModule, FormsModule, ScrollingModule, AccordionModule, AnalyticalCohortManagerComponent, AnalyticalHelpComponent],
+  imports: [CommonModule, FormsModule, ScrollingModule, AccordionModule, AnalyticalCohortManagerComponent, AnalyticalHelpComponent, AnalyticalFieldSelectComponent, CohortViewActionsComponent],
   templateUrl: './analytical-hull-inspector.component.html',
   styleUrls: ['./analytical-hull-inspector.component.scss'],
 })
@@ -26,6 +32,7 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   @ViewChild('comparisonViewport') private comparisonViewport?: ElementRef<HTMLElement>;
   @ViewChild('workspaceHeader') private workspaceHeader?: ElementRef<HTMLElement>;
   @ViewChild('workspace') private workspace?: ElementRef<HTMLElement>;
+  @ViewChild('exportControl') private exportControl?: ElementRef<HTMLButtonElement>;
   @ViewChild(AnalyticalCohortManagerComponent) private cohortManager?: AnalyticalCohortManagerComponent;
   search = '';
   visibleGroups: AnalyticalHullGroup[] = [];
@@ -38,7 +45,8 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   private replacementRevision = '';
   private replacementCompared?: string[];
   private replacementFrame?: number;
-  exporting = false;
+  exportJob?: HullExportJob;
+  get exporting(): boolean { return this.exportJob?.status === 'running'; }
   exportScope = 'inspected';
   memberSearch = '';
   activeTask: HullWorkspaceTask = 'results';
@@ -53,6 +61,8 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   memberFilterLabel = '';
   draftConfig: HullConfig;
   configurationPreview: HullConfigurationPreview;
+  missingnessSelection: string[] = [];
+  missingnessSuggestions: string[] = [];
   readonly overviewKeys = [['size', 'Included size'], ['dates', 'Date range'],
     ['distance', 'Complete-pair median'], ['missingness', 'Missingness']];
   readonly metricChoices = ['TN93', 'SNP', 'allelic'];
@@ -80,11 +90,18 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   private releaseConfigurationEditor?: () => void;
   private reviewFrame?: number;
   private baselineRead = 0;
-  constructor(public hulls: AnalyticalHullsService, private cd: ChangeDetectorRef) {
+  private baselineChoicesKey = '';
+  private baselineChoicesValue: HullBaselineChoice[] = [];
+  private exportFocusFrame?: number;
+  private exportReturnFocus?: HTMLElement;
+  constructor(public hulls: AnalyticalHullsService, private cd: ChangeDetectorRef,
+    @Inject(HULL_EXPORT_WORKER_FACTORY) private exportWorkerFactory: HullExportWorkerFactory = createHullExportWorker,
+    @Inject(HULL_EXPORT_DOWNLOAD) private downloadExport: HullExportDownload = saveAs) {
     this.hulls.initialize();
     this.filter();
     this.syncInspection();
     this.subscription = hulls.changes.subscribe(() => {
+      if (this.exporting) { try { this.exportJob!.check(); } catch { /* The active producer handles its interrupted job. */ } }
       this.syncInspection(); this.filter(); this.cd.markForCheck(); this.refreshViewports();
     });
     this.subscription.add(hulls.inspectionRequested.subscribe(() => {
@@ -152,8 +169,16 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
     }
   }
   async exportContext(scope: string, format: 'csv' | 'json' | 'members'): Promise<void> {
+    if (this.exporting) return;
+    this.exportReturnFocus = document.activeElement?.closest('details.action-menu')?.querySelector<HTMLElement>('summary') || undefined;
     this.exportScope = scope;
-    if (format === 'members') await this.exportMembers(); else await this.export(format);
+    await this.focusExport(format === 'members' ? this.exportMembers() : this.export(format));
+  }
+  private async focusExport(running: Promise<void>): Promise<void> {
+    const job = this.exportJob;
+    if (this.exportFocusFrame !== undefined) cancelAnimationFrame(this.exportFocusFrame);
+    this.exportFocusFrame = requestAnimationFrame(() => { if (this.alive && this.exportJob === job) this.exportControl?.nativeElement.focus(); });
+    await running;
   }
   onSectionChange(): void { this.refreshViewports(); }
   private syncInspection(): void {
@@ -280,6 +305,13 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
     return JSON.stringify(this.draftConfig) !== this.appliedConfiguration || this.customMetric !==
       (!!this.hulls.state.config.distanceMetric && !['tn93', 'snp', 'allelic'].includes(normalizeHullMetric(this.hulls.state.config.distanceMetric)));
   }
+  createCohortFromSelection(): void {
+    this.setTask('cohorts');
+    this.cohortManager?.startCreate();
+    this.cohortManager?.chooseCreationMethod('selection');
+    if (this.reviewFrame !== undefined) cancelAnimationFrame(this.reviewFrame);
+    this.focusReviewControl('cohort-new-name');
+  }
   reviewUnsavedChanges(target: 'cohorts' | 'configuration'): void {
     const baselineDraft = target === 'configuration' && (this.hulls.drafts.newBaselineName.trim() || this.hulls.drafts.baselineImport);
     this.setTask(target === 'cohorts' ? 'cohorts' : 'configuration');
@@ -314,6 +346,10 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   }
   updatePreview(): void {
     if (!this.hulls.context || !this.draftConfig) return;
+    const config = this.draftConfig;
+    this.missingnessSelection = config.missingFields.map(field => field.field);
+    this.missingnessSuggestions = [...new Set([config.dateField, config.locationField, config.idFields[config.unit],
+      config.kindField, config.parentField, config.quality?.sequenceField].filter(Boolean))];
     this.previewRevision = this.hulls.context.revision;
     this.configurationPreview = this.hulls.previewConfiguration(this.draftConfig);
     if (this.customMetric && !this.draftConfig.distanceMetric.trim())
@@ -358,7 +394,8 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   get activeFilters(): string {
     const scope = this.hulls.context?.scope || {};
     const filter = this.hulls.common.getNetworkSubsetFilterLabel();
-    return [filter || 'No field filters', 'minimum cluster size: ' + this.scopeValue(scope.minimumSize, 'not restricted'),
+    return [scope.cohortFilter ? 'cohort: ' + scope.cohortFilter.label : 'No cohort filter',
+      filter || 'No field filters', 'minimum cluster size: ' + this.scopeValue(scope.minimumSize, 'not restricted'),
       scope.nearestNeighbor ? 'nearest-neighbor restriction on' : 'nearest-neighbor restriction off'].join('; ');
   }
   metricText(metric: HullMetric): string { return hullMetricText(metric); }
@@ -382,6 +419,32 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
     return this.dateCacheValue;
   }
   get selectedBaseline(): HullBaseline | undefined { return this.hulls.state.baselines?.find(b => b.id === this.draftConfig.baselineId); }
+  get baselineChoices(): HullBaselineChoice[] {
+    const baselines = this.hulls.state.baselines || [], appliedId = this.hulls.state.config.baselineId;
+    const key = JSON.stringify([appliedId, baselines.map(b => [b.id, b.name, b.capturedAt, b.recordIds.length])]);
+    if (key !== this.baselineChoicesKey) {
+      this.baselineChoicesKey = key;
+      const compact = (id: string) => id.length > 22 ? id.slice(0, 12) + '…' + id.slice(-6) : id;
+      const references = new Map<string, number>();
+      baselines.forEach(b => references.set(compact(b.id), (references.get(compact(b.id)) || 0) + 1));
+      this.baselineChoicesValue = baselines.map(b => {
+        const reference = references.get(compact(b.id))! > 1 ? b.id : compact(b.id);
+        const description = b.name + ' · ' + this.baselineCaptureTime(b) + ' · ID: ' + reference
+          + ' · ' + b.recordIds.length + ' ' + (b.recordIds.length === 1 ? 'record' : 'records');
+        return { id: b.id, description, label: description + (b.id === appliedId ? ' · Applied' : '') };
+      });
+    }
+    return this.baselineChoicesValue;
+  }
+  baselineCaptureTime(baseline: HullBaseline): string {
+    const date = new Date(baseline.capturedAt);
+    return Number.isFinite(date.getTime()) ? date.toISOString().slice(0, 19).replace('T', ' ') + ' UTC' : 'Capture time unavailable';
+  }
+  get appliedBaselineDescription(): string {
+    const id = this.hulls.state.config.baselineId;
+    return id ? this.baselineChoices.find(choice => choice.id === id)?.description || 'Unavailable · missing saved baseline: ' + id
+      : 'No baseline selected';
+  }
   get baselineImportMatches(): number { return this.hulls.drafts.baselineImport?.recordIds.filter(id => this.hulls.nodes.has(id)).length || 0; }
   get baselineImportConflict(): boolean {
     const incoming = this.hulls.drafts.baselineImport;
@@ -447,94 +510,132 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
     return this.exportScope === 'all' ? this.hulls.groups.map(g => g.id)
       : this.exportScope === 'comparison' ? [...this.hulls.state.compared] : [this.hulls.inspectedId].filter(Boolean);
   }
-  private csvRows(rows: any[]): string {
-    const fields = [...new Set(rows.flatMap(row => Object.keys(row)))];
-    return Papa.unparse({ fields, data: rows.map(row => fields.map(field => row[field] ?? '')) }, { escapeFormulae: true });
-  }
-  async exportMembers(): Promise<void> {
+  cancelExport(): void { this.exportJob?.stop('cancelled', 'Export cancelled. Nothing was downloaded.'); }
+  dismissExport(): void {
     if (this.exporting) return;
-    this.exporting = true;
-    const context = this.hulls.context;
-    try {
-      const ids = this.exportIds(), rows: any[] = [];
-      if (!ids.length) throw new Error('Inspect a group or choose comparison groups first.');
-      for (let i = 0; i < ids.length; i++) {
-        if (!this.alive || context !== this.hulls.context) throw new Error('Export cancelled because analytical inputs changed.');
-        const group = this.hulls.byId.get(ids[i]);
-        if (!group) rows.push({ group_id: ids[i], group: this.hulls.comparisonLabel(ids[i]), status: 'unresolved group' });
-        else {
-          const included = new Set(group.includedIds), loaded = new Set(group.loadedIds);
-          [...group.loadedIds, ...group.unresolvedIds].forEach(id => rows.push({
-            group_id: group.id, group: group.label, source: group.source, member_id: id,
-            loaded: loaded.has(id), included: included.has(id), selected: this.hulls.nodes.get(id)?.selected === true,
-            status: loaded.has(id) ? 'loaded' : 'unresolved reference', input_revision: context.revision,
-          }));
-        }
-        if (i % 20 === 19) await new Promise(resolve => setTimeout(resolve, 0));
-      }
-      if (!this.alive || context !== this.hulls.context) throw new Error('Export cancelled because analytical inputs changed.');
-      saveAs(new Blob([this.csvRows(rows)], { type: 'text/csv;charset=utf-8' }), 'analytical-hull-members.csv');
-    } catch (error) { if (this.alive) this.hulls.message = (error as Error).message; }
-    finally { this.exporting = false; if (this.alive) this.cd.markForCheck(); }
+    this.exportJob = undefined;
+    if (this.exportReturnFocus?.isConnected && this.exportReturnFocus.getClientRects().length) this.exportReturnFocus.focus();
+    else this.workspace?.nativeElement.querySelector<HTMLElement>('[role=tab][aria-selected=true]')?.focus();
   }
-  async export(format: 'json' | 'csv'): Promise<void> {
-    const service = this.hulls, context = service.context;
-    if (!context || this.exporting) return;
-    this.exporting = true;
-    try {
-      const ids = this.exportIds();
-      if (!ids.length) throw new Error('Inspect a group or choose comparison groups first.');
-      const rows: any[] = [];
-      const evidence = JSON.parse(JSON.stringify(service.evidence()));
-      for (let i = 0; i < ids.length; i++) {
-        if (!this.alive || context !== service.context) throw new Error('Export cancelled because analytical inputs changed.');
-        const g = service.byId.get(ids[i]);
-        const membership = new Set(g?.includedIds || []);
-        const internalRelationshipIds: string[] = [], externalRelationshipIds: string[] = [];
-        if (g) context.links.forEach(link => {
-          const source = membership.has(String(typeof link.source === 'object' ? link.source._id ?? link.source.id : link.source));
-          const target = membership.has(String(typeof link.target === 'object' ? link.target._id ?? link.target.id : link.target));
-          if (link.id != null && (source || target)) (source && target ? internalRelationshipIds : externalRelationshipIds).push(String(link.id));
-        });
-        rows.push(g ? { ...g, internalRelationshipIds, externalRelationshipIds,
-          summary: JSON.parse(JSON.stringify(await service.resolvedSummary(g.id))),
-          selectedMemberIds: g.loadedIds.filter(id => service.nodes.get(id)?.selected),
-          pendingProviders: service.pendingProviders.has(g.id) } : { id: ids[i], label: service.comparisonLabel(ids[i]), status: 'unresolved' });
-        if (i % 20 === 19) await new Promise(resolve => setTimeout(resolve, 0));
+  async exportMembers(): Promise<void> { await this.runExport('members'); }
+  async export(format: 'json' | 'csv'): Promise<void> { await this.runExport(format); }
+  private async runExport(format: 'json' | 'csv' | 'members'): Promise<void> {
+    if (this.exporting || !this.alive) return;
+    this.hulls.sync();
+    const service = this.hulls, ids = this.exportIds();
+    const scope: HullExportScope = this.exportScope === 'all' ? 'all' : this.exportScope === 'comparison' ? 'comparison' : 'inspected';
+    await this.runExportJob(format, scope, ids.length, async (job, context) => {
+      if (!context || !ids.length) throw new Error('Inspect a group or choose comparison groups first.');
+      const selected = new Set([...service.nodes].filter(([, node]) => node.selected === true).map(([id]) => id));
+      const groups = new Map(ids.map(id => [id, service.byId.get(id)])), labels = new Map(ids.map(id => [id, service.comparisonLabel(id)]));
+      const metadata: HullExportMetadata = { ...service.evidence(false), capturedAt: new Date().toISOString(), exportScope: scope };
+      job.send({ kind: 'start', format, metadata });
+      await job.checkpoint(true);
+      for (const id of ids) {
+        job.check();
+        const group = groups.get(id);
+        if (format === 'members') {
+          let rows: Record<string, unknown>[] = [];
+          const flush = () => { if (rows.length) { job.send({ kind: 'members', rows }); job.memberRows += rows.length; rows = []; } };
+          if (!group) rows.push({ group_id: id, group: labels.get(id), status: 'unresolved group', input_revision: metadata.revision,
+            captured_at: metadata.capturedAt, export_scope: scope });
+          else {
+            const included = new Set(group.includedIds), loaded = new Set(group.loadedIds);
+            for (const member of [...group.loadedIds, ...group.unresolvedIds]) {
+              rows.push({ group_id: group.id, group: group.label, source: group.source, member_id: member,
+                loaded: loaded.has(member), included: included.has(member), selected: selected.has(member),
+                status: loaded.has(member) ? 'loaded' : 'unresolved reference', input_revision: metadata.revision,
+                captured_at: metadata.capturedAt, export_scope: scope });
+              if (rows.length === 256) { flush(); await job.checkpoint(); }
+            }
+          }
+          flush();
+        } else if (!group) job.send({ kind: 'group', group: { id, label: labels.get(id)!, status: 'unresolved' } });
+        else {
+          const membership = new Set(group.includedIds), internalRelationshipIds: string[] = [], externalRelationshipIds: string[] = [];
+          let scanned = 0;
+          for (const link of context.links) {
+            const source = membership.has(hullNodeId(link.source)), target = membership.has(hullNodeId(link.target));
+            if (link.id != null && (source || target)) (source && target ? internalRelationshipIds : externalRelationshipIds).push(String(link.id));
+            if (++scanned % 512 === 0) await job.checkpoint();
+          }
+          const summary = await job.wait(service.resolvedSummary(group.id)); job.check();
+          if (!summary) throw new Error('A group summary is no longer available.');
+          job.send({ kind: 'group', group: { ...group, internalRelationshipIds, externalRelationshipIds, summary,
+            selectedMemberIds: group.loadedIds.filter(member => selected.has(member)), pendingProviders: service.pendingProviders.has(group.id) } });
+        }
+        job.groupDone(); await job.checkpoint();
       }
-      if (!this.alive || context !== service.context) throw new Error('Export cancelled because analytical inputs changed.');
-      const capture = { ...evidence, groups: rows, exportedAt: new Date().toISOString() };
-      const csvRows: any[] = [];
-      rows.forEach(g => {
-        if (!g.summary) { csvRows.push({ group_id: g.id, group: g.label, status: 'unresolved' }); return; }
-        Object.entries(g.summary.metrics).forEach(([key, m]: [string, HullMetric]) => csvRows.push({
-          group_id: g.id, group: g.label, source: g.source, metric: key, status: m.status,
-          value: typeof m.value === 'object' ? JSON.stringify(m.value) : m.value ?? '',
-          unit: m.unit, assessed: m.assessed ?? '', eligible: m.eligible ?? '', definition: m.definition,
-          population_unit: m.populationUnit || '', provenance: JSON.stringify(m.provenance || {}),
-          metric_verification: JSON.stringify(m.metricVerification || {}),
-          date_interpretation: JSON.stringify(m.dateInterpretation || {}),
-          assessment_parameters: JSON.stringify(m.parameters || {}), assessment_breakdown: JSON.stringify(m.breakdown || []),
-          limitation: m.reason || '', issues: g.summary.issues.join('; '),
-          configuration: JSON.stringify(context.config), scope: JSON.stringify(context.scope), revision: context.revision,
-          loaded_member_ids: JSON.stringify(g.loadedIds), included_member_ids: JSON.stringify(g.includedIds),
-          unresolved_member_ids: JSON.stringify(g.unresolvedIds), selected_member_ids: JSON.stringify(g.selectedMemberIds),
-          internal_relationship_ids: JSON.stringify(g.internalRelationshipIds), external_relationship_ids: JSON.stringify(g.externalRelationshipIds),
-          pending_shared_assessment: g.pendingProviders,
-        }));
-      });
-      saveAs(new Blob([format === 'json' ? JSON.stringify(capture, null, 2) : this.csvRows(csvRows)],
-        { type: format === 'json' ? 'application/json' : 'text/csv;charset=utf-8' }), 'analytical-hulls.' + format);
-    } catch (error) { if (this.alive) service.message = (error as Error).message; }
-    finally { this.exporting = false; if (this.alive) this.cd.markForCheck(); }
+      return format === 'members' ? 'analytical-hull-members.csv' : 'analytical-hulls.' + format;
+    });
+  }
+  async exportResultsData(source: HullResultsExportSource): Promise<void> {
+    if (this.exporting || !this.alive) return;
+    this.hulls.sync();
+    this.exportReturnFocus = document.activeElement?.closest<HTMLElement>('button, summary') || undefined;
+    const batches: { target: 'groups' | 'table' | number; rows: HullResultRow[] }[] = [];
+    let metadata: Record<string, any>, payload: Extract<HullExportRequest, { kind: 'results' | 'table' }>;
+    if (source.kind === 'results') {
+      const { groupTable, plots, summary, ...context } = source.report;
+      metadata = context;
+      // Display updates replace row collections. Retain the clicked page/order and every full plot table.
+      batches.push({ target: 'groups', rows: groupTable.rows.slice() });
+      plots.forEach((plot, index) => batches.push({ target: index, rows: plot.rows.slice() }));
+      payload = { kind: 'results', report: { groupTable: { ...groupTable, rows: [] }, summary,
+        plots: plots.map(plot => ({ ...plot, rows: [] })) } };
+    } else {
+      metadata = source.metadata;
+      batches.push({ target: 'table', rows: source.plot.rows.slice() });
+      payload = { kind: 'table', plot: { ...source.plot, rows: [] } };
+    }
+    const total = batches.reduce((sum, batch) => sum + batch.rows.length, 0);
+    const filename = source.kind === 'results' ? 'analytical-hulls-results.json' : 'analytical-hulls-' + source.plot.id + '.csv';
+    await this.focusExport(this.runExportJob(source.kind, source.kind, total, async (job, context) => {
+      if (!context || metadata.revision !== context.revision) {
+        job.stop('interrupted', 'Export interrupted because the displayed results are out of date. Nothing was downloaded.'); job.check();
+      }
+      job.send({ kind: 'start', format: source.kind, metadata: { ...metadata, revision: context.revision,
+        configuration: metadata.configuration, scope: metadata.scope, capturedAt: new Date().toISOString(), exportScope: source.kind } });
+      // Clone summary/metadata into the worker before yielding; later provider results belong to a new display snapshot.
+      job.send(payload); await job.checkpoint(true);
+      for (const batch of batches) {
+        for (let index = 0; index < batch.rows.length; index += 64) {
+          const rows = batch.rows.slice(index, index + 64);
+          job.send({ kind: 'result-rows', target: batch.target, rows }); job.advance(rows.length); await job.checkpoint();
+        }
+      }
+      return filename;
+    }, source.kind === 'results' ? 'Exporting displayed results' : 'Exporting ' + source.plot.title + ' table', 'rows'));
+  }
+  private async runExportJob(format: HullExportFormat, scope: HullExportScope, total: number,
+    collect: (job: HullExportJob, context: HullAnalysisContext) => Promise<string>, label = '', progressUnit: 'groups' | 'rows' = 'groups'): Promise<void> {
+    if (this.exporting || !this.alive) return;
+    const service = this.hulls, context = service.context, owner = service.state;
+    let job: HullExportJob;
+    job = new HullExportJob(format, scope, total, this.exportWorkerFactory,
+      () => { if (this.alive && this.exportJob === job) this.cd.markForCheck(); },
+      () => this.alive && service.context === context && service.state === owner, label, progressUnit);
+    this.exportJob = job; this.cd.markForCheck();
+    try {
+      const filename = await collect(job, context), blob = await job.finish();
+      service.sync(); job.check(); this.downloadExport(blob, filename); job.complete(filename);
+    } catch (error) {
+      if (job.status === 'running') {
+        if (service.context !== context || service.state !== owner) job.stop('interrupted', 'Export interrupted because analytical inputs or the session changed. Nothing was downloaded.');
+        else job.stop('failed', 'Export failed. ' + (error as Error).message);
+      }
+    } finally { job.dispose(); if (this.alive && this.exportJob === job) this.cd.markForCheck(); }
   }
   ngOnDestroy(): void {
+    this.alive = false;
+    this.exportJob?.stop('interrupted', 'Export interrupted because Analytical Hulls was closed. Nothing was downloaded.');
+    if (this.exportFocusFrame !== undefined) cancelAnimationFrame(this.exportFocusFrame);
     this.baselineRead++;
     this.comparisonResizeObserver?.disconnect();
     this.releaseConfigurationEditor?.();
     if (this.reviewFrame !== undefined) cancelAnimationFrame(this.reviewFrame);
     this.cancelReplacement();
-    this.alive = false; this.subscription.unsubscribe();
+    this.subscription.unsubscribe();
     if (this.viewportFrame !== undefined) cancelAnimationFrame(this.viewportFrame);
   }
 }

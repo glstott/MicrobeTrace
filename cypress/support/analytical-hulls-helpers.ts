@@ -1,5 +1,21 @@
+import { prepareDownload } from './download-helpers';
+
 const panel = '[data-testid="hull-inspector"]';
 const manager = '[data-testid="cohort-manager"]';
+
+/** Field menus keep native field values while rendering searchable PrimeNG options. */
+export const hullField = (id: string, value: string) => {
+  cy.get('#' + id).then(control => {
+    if (control.attr('aria-expanded') !== 'true') cy.wrap(control).click({ scrollBehavior: 'center' });
+  });
+  return cy.get('#' + id).should('have.attr', 'aria-expanded', 'true')
+    .invoke('attr', 'aria-controls').should('be.a', 'string').then(listId => {
+      return cy.get('#' + listId).find('[role="option"]').filter((_, option) => value
+        ? option.textContent.trim() === value
+        : ['Not configured', 'Choose a field', 'Choose a date field', 'Do not assess sequences'].includes(option.textContent.trim()))
+        .should('have.length', 1).click();
+    });
+};
 
 export const hullTask = (task: 'results' | 'groups' | 'cohorts' | 'configuration') => cy.get('body').then(body => {
   if (body.find(panel + ' details.action-menu[open]').length) cy.get(panel).trigger('keydown', { key: 'Escape', force: true });
@@ -73,7 +89,11 @@ export const cohortLibrary = () => {
   });
 };
 
-export const cohortCreate = () => { cohortLibrary(); return cy.get(manager).contains('button', /^Create cohort$/).click(); };
+export const cohortCreate = (method: 'dates' | 'selection' | 'group' | 'empty' = 'selection') => {
+  cohortLibrary(); cy.get(manager).contains('button', /^Create cohort$/).click();
+  return cy.get('#cohort-creation-method').select(method);
+};
+export const cohortCreateFromDates = () => cohortCreate('dates');
 export const cohortImport = () => { cohortLibrary(); return cy.get(manager).contains('button', /^Import cohorts$/).click(); };
 export const cohortEdit = (id: string) => {
   cohortLibrary(); cy.get('#cohort-library-search').clear().type(id, { delay: 0 });
@@ -90,6 +110,7 @@ export const hullAction = (action: string | RegExp) => {
 };
 
 export const hullExport = (format: 'JSON' | 'CSV' | 'member CSV', scope: 'group' | 'all groups' | 'comparison' = 'group') => {
+  prepareDownload(format === 'member CSV' ? 'analytical-hull-members.csv' : 'analytical-hulls.' + format.toLowerCase());
   if (scope === 'comparison') hullComparison(); else hullGroups();
   const selector = scope === 'group' ? '[data-testid="hull-details"]' : scope === 'comparison' ? '[aria-label="Group comparison"]' : '#hull-view-groups';
   cy.get(selector).contains('summary', 'Export ' + scope).then(summary => {

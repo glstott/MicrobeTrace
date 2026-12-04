@@ -100,6 +100,9 @@ export interface NetworkSubsetFilterState {
     link?: NetworkSubsetFilterRule;
 }
 
+export interface CohortFilterReference { groupId: string; label: string; }
+export interface CohortFilterMembership { label: string; nodeIds: readonly string[]; }
+
 interface ResolvedNetworkSubsetFilter {
     active: boolean;
     nodeRuleActive: boolean;
@@ -2445,6 +2448,48 @@ export class CommonService extends AppComponentBase implements OnInit {
         }
     }
 
+    /** Registered by Analytical Hulls; membership must be independent of visible records and drafts. */
+    cohortFilterResolver?: (groupId: string) => CohortFilterMembership | undefined;
+    private cohortFilterSession: any;
+    private cohortFilterRevision?: string;
+
+    isCohortFilterActive(): boolean {
+        return this.session.state?.['analyticalCohortFilter'] != null;
+    }
+
+    getCohortFilterScope() {
+        const saved = this.session.state?.['analyticalCohortFilter'];
+        if (saved == null) return undefined;
+        const reference: CohortFilterReference = typeof saved === 'object' && !Array.isArray(saved)
+            && typeof saved.groupId === 'string' && saved.groupId && typeof saved.label === 'string'
+            ? saved : { groupId: '', label: 'Unavailable saved cohort' };
+        let membership: CohortFilterMembership | undefined;
+        try { membership = this.cohortFilterResolver?.(reference.groupId); }
+        catch { /* An unavailable source must keep the filter restrictive until explicitly cleared. */ }
+        return { ...reference, label: membership?.label || reference.label,
+            available: !!membership, nodeIds: membership?.nodeIds || [] };
+    }
+
+    setCohortFilter(reference?: CohortFilterReference, updateNetwork = true): void {
+        const wasActive = this.isCohortFilterActive();
+        if (reference) this.session.state['analyticalCohortFilter'] = { ...reference };
+        else delete this.session.state['analyticalCohortFilter'];
+        this.refreshCohortFilter(false);
+        if (updateNetwork && (reference || wasActive)) this.updateNetworkAfterSubsetFilterChange();
+    }
+
+    /** Reapply only when the saved cohort changes; never feed filtered membership back into its definition. */
+    refreshCohortFilter(updateNetwork = true): void {
+        const scope = this.getCohortFilterScope();
+        if (scope?.available) this.session.state['analyticalCohortFilter'].label = scope.label;
+        const revision = JSON.stringify(scope || null);
+        const changed = this.cohortFilterRevision !== revision;
+        const sameSession = this.cohortFilterSession === this.session;
+        const previouslyActive = sameSession && this.cohortFilterRevision && this.cohortFilterRevision !== 'null';
+        this.cohortFilterSession = this.session; this.cohortFilterRevision = revision;
+        if (updateNetwork && changed && (scope || previouslyActive)) this.updateNetworkAfterSubsetFilterChange();
+    }
+
     private createDefaultNetworkSubsetFilterRule(): NetworkSubsetFilterRule {
         return {
             enabled: false,
@@ -2702,7 +2747,9 @@ export class CommonService extends AppComponentBase implements OnInit {
         const filter = this.ensureNetworkSubsetFilterState();
         const nodeRuleActive = this.isNetworkSubsetRuleActive(filter.node);
         const linkRuleActive = this.isNetworkSubsetRuleActive(filter.link);
-        const active = nodeRuleActive || linkRuleActive;
+        const cohort = this.getCohortFilterScope();
+        const cohortIds = cohort && new Set(cohort.nodeIds);
+        const active = nodeRuleActive || linkRuleActive || !!cohort;
         const nodes = this.session.data.nodes || [];
         const links = this.session.data.links || [];
         const visibleNodeIds = new Set<string>();
@@ -2720,7 +2767,8 @@ export class CommonService extends AppComponentBase implements OnInit {
         }
 
         nodes.forEach(node => {
-            if (!nodeRuleActive || this.objectMatchesNetworkSubsetRule(node, filter.node, 'node')) {
+            if ((!cohortIds || cohortIds.has(this.getNetworkSubsetNodeId(node)))
+                && (!nodeRuleActive || this.objectMatchesNetworkSubsetRule(node, filter.node, 'node'))) {
                 candidateNodeIds.add(this.getNetworkSubsetNodeId(node));
             }
         });
