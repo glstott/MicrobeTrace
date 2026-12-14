@@ -1,3 +1,4 @@
+import { annotateImage } from "../shared/annotations/annotation-export";
 import {
   Injector, Component, Output, EventEmitter,
   ElementRef, Renderer2, ChangeDetectorRef, Inject, OnInit, OnDestroy, NgZone,
@@ -52,6 +53,8 @@ interface HeatmapMatrixResult {
   valueLabel: string;
   xLabels: string[];
   yLabels: string[];
+  xKeys?: string[];
+  yKeys?: string[];
   z: (number | null)[][];
 }
 
@@ -190,8 +193,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
     }
 
     this.cancelPan();
-    this.heatmapLayout.xaxis = this.buildHeatmapAxisConfig(this.lastHeatmapMatrix?.xLabels || []);
-    this.heatmapLayout.yaxis = this.buildHeatmapAxisConfig(this.lastHeatmapMatrix?.yLabels || []);
+    this.heatmapLayout.xaxis = this.buildHeatmapAxisConfig(this.lastHeatmapMatrix?.xLabels || [], this.lastHeatmapMatrix?.xKeys);
+    this.heatmapLayout.yaxis = this.buildHeatmapAxisConfig(this.lastHeatmapMatrix?.yLabels || [], this.lastHeatmapMatrix?.yKeys);
     this.plot = PlotlyModule.plotlyjs.newPlot('heatmap', cloneDeep(this.heatmapData), this.heatmapLayout, this.heatmapConfig);
     Promise.resolve(this.plot).then(() => this.bindHeatmapInteractions());
   }
@@ -816,13 +819,18 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
     };
   }
 
-  private buildHeatmapAxisConfig(labels: string[]): any {
+  private heatmapAxisCoordinates(labels: string[], keys: string[] = labels): string[] {
+    return new Set(labels).size === labels.length ? labels : keys;
+  }
+
+  private buildHeatmapAxisConfig(labels: string[], keys?: string[]): any {
+    const coordinates = this.heatmapAxisCoordinates(labels, keys);
     const config: any = {
       type: 'category',
       categoryorder: 'array',
-      categoryarray: labels,
+      categoryarray: coordinates,
       tickmode: 'array',
-      tickvals: labels,
+      tickvals: coordinates,
       ticktext: labels,
       showticklabels: this.heatmapShowLabels,
       tickfont: { size: 12 * this.heatmapLabelScale },
@@ -972,6 +980,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
 
     return this.finalizeMatrix({
       rawMatrix: sortedMatrix,
+      xKeys: sortedXItems.map((item) => baseLabels[item.index]),
+      yKeys: sortedYItems.map((item) => baseLabels[item.index]),
       xLabels: sortedXItems.map((item) => item.label),
       yLabels: sortedYItems.map((item) => item.label),
       isDistance: true,
@@ -1010,6 +1020,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
 
     return this.finalizeMatrix({
       rawMatrix: sortedRows.map((item) => selectedFields.map((field) => item.row?.[field])),
+      xKeys: selectedFields,
+      yKeys: sortedRows.map(item => String(item.row?._id ?? item.row?.id)),
       xLabels: selectedFields.map((field) => this.getFieldLabel(field)),
       yLabels: sortedRows.map((item) => item.label),
       isDistance: false,
@@ -1100,6 +1112,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
 
   private finalizeMatrix(options: {
     rawMatrix: unknown[][];
+    xKeys?: string[];
+    yKeys?: string[];
     xLabels: string[];
     yLabels: string[];
     isDistance: boolean;
@@ -1152,6 +1166,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
       kind: isNumeric ? 'numeric' : 'categorical',
       missingZ,
       valueLabel: options.valueLabel,
+      xKeys: [...(options.xKeys ?? options.xLabels)],
+      yKeys: [...(options.yKeys ?? options.yLabels)],
       xLabels: options.xLabels,
       yLabels: options.yLabels,
       z,
@@ -1165,6 +1181,7 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
 
     if (this.invertX) {
       result.xLabels.reverse();
+      result.xKeys?.reverse();
       result.z = result.z.map((row) => [...row].reverse());
       result.exportValues = result.exportValues.map((row) => [...row].reverse());
       result.customdata = result.customdata.map((row) => [...row].reverse());
@@ -1173,6 +1190,7 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
 
     if (this.invertY) {
       result.yLabels.reverse();
+      result.yKeys?.reverse();
       result.z = [...result.z].reverse();
       result.exportValues = [...result.exportValues].reverse();
       result.customdata = [...result.customdata].reverse();
@@ -1326,8 +1344,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
       this.colorScaleConfig = numericScale?.config;
 
       const heatmapTrace: any = {
-        x: matrix.xLabels,
-        y: matrix.yLabels,
+        x: this.heatmapAxisCoordinates(matrix.xLabels, matrix.xKeys),
+        y: this.heatmapAxisCoordinates(matrix.yLabels, matrix.yKeys),
         z: matrix.z,
         type: 'heatmap',
         colorscale: numericScale?.colorscale || [
@@ -1346,8 +1364,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
       const traces = [heatmapTrace];
       if (matrix.hasMissing) {
         traces.push({
-          x: matrix.xLabels,
-          y: matrix.yLabels,
+          x: this.heatmapAxisCoordinates(matrix.xLabels, matrix.xKeys),
+          y: this.heatmapAxisCoordinates(matrix.yLabels, matrix.yKeys),
           z: matrix.missingZ,
           type: 'heatmap',
           colorscale: [
@@ -1372,8 +1390,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
       const marginBottom = this.heatmapShowLabels ? 75 : 10;
       const width = $('#heatmap').parent().width() - 35;
       this.heatmapLayout = {
-          xaxis: this.buildHeatmapAxisConfig(matrix.xLabels),
-          yaxis: this.buildHeatmapAxisConfig(matrix.yLabels),
+          xaxis: this.buildHeatmapAxisConfig(matrix.xLabels, matrix.xKeys),
+          yaxis: this.buildHeatmapAxisConfig(matrix.yLabels, matrix.yKeys),
           dragmode: this.heatmapDragMode === 'zoom' ? 'zoom' : false,
           width,
           height: $('#heatmap').parent().height() - 90,
@@ -1418,8 +1436,8 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
       const yLabels = this.lastHeatmapMatrix?.yLabels || [];
       const width = $('#heatmap').parent().width() - 35;
       this.heatmapLayout = {
-        xaxis: this.buildHeatmapAxisConfig(xLabels),
-        yaxis: this.buildHeatmapAxisConfig(yLabels),
+        xaxis: this.buildHeatmapAxisConfig(xLabels, this.lastHeatmapMatrix?.xKeys),
+        yaxis: this.buildHeatmapAxisConfig(yLabels, this.lastHeatmapMatrix?.yKeys),
         dragmode: this.heatmapDragMode === 'zoom' ? 'zoom' : false,
         width,
         height: $('#heatmap').parent().height() - 90,
@@ -1674,7 +1692,13 @@ export class HeatmapComponent extends BaseComponentDirective implements OnInit, 
         width: figure.layout.width,
         height: figure.layout.height,
       });
-      saveAs(dataUrl, fileName + '.' + exportImageType);
+      const full = (content as any)._fullLayout;
+      const size = full._size, margin = figure.layout.margin || {};
+      const width = figure.layout.width || full.width, height = figure.layout.height || full.height;
+      const plot = { x: margin.l ?? size.l, y: margin.t ?? size.t, width: width - (margin.l ?? size.l) - (margin.r ?? size.r), height: height - (margin.t ?? size.t) - (margin.b ?? size.b) };
+      const geometry = { width, height, plot, fromViewport: p => ({ x: plot.x + (p.x - size.l) * plot.width / size.w, y: plot.y + (p.y - size.t) * plot.height / size.h }) };
+      const annotated = await annotateImage(dataUrl, this, geometry, exportImageType === 'jpeg' ? 'image/jpeg' : 'image/png');
+      saveAs(annotated, fileName + '.' + exportImageType);
     } catch (error) {
       console.error('Error exporting heatmap image:', error);
     }

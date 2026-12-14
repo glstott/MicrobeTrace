@@ -1,3 +1,4 @@
+import { annotateSvgString } from "../shared/annotations/annotation-export";
 ﻿import {
   Injector, Component, Output, EventEmitter, OnInit,
   ElementRef, ChangeDetectorRef, Inject, OnDestroy,
@@ -1589,7 +1590,7 @@ export class PhylogeneticComponent extends BaseComponentDirective implements OnI
         return;
       }
 
-      this.exportService.requestSVGExport([], svgContent, exportNodeTable, false, exportNodeShapeTable);
+      this.exportService.requestSVGExport([], annotateSvgString(svgContent, this), exportNodeTable, false, exportNodeShapeTable);
     } else {
       this.exportService.requestExport([content], exportNodeTable, false, exportNodeShapeTable);
     }

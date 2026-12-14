@@ -1,4 +1,5 @@
 import { encodeCanvasOffMainThread } from './canvas-export-encoder';
+import { paintAnnotations } from '../shared/annotations/annotation-export';
 
 export interface NetworkRendererExportMetadata {
   analyticalHulls?: unknown;
@@ -90,6 +91,7 @@ export async function captureNetworkRendererComposite(
   // browser's main thread busy long enough to trigger an "unresponsive page"
   // warning for a large/high-DPI export. toBlob schedules the encoder
   // asynchronously so the progress UI and browser event loop stay responsive.
+  await paintAnnotations(output, host, { width, height });
   const pngDataUrl = encodePng ? await canvasToPngDataUrl(output) : '';
   const metadataJson = escapeXml(JSON.stringify(metadata));
   const svg = encodePng

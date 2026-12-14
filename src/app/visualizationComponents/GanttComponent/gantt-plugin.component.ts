@@ -1,3 +1,5 @@
+import { annotateImage, annotateSvgNode, domAnnotationGeometry } from "../shared/annotations/annotation-export";
+import { annotationId } from "../shared/annotations/annotation.model";
 import {
   Injector, Component, Output, EventEmitter, OnInit, AfterViewInit,
   ViewChild, ViewContainerRef, ElementRef, ChangeDetectorRef, Inject,
@@ -299,19 +301,10 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
     if (!this.GanttEndVariable) {
       this.GanttEndVariable = this.GanttStartVariable;
     }
-    if (this.ganttEntries.length === 0) { //} || this.ganttChartData.length === 1 && this.ganttChartData[0]["name"] === "_blank"){
-      const newEntry = this.makeGanttEntry(this.GanttEntryName, this.GanttStartVariable, this.GanttEndVariable, this.GanttEntryColor);
-      this.ganttEntries = [{entryName: this.GanttEntryName, startDate: this.GanttStartVariable, endDate: this.GanttEndVariable, color: this.GanttEntryColor, opacity: this.currentOpacity}]
-      this.ganttChartData = [newEntry];
-
-    }
-    else {
-      const newEntry = this.makeGanttEntry(this.GanttEntryName, this.GanttStartVariable, this.GanttEndVariable, this.GanttEntryColor);
-      this.ganttEntries.push({entryName: this.GanttEntryName, startDate: this.GanttStartVariable, endDate: this.GanttEndVariable, color: this.GanttEntryColor, opacity: this.currentOpacity});
-      const existingData = cloneDeep(this.ganttChartData);
-      existingData.push(newEntry);
-      this.ganttChartData = existingData;
-    }
+    const id = annotationId();
+    const newEntry = { ...this.makeGanttEntry(this.GanttEntryName, this.GanttStartVariable, this.GanttEndVariable, this.GanttEntryColor), annotationEntryId: id };
+    this.ganttEntries = [...this.ganttEntries, { id, entryName: this.GanttEntryName, startDate: this.GanttStartVariable, endDate: this.GanttEndVariable, color: this.GanttEntryColor, opacity: this.currentOpacity }];
+    this.ganttChartData = [...this.ganttChartData, newEntry];
     this.cdref.markForCheck();
     this.resetEntryForm();
     this.visuals.gantt.GanttSettingsDialogSettings.setVisibility(false);
@@ -460,20 +453,20 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
     const content = document.getElementById(domId);
     if (exportImageType === 'png') {
       domToImage.toPng(content).then(
-        dataUrl => {
-          saveAs(dataUrl, fileName);
+        async dataUrl => {
+          saveAs(await annotateImage(dataUrl, this, domAnnotationGeometry(this, content)), fileName);
           this.closeExportPane();
       });
     } else if (exportImageType === 'jpeg') {
         domToImage.toJpeg(content, { quality: 0.85 }).then(
-          dataUrl => {
-            saveAs(dataUrl, fileName);
+          async dataUrl => {
+            saveAs(await annotateImage(dataUrl, this, domAnnotationGeometry(this, content), "image/jpeg"), fileName);
             this.closeExportPane();
           });
     } else if (exportImageType === 'svg') {
         // The tooltips were being displayed as black bars, so I add a rule to hide them.
         // Have to parse the string into a document, get the right element, add the rule, and reserialize it
-        let svgContent = this.exportService.unparseSVG(content);
+        let svgContent = this.exportService.unparseSVG(annotateSvgNode(content.querySelector("svg"), this));
         const parser = new DOMParser();
         const deserialized = parser.parseFromString(svgContent, 'text/xml')
         console.log(deserialized);

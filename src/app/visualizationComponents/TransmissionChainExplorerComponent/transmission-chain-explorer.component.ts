@@ -1,3 +1,4 @@
+import { annotateSvgString } from "../shared/annotations/annotation-export";
 import { Component, Output, EventEmitter, OnInit, ViewChild, ElementRef, ChangeDetectorRef, OnDestroy, Inject, ChangeDetectionStrategy } from '@angular/core';
 import { CommonService } from '../../contactTraceCommonServices/common.service';
 import * as d3 from 'd3';
@@ -2032,7 +2033,7 @@ export class TransmissionChainExplorerComponent extends BaseComponentDirective i
         await this.exportService.waitForUiPaint();
         try {
             if (this.SelectedNetworkExportFileTypeListVariable === 'svg') {
-                const content = (this.cy as any).svg({ scale: 1, full: false });
+                const content = annotateSvgString((this.cy as any).svg({ scale: 1, full: false }), this);
                 const doc = new DOMParser().parseFromString(content, 'image/svg+xml');
                 const root = doc.documentElement;
                 const pixelScale = Number(root.getAttribute('width')) / this.cy.width() || 1;

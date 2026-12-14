@@ -1,4 +1,5 @@
 import { Injectable, OnInit, Output, EventEmitter, Injector, Directive } from '@angular/core';
+import { emptyAnnotationState, normalizeAnnotations } from '../visualizationComponents/shared/annotations/annotation.model';
 import { Observable, firstValueFrom } from 'rxjs';
 import * as d3 from 'd3';
 import * as patristic from 'patristic';
@@ -762,6 +763,7 @@ export class CommonService extends AppComponentBase implements OnInit {
                 settingsLoaded: false,
             },
             state: {
+                annotations: emptyAnnotationState(),
                 timeStart: null as Date | number | string | null,
                 timeEnd: new Date() as Date | number | string | null,
                 timeTarget: null as Date | number | string | null,
@@ -3169,6 +3171,7 @@ export class CommonService extends AppComponentBase implements OnInit {
             oldSession.state || {}
         );
         this.ensureNetworkSubsetFilterState();
+        this.session.state.annotations = normalizeAnnotations(this.session.state.annotations);
         this.session.style = oldSession.style;
         this.ensureVariableColorAssignmentState('node', this.session.style);
         this.ensureVariableColorAssignmentState('link', this.session.style);

@@ -497,7 +497,7 @@ export class ExportService {
    * @param svgNode The SVG HTMLElement (for example, obtained via document.getElementById('network')).
    * @returns A string containing the complete SVG code with CSS.
    */
-  unparseSVG(svgNode: HTMLElement): string {
+  unparseSVG(svgNode: HTMLElement | SVGSVGElement): string {
     svgNode.setAttribute('xlink', 'http://www.w3.org/1999/xlink');
     const selectorTextArr: string[] = [];
 

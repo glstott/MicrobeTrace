@@ -167,7 +167,7 @@ export class GanttChartComponent implements OnInit, OnChanges {
     for (const team of this.ganttChartService.data) {
       for (const phase of Object.keys(team.timelines)) {
         for (const timeline of team.timelines[phase]) {
-          this.phaseTimelines[phase].push({from: timeline.from,
+          this.phaseTimelines[phase].push({annotationKey: team.annotationEntryId ? JSON.stringify([team.annotationEntryId, phase]) : null, from: timeline.from,
             to: timeline.to,
             color: team.color,
             opacity: team.opacity,

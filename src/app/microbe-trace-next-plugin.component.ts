@@ -1,3 +1,4 @@
+import { prepareAnnotationCapture } from "./visualizationComponents/shared/annotations/annotation-export";
 ﻿import { ChangeDetectionStrategy, Component, OnInit, Injector, ViewChild, ViewChildren, AfterViewInit, ComponentRef, ViewContainerRef, QueryList, ElementRef, Output, EventEmitter, ChangeDetectorRef, OnDestroy, ViewEncapsulation, Renderer2 } from '@angular/core';
 import { CommonService } from './contactTraceCommonServices/common.service';
 import { AnalyticalHullsService } from './contactTraceCommonServices/analytical-hulls.service';
@@ -805,44 +806,6 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
             console.log("global settings: ", this.commonService.GlobalSettingsModel.SelectedLinkThresholdVariable);
             console.log("SelectedLinkThresholdVariable: ", this.SelectedLinkThresholdVariable);
         }
-        
-
-         // Update distance metric in cashe
-         let cachedView = "";
-
-
-        this.commonService.localStorageService.getItem('default-view', (err, result) => {
-            cachedView = result;
-        });
-
-        setTimeout(() => {
-            $('#top-toolbar').fadeTo("slow", 1);
-            // TODO:: uncommentback when done Subscribe for files subscription
-            // this.homepageTabs[0].componentRef = this.goldenLayout.componentInstances[0];
-        }, 1000);
-        setTimeout(() => {
-            $("#welcome-title").animate({
-                marginTop: '-30px',
-                opacity: '1'
-            }, 1000);
-        }, 2000);
-        setTimeout(() => {
-            $("#welcome-description").animate({
-                marginTop: '0px',
-                opacity: '1'
-            }, 1000);
-
-            console.log('thresholldddddd', this.commonService.session.style.widgets['link-threshold']);
-
-        }, 3000);
-        setTimeout(() => {
-            $('#visualwrapper').fadeTo("slow", 1);
-            $('#add-data-container').fadeTo("slow", 1);
-            $('#onload-container').fadeTo("slow", 1);
-            $('#tool-btn-container').fadeTo("slow", 1);
-
-        }, 5000);
-           
     }
 
      /**
@@ -1323,6 +1286,7 @@ export class MicrobeTraceNextHomeComponent extends AppComponentBase implements A
                 useCORS: true, // Enable CORS if images are loaded from external sources,
                 allowTaint: true,
                 onclone: async (clonedDoc: Document) => {
+                    prepareAnnotationCapture(clonedDoc);
                     // html2canvas does not reliably preserve a transformed WebGL canvas.
                     // Replace MapLibre canvases in the clone with snapshots of their current
                     // composited frames so panned/zoomed basemaps export at the visible position.

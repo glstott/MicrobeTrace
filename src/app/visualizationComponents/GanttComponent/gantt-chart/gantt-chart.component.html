@@ -59,7 +59,7 @@
         <g>
           @for (ganttEntry of phaseTimelines[phase]; track $index; let j = $index) {
             <g id="component">
-              <rect class="gantt-entry"
+              <rect class="gantt-entry" [attr.data-annotation-key]="ganttEntry.annotationKey" [attr.data-annotation-label]="phase + ': ' + ganttEntry.info"
                 [attr.x]="chartStartX + ganttChartService.transformGanttDate(ganttEntry.from)"
                 [attr.y]="i * gridWidthY + yPadding + (gridWidthY - min(20, gridWidthY))/2"
                 [attr.width]="getWidth(ganttEntry)"

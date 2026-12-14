@@ -1,3 +1,4 @@
+import { AnnotationStateService } from "../shared/annotations/annotation-state.service";
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { HullResultPlot, HullResultRow } from '@app/contactTraceCommonServices/analytical-hulls-results.model';
 import { AnalyticalHullResultPlotComponent } from './analytical-hull-result-plot.component';
@@ -15,7 +16,7 @@ describe('Analytical Hulls plot actions', () => {
     bar.dispatchEvent(event); fixture.detectChanges(); return event;
   };
   beforeEach(() => {
-    TestBed.configureTestingModule({ imports: [AnalyticalHullResultPlotComponent] });
+    TestBed.configureTestingModule({ imports: [AnalyticalHullResultPlotComponent], providers: [{ provide: AnnotationStateService, useFactory: () => new AnnotationStateService({ session: { state: {}, files: [] } } as any) }] });
     fixture = TestBed.createComponent(AnalyticalHullResultPlotComponent); view = fixture.componentInstance;
   });
   afterEach(() => fixture.destroy());

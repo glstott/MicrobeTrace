@@ -10,6 +10,7 @@ import { providePrimeNG } from 'primeng/config';
 import { primeUiLicenseKey } from '../environments/primeui-license.generated';
 
 import { AppComponent } from './app.component';
+import { AnnotationLayerComponent } from './visualizationComponents/shared/annotations/annotation-layer.component';
 import { provideHttpClient, withInterceptorsFromDi, withJsonpSupport, withXhr } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 // import { ServiceProxyModule } from '@shared/service-proxies/service-proxy.module';
@@ -145,7 +146,7 @@ export class TestedComponent {
     exports: [
         SelectButtonModule
     ],
-    bootstrap: [AppComponent], imports: [BrowserModule,
+    bootstrap: [AppComponent], imports: [AnnotationLayerComponent, BrowserModule,
         AnalyticalSelectionContextMenuComponent,
         CohortMembershipsComponent,
         CohortViewScopeComponent,

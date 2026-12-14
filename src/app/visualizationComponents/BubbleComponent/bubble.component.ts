@@ -1,3 +1,4 @@
+import { annotateCytoscapeSvg, annotateImage, cytoscapeAnnotationGeometry } from "../shared/annotations/annotation-export";
 import { ChangeDetectorRef, Component, ElementRef, Inject, OnInit, Output, EventEmitter, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { SelectItem } from 'primeng/api';
 import { saveAs } from 'file-saver';
@@ -888,6 +889,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
         return {
           index,
           id: `cNode${index}`,
+          annotationKey: JSON.stringify({ x: this.xVariable === 'cluster' ? group.nodes.map(n => String(n._id)).sort() : this.X_categories[group.Xgroup], y: this.yVariable === 'cluster' ? group.nodes.map(n => String(n._id)).sort() : this.Y_categories[group.Ygroup] }),
           x: group.Xgroup,
           y: group.Ygroup,
           color: nodeStyle.color,
@@ -1912,7 +1914,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
     return new Blob([bytes], { type: mimeType });
   }
 
-  private exportRasterVisualization(): void {
+  private async exportRasterVisualization(): Promise<void> {
     const scale = Number(this.SelectedBubbleExportScaleVariable) || 1;
     const dataUrl = this.cy.png({
       full: true,
@@ -1921,7 +1923,9 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
       output: 'base64uri',
     });
 
-    this.saveGeneratedFile(this.dataUrlToBlob(dataUrl), `${this.BubbleExportFileName}.png`);
+    const bb = this.cy.elements(':visible').boundingBox();
+    const annotated = await annotateImage(dataUrl, this, cytoscapeAnnotationGeometry(this.cy, bb.w, bb.h));
+    this.saveGeneratedFile(this.dataUrlToBlob(annotated), `${this.BubbleExportFileName}.png`);
   }
 
   exportVisualization() {
@@ -1939,6 +1943,7 @@ export class BubbleComponent extends BaseComponentDirective implements OnInit, M
       let options = { scale: 1, full: true, bg: '#ffffff'};
       let content = (this.cy as any).svg(options);
       content = this.vectorizeCollapsedPieSvgExport(content);
+      content = annotateCytoscapeSvg(content, this, this.cy);
 
       this.exportService.requestSVGExport([], content, true, false); 
     } else {

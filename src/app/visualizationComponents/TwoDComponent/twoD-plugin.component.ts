@@ -1,3 +1,4 @@
+import { annotateCytoscapeSvg } from "../shared/annotations/annotation-export";
 import { createNetworkCytoscapeStyles } from '../shared/network-cytoscape-styles';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
 import { appendCohortMemberships } from './cohort-memberships.component';
@@ -4346,6 +4347,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
                 if (window.getComputedStyle(this.networkStatisticsTable.nativeElement.parentElement).display == 'block') {
                     elementsToExport.push(this.networkStatisticsTable.nativeElement)
                 }
+                content = annotateCytoscapeSvg(content, this, this.cy, 10);
                 this.exportService.requestSVGExport(elementsToExport, content, true, true, true);
 
             } else {

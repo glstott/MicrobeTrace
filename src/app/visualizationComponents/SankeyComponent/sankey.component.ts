@@ -1,3 +1,4 @@
+import { annotateSvgNode } from "../shared/annotations/annotation-export";
 import { Injector, Component, Output, EventEmitter, OnInit, ElementRef, ChangeDetectorRef, Inject, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { EventManager } from '@angular/platform-browser';
 import { CommonService } from '@app/contactTraceCommonServices/common.service';
@@ -574,7 +575,7 @@ export class SankeyComponent extends BaseComponentDirective implements OnInit, O
     //const content = document.getElementById(domId);
     if (exportImageType === 'png') {
       window.devicePixelRatio = 1;
-      saveSvgAsPng(this.sankeySVG.nativeElement, this.SelectedSankeyImageFilename + '.' + this.SelectedNetworkExportFileTypeListVariable, {
+      saveSvgAsPng(annotateSvgNode(this.sankeySVG.nativeElement, this), this.SelectedSankeyImageFilename + '.' + this.SelectedNetworkExportFileTypeListVariable, {
           scale: this.SankeyExportScaleVariable,
           backgroundColor: "#ffffff",
           encoderType: 'image/' + this.SelectedNetworkExportFileTypeListVariable,
@@ -589,7 +590,7 @@ export class SankeyComponent extends BaseComponentDirective implements OnInit, O
     //         saveAs(dataUrl, this.SelectedSankeyImageFilename);
     //       });
     } else if (exportImageType === 'svg') {
-        let svgContent = this.exportService.unparseSVG(this.sankeySVG.nativeElement);
+        let svgContent = this.exportService.unparseSVG(annotateSvgNode(this.sankeySVG.nativeElement, this));
         const blob = new Blob([svgContent], { type: 'image/svg+xml;charset=utf-8' });
         saveAs(blob, this.SelectedSankeyImageFilename);
     }

@@ -65,3 +65,5 @@
   @if (feedback) { <p class="feedback" role="status">{{ feedback }}</p> }
   @if (plot.configure) { <button type="button" class="btn btn-link btn-sm" (click)="configure.emit(plot.configure)">Configure {{ plot.title.toLowerCase() }}</button> }
 </article>
+
+@if (plot.kind !== 'table') { <app-visualization-annotations [view]="this" kind="Analytical Hulls"></app-visualization-annotations> }

@@ -1,0 +1,58 @@
+<div #tools class="annotation-tools" data-html2canvas-ignore="true" (pointerdown)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+  <button type="button" class="btn btn-light btn-sm" data-testid="annotation-add" [disabled]="!rect.width" (click)="add()">Add text</button>
+  <button type="button" class="btn btn-light btn-sm" data-testid="annotation-list-toggle" [attr.aria-expanded]="managerOpen" (click)="managerOpen = !managerOpen">Notes ({{ records.length }})</button>
+  @if (placing) { <button type="button" class="btn btn-light btn-sm" (click)="placing = false">Cancel placement</button> }
+</div>
+@if (rect.width && rect.height) {
+<svg #overlay class="annotation-overlay" [class.placing]="placing" [style.left.px]="rect.left" [style.top.px]="rect.top" [attr.width]="rect.width" [attr.height]="rect.height" [attr.tabindex]="placing ? 0 : null" role="group" aria-label="Visualization text annotations" (keydown)="placementKey($event)">
+  @for (entry of rendered; track entry.note.id) {
+    <g class="annotation-note" [attr.data-annotation-id]="entry.note.id" [attr.transform]="'translate(' + entry.point.x + ' ' + entry.point.y + ')'" role="button" tabindex="0" [attr.aria-label]="entry.note.text + '. Enter to edit, arrow keys to move, Delete to remove.'" (pointerdown)="startDrag($event, entry.note)" (keydown)="noteKey($event, entry.note)">
+      <rect class="annotation-hit" x="0" y="0" [attr.width]="entry.note.width" [attr.height]="entry.height + 4" fill="transparent"></rect>
+      <text font-family="Arial, sans-serif" [attr.font-size]="entry.note.fontSize" [attr.fill]="entry.note.color" pointer-events="none">
+        @for (line of entry.lines; track $index) { <tspan x="0" [attr.y]="entry.note.fontSize + $index * entry.note.fontSize * 1.2">{{ line }}</tspan> }
+      </text>
+      <rect class="annotation-resize" [attr.x]="entry.note.width - 8" [attr.y]="entry.height - 4" width="12" height="12" aria-label="Resize text width" (pointerdown)="startDrag($event, entry.note, true)"></rect>
+    </g>
+  }
+  @if (placing) {
+    <rect width="100%" height="100%" fill="transparent" pointer-events="all" (pointerdown)="placeEvent($event)"></rect>
+    <circle [attr.cx]="keyboardPoint.x" [attr.cy]="keyboardPoint.y" r="5" fill="none" stroke="currentColor" pointer-events="none"></circle>
+  }
+</svg>
+}
+@if (draft && !placing) {
+  <section class="annotation-panel" role="dialog" aria-label="Edit visualization text" data-html2canvas-ignore="true" (pointerdown)="$event.stopPropagation()" (keydown)="editorKey($event)">
+    <label [for]="uid + '-text'">Text</label>
+    <textarea #textInput [id]="uid + '-text'" class="form-control" [(ngModel)]="draft.text" maxlength="20000" rows="3" data-testid="annotation-text"></textarea>
+    <div class="annotation-fields">
+      <label>Font size <input class="form-control" type="number" min="6" max="144" [(ngModel)]="draft.fontSize" data-testid="annotation-size"></label>
+      <label>Color <input type="color" class="form-control" [(ngModel)]="draft.color" data-testid="annotation-color"></label>
+    </div>
+    <label>Placement <select class="form-control" [(ngModel)]="placement" (ngModelChange)="modeChanged()" data-testid="annotation-placement">
+      <option value="fixed">Fixed within view</option><option value="item">Attach to item</option><option value="position">Attach to data position</option>
+    </select></label>
+    @if (placement === 'item') {
+      <label>Find item <input class="form-control" type="search" [(ngModel)]="itemSearch"></label>
+      <label>Item <select class="form-control" [(ngModel)]="itemKey" (ngModelChange)="selectItem()" data-testid="annotation-item"><option value="">Choose an item</option>
+        @for (item of matchingItems; track item.key) { <option [value]="item.key">{{ item.label }}</option> }
+      </select></label>
+    }
+    <button type="button" class="btn btn-light btn-sm" (click)="beginPlace()" data-testid="annotation-place">Place on visualization</button>
+    <p class="annotation-message" role="status">{{ message }}</p>
+    <div class="annotation-buttons"><button class="btn btn-primary btn-sm" type="button" (click)="save()" data-testid="annotation-save">Save</button><button class="btn btn-light btn-sm" type="button" (click)="cancel()">Cancel</button></div>
+  </section>
+}
+@if (managerOpen && !draft) {
+  <section class="annotation-panel" aria-label="Visualization notes" data-html2canvas-ignore="true" (pointerdown)="$event.stopPropagation()" (keydown)="$event.stopPropagation()">
+    <h3>Notes</h3>
+    @if (!records.length) { <p>No notes in this visualization yet.</p> }
+    @for (note of records; track note.id) {
+      <article class="annotation-list-entry"><p>{{ note.text }}</p><small>{{ reason(note) }}</small><div class="annotation-buttons">
+        <button class="btn btn-light btn-sm" type="button" (click)="edit(note)">Edit</button>
+        <button class="btn btn-light btn-sm" type="button" (click)="reattach(note)">Reattach</button>
+        <button class="btn btn-light btn-sm" type="button" (click)="remove(note)">Delete</button>
+      </div></article>
+    }
+    <button class="btn btn-light btn-sm" type="button" (click)="managerOpen = false">Close</button>
+  </section>
+}

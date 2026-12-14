@@ -1,3 +1,4 @@
+import { annotateSvgNode } from "../shared/annotations/annotation-export";
 import { Component, ElementRef, EventEmitter, ChangeDetectorRef, Inject, OnInit, Output, ViewChild, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { CommonService } from '../../contactTraceCommonServices/common.service';
 import { CohortViewScopeService } from '@app/contactTraceCommonServices/cohort-view-scope.service';
@@ -350,6 +351,7 @@ public refresh(): void {
       .data(bins)
       .enter()
       .append("rect")
+      .attr("data-annotation-series", String(value))
       .attr("transform", d => `translate(${this.x(d.x0)}, ${this.y(d.height[ind])})`)
       .attr("width", d => this.x(d.x1) - this.x(d.x0))
       .attr("height", d => this.height - this.y(d.length2[ind]))
@@ -464,6 +466,7 @@ private refreshMulti(): void {
         .data(bins[ind])
         .enter()
         .append("rect")
+        .attr("data-annotation-series", fields[ind])
         .attr("transform", d => `translate(${this.x(d.x0)}, ${this.y(d.length)})`)
         .attr("width", d => this.x(d.x1) - this.x(d.x0))
         .attr("height", d => this.height - this.y(d.length))
@@ -505,6 +508,7 @@ private refreshMulti(): void {
         .data(bins[ind])
         .enter()
         .append("rect")
+        .attr("data-annotation-series", fields[ind])
         .attr("transform", d => `translate(${xOffset[ind](d, that)}, ${this.y(d.length)})`)
         .attr("width", width)
         .attr("height", d => this.height - this.y(d.length))
@@ -1643,11 +1647,11 @@ openExport() {
 
 exportVisualization() {
   if (this.EpiExportFileType == 'svg') {
-      let content = this.exportService.unparseSVG(this.epiCurveSVGElement.nativeElement);
+      let content = this.exportService.unparseSVG(annotateSvgNode(this.epiCurveSVGElement.nativeElement, this));
       let blob = new Blob([content], { type: 'image/svg+xml;charset=utf-8' });
       saveAs(blob, this.EpiExportFileName + '.' + this.EpiExportFileType);
   } else {
-      saveSvgAsPng(this.epiCurveSVGElement.nativeElement, this.EpiExportFileName + '.' + this.EpiExportFileType, {
+      saveSvgAsPng(annotateSvgNode(this.epiCurveSVGElement.nativeElement, this), this.EpiExportFileName + '.' + this.EpiExportFileType, {
           scale: this.SelectedNetworkExportScaleVariable,
           backgroundColor: "#ffffff",
           encoderType: 'image/' + this.EpiExportFileType,

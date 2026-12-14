@@ -1,3 +1,4 @@
+import { AnnotationStateService } from "../shared/annotations/annotation-state.service";
 import { ChangeDetectorRef, ElementRef } from '@angular/core';
 import { fakeAsync, TestBed, tick } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
@@ -234,7 +235,7 @@ describe('Analytical Hulls Results view', () => {
       expect(editor.setTask).not.toHaveBeenCalled(); expect(hulls.takeWorkspaceRequest()).toBeUndefined();
     });
     it('opens the rendered selection form from an already active cohort editor and preserves its unsaved draft', fakeAsync(() => {
-      TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [{ provide: AnnotationStateService, useFactory: () => new AnnotationStateService({ session: { state: {}, files: [] } } as any) },
         { provide: AnalyticalHullsService, useValue: hulls },
         { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
       ] });
@@ -252,7 +253,7 @@ describe('Analytical Hulls Results view', () => {
       fixture.destroy();
     }));
   it('shares an accessible selection action between rendered table buttons and keyboard plot activation', fakeAsync(() => {
-    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [{ provide: AnnotationStateService, useFactory: () => new AnnotationStateService({ session: { state: {}, files: [] } } as any) },
       { provide: AnalyticalHullsService, useValue: hulls },
       { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
     ] });
@@ -278,7 +279,7 @@ describe('Analytical Hulls Results view', () => {
     fixture.destroy();
   }));
   it('retains shared applied settings, cohorts and unsaved drafts when the rendered workspace is closed', fakeAsync(() => {
-    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [{ provide: AnnotationStateService, useFactory: () => new AnnotationStateService({ session: { state: {}, files: [] } } as any) },
       { provide: AnalyticalHullsService, useValue: hulls },
       { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
     ] });
@@ -301,7 +302,7 @@ describe('Analytical Hulls Results view', () => {
   }));
   it('routes rendered JSON and table buttons through one accessible job and restores their keyboard focus', fakeAsync(() => {
     const workers: ResultsWorker[] = [], download = jasmine.createSpy('download');
-    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [{ provide: AnnotationStateService, useFactory: () => new AnnotationStateService({ session: { state: {}, files: [] } } as any) },
       { provide: AnalyticalHullsService, useValue: hulls },
       { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
       { provide: HULL_EXPORT_DOWNLOAD, useValue: download },
@@ -337,7 +338,7 @@ describe('Analytical Hulls Results view', () => {
   }));
   for (const format of ['results', 'table'] as const) it('discards a pending ' + format + ' download when the rendered workspace closes', fakeAsync(() => {
     const worker = new ResultsWorker(), download = jasmine.createSpy('download');
-    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [{ provide: AnnotationStateService, useFactory: () => new AnnotationStateService({ session: { state: {}, files: [] } } as any) },
       { provide: AnalyticalHullsService, useValue: hulls },
       { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
       { provide: HULL_EXPORT_DOWNLOAD, useValue: download }, { provide: HULL_EXPORT_WORKER_FACTORY, useValue: () => worker },

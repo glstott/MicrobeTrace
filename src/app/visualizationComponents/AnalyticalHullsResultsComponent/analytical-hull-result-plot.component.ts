@@ -1,4 +1,6 @@
+import { annotateSvgNode } from "../shared/annotations/annotation-export";
 import { CommonModule } from '@angular/common';
+import { AnnotationLayerComponent } from '../shared/annotations/annotation-layer.component';
 import { AfterViewChecked, Component, ElementRef, EventEmitter, Input, OnChanges, Output, ViewChild } from '@angular/core';
 import { saveAs } from 'file-saver';
 import { HullResultPlot, HullResultRow, hullResultNumber } from '@app/contactTraceCommonServices/analytical-hulls-results.model';
@@ -6,7 +8,7 @@ import type { HullResultsExportSource } from '@app/contactTraceCommonServices/an
 import type { HullSelectionMode } from '@app/contactTraceCommonServices/analytical-hulls.model';
 
 @Component({
-  selector: 'app-analytical-hull-result-plot', standalone: true, imports: [CommonModule],
+  selector: 'app-analytical-hull-result-plot', standalone: true, imports: [CommonModule, AnnotationLayerComponent],
   templateUrl: './analytical-hull-result-plot.component.html', styleUrls: ['./analytical-hull-result-plot.component.scss'],
 })
 export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewChecked {
@@ -155,7 +157,7 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
     saveAs(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }), 'analytical-hulls-' + this.plot.id + '.svg');
   }
   svgForExport(): SVGSVGElement | undefined {
-    const svg = this.figure?.nativeElement.cloneNode(true) as SVGSVGElement | undefined;
+    const svg = this.figure?.nativeElement ? annotateSvgNode(this.figure.nativeElement, this) : undefined;
     if (!svg) return;
     svg.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     svg.setAttribute('role', 'img'); svg.setAttribute('aria-label', this.plot.title); svg.removeAttribute('aria-describedby');

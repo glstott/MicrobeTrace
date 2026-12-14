@@ -1,3 +1,4 @@
+import { annotateSvgString, paintAnnotations } from "../shared/annotations/annotation-export";
 import { Component, OnInit, Injector, Inject, ElementRef, ChangeDetectorRef, AfterViewInit, OnDestroy, ChangeDetectionStrategy } from '@angular/core';
 import { EventManager } from '@angular/platform-browser';
 import { BaseComponentDirective } from '@app/base-component.directive';
@@ -1745,11 +1746,15 @@ export class AlignmentViewComponent extends BaseComponentDirective implements On
       iTop.src = topB64string;
       iTop.onload = function() {
         iMain.src = mainCanvas.toDataURL()
-        iMain.onload = function() {
+        iMain.onload = async function() {
 
           ctx.drawImage(iTop, 0, 0)
           ctx.drawImage(iMain, 0, 140)
 
+          const holder = that.rootHtmlElement.querySelector('.canvasHolder') as HTMLElement;
+          await paintAnnotations(exportCanvas, that, { width: exportWidth, height: exportHeight,
+            plot: { x: 0, y: 140, width: mainCanvas.width, height: mainCanvas.height },
+            fromViewport: p => ({ x: p.x + holder.scrollLeft, y: p.y + holder.scrollTop + 140 }) });
           imageDataUrl = exportCanvas.toDataURL("image/png")
           saveAs(imageDataUrl, that.AlignmentExportFileName + '.png')
         }
@@ -1781,6 +1786,10 @@ export class AlignmentViewComponent extends BaseComponentDirective implements On
     top.appendChild(foreignObj);
 
     let content = this.exportService.unparseSVG(top);
+    const holder = this.rootHtmlElement.querySelector('.canvasHolder') as HTMLElement;
+    content = annotateSvgString(content, this, { width: canvas.width, height: canvas.height + 150,
+      plot: { x: 0, y: 140, width: canvas.width, height: canvas.height },
+      fromViewport: p => ({ x: p.x + holder.scrollLeft, y: p.y + holder.scrollTop + 140 }) });
     let blob = new Blob([content], { type: 'image/svg+xml;charset=utf-8' });
     saveAs(blob, this.AlignmentExportFileName + '.svg');
 
