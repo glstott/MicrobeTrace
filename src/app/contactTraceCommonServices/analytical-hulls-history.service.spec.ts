@@ -64,6 +64,34 @@ describe('Frozen analytical snapshot history', () => {
     const damaged = { version: 99, snapshots: [before] }; common.session.state[HULL_HISTORY_KEY] = damaged;
     expect(() => history.snapshots()).toThrowError(/preserved/); expect(common.session.state[HULL_HISTORY_KEY]).toBe(damaged);
   });
+  it('rejects omitted captured values atomically while accepting explicit missing observations', async () => {
+    const before = await history.capture('Before', 'amount'), original = common.session.state[HULL_HISTORY_KEY];
+    for (const field of before.context.fields) {
+      const incomplete = JSON.parse(JSON.stringify(before)); incomplete.id = 'incomplete-' + field;
+      delete incomplete.records[0].values[field];
+      expect(() => history.importSnapshot(incomplete)).toThrowError(/captured field/);
+      expect(common.session.state[HULL_HISTORY_KEY]).toBe(original);
+    }
+    const explicit = JSON.parse(JSON.stringify(before)); explicit.id = 'explicit-null'; explicit.records[0].values.location = null;
+    expect(history.importSnapshot(explicit).records[0].values.location).toBeNull();
+  });
+  it('compares configuration and scope values independently of nested object key order', async () => {
+    const before = JSON.parse(JSON.stringify(await history.capture('Before')));
+    hulls.state.cohorts[0].nodeIds.push('C'); hulls.configure();
+    const after = JSON.parse(JSON.stringify(await history.capture('After')));
+    const reverseKeys = (value: any): any => Array.isArray(value) ? value.map(reverseKeys)
+      : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).reverse().map(([key, value]) => [key, reverseKeys(value)])) : value;
+    before.context.scope = { threshold: 2, filter: { field: 'location', operator: 'equals', value: 'X' }, layers: [['nodes', true]] };
+    after.context.scope = reverseKeys(before.context.scope); after.context.config = reverseKeys(after.context.config);
+    const original = JSON.stringify([before, after]);
+    const result = compareHullHistoricalSnapshots(validateHullHistoricalSnapshot(before), validateHullHistoricalSnapshot(after), groupId, groupId);
+    expect(result.summaries.find(row => row.id === 'size')!.difference).toBe(1);
+    expect(result.warnings.join(' ')).not.toContain('configuration changed');
+    expect(result.warnings.join(' ')).not.toContain('population or filters changed');
+    expect(JSON.stringify([before, after])).toBe(original);
+    after.context.config.lookbackDays++;
+    expect(compareHullHistoricalSnapshots(before, after, groupId, groupId).summaries.find(row => row.id === 'size')!.difference).toBeNull();
+  });
   it('aborts capture on changed analysis, cancelled work, unresolved groups and session replacement', async () => {
     const original = hulls.resolvedSummary.bind(hulls);
     spyOn(hulls, 'resolvedSummary').and.callFake(async id => { const summary = await original(id); common.session.data.nodes[0].date = '2020-01-01'; return summary; });

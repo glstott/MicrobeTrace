@@ -194,6 +194,15 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
     if (!svg) return;
     saveAs(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }), 'analytical-groups-' + this.plot.id + '.svg');
   }
+  private exportScopeText(): string {
+    const { exportScopeLabel, group, includedOriginalRecords, totalGroups, page } = this.metadata;
+    if (typeof exportScopeLabel === 'string' && exportScopeLabel.trim()) return exportScopeLabel;
+    const count = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0;
+    const parts = typeof group === 'string' && group ? [group, ...(count(includedOriginalRecords) ? [includedOriginalRecords + ' included original records'] : [])]
+      : count(totalGroups) ? [totalGroups + ' groups'] : [];
+    if (count(page)) parts.push('page ' + page);
+    return parts.join(' · ');
+  }
   svgForExport(): SVGSVGElement | undefined {
     const svg = this.figure?.nativeElement.cloneNode(true) as SVGSVGElement | undefined;
     if (!svg) return;
@@ -224,11 +233,12 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
     const title = document.createElementNS(svg.namespaceURI, 'text');
     title.setAttribute('x', '10'); title.setAttribute('y', '22'); title.setAttribute('font-size', '18'); title.setAttribute('fill', '#344054');
     title.textContent = this.plot.title; svg.appendChild(title);
-    const scope = document.createElementNS(svg.namespaceURI, 'text');
-    scope.setAttribute('x', '10'); scope.setAttribute('y', '43'); scope.setAttribute('font-size', '14'); scope.setAttribute('fill', '#45556c');
-    scope.textContent = this.metadata.group ? String(this.metadata.group) + ' · ' + this.metadata.includedOriginalRecords + ' included original records'
-      : this.metadata.totalGroups + ' groups · page ' + this.metadata.page;
-    svg.appendChild(scope);
+    const scopeText = this.exportScopeText();
+    if (scopeText) {
+      const scope = document.createElementNS(svg.namespaceURI, 'text');
+      scope.setAttribute('x', '10'); scope.setAttribute('y', '43'); scope.setAttribute('font-size', '14'); scope.setAttribute('fill', '#45556c');
+      scope.textContent = scopeText; svg.appendChild(scope);
+    }
     if (this.showRange) {
       const range = document.createElementNS(svg.namespaceURI, 'text');
       range.setAttribute('x', '10'); range.setAttribute('y', '64'); range.setAttribute('font-size', '14'); range.setAttribute('fill', '#45556c');

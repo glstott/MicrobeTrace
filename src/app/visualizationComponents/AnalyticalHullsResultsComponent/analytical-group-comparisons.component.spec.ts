@@ -1,7 +1,9 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { AnalyticalGroupComparisonsComponent } from './analytical-group-comparisons.component';
+import { AnalyticalHullResultPlotComponent } from './analytical-hull-result-plot.component';
 
 describe('Reference and intersection comparison UI', () => {
   let fixture: ComponentFixture<AnalyticalGroupComparisonsComponent>, hulls: AnalyticalHullsService, common: any, ids: string[];
@@ -29,6 +31,14 @@ describe('Reference and intersection comparison UI', () => {
     expect(view.reference!.rows).toBe(rows); expect(fixture.nativeElement.querySelectorAll('svg')).toHaveSize(2);
     expect(fixture.nativeElement.querySelector('table[aria-label="Group versus reference differences"]')).toBeNull();
     expect(fixture.nativeElement.querySelector('[data-testid="hull-reference-differences"]').textContent).toContain('+33.33 pp');
+  });
+  it('exports reference SVGs with the correct label and population on each side', () => {
+    fixture.componentRef.setInput('displayMode', 'visualizations'); fixture.detectChanges();
+    const captions = () => fixture.debugElement.queryAll(By.directive(AnalyticalHullResultPlotComponent))
+      .map(element => (element.componentInstance as AnalyticalHullResultPlotComponent).svgForExport()!.querySelector('text[y="43"]')!.textContent);
+    expect(captions()).toEqual(['G · 3 included original records', 'Remaining included records · 3 included original records']);
+    fixture.componentRef.setInput('referenceMode', 'group'); fixture.componentRef.setInput('referenceGroupId', ids[1]); fixture.detectChanges();
+    expect(captions()).toEqual(['G · 3 included original records', 'H · 3 included original records']);
   });
   it('uses shared numeric axes and reports original-unit differences', () => {
     fixture.componentRef.setInput('field', 'amount'); fixture.componentRef.setInput('metadataKind', 'numeric');

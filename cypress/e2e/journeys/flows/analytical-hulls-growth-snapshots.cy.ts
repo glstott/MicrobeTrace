@@ -91,6 +91,60 @@ const periodValues = (name: string, values: string[]) => growth(name).find('tbod
       cy.get('#hull-comparison-analysis').should('have.value', 'trends');
     });
 
+    it('rejects omitted captured fields atomically and compares reordered historical configuration by value', () => {
+      cy.get('#hull-comparison-analysis').select('snapshots'); hullField('hull-comparison-metadata-field', 'Measure');
+      capture('Before');
+      cy.window().then((win: any) => {
+        const hulls = win.commonService.visuals.microbeTrace.hulls;
+        hulls.state.cohorts.find((cohort: any) => cohort.name === 'Left').nodeIds = ['A', 'B', 'C']; hulls.configure();
+      });
+      capture('After');
+      cy.window().then((win: any) => {
+        const snapshot = JSON.parse(JSON.stringify(win.commonService.session.state.analyticalGroupSnapshots.snapshots[1]));
+        cy.wrap(JSON.parse(JSON.stringify(snapshot)), { log: false }).as('capturedAfter');
+        snapshot.id = 'incomplete-fields'; delete snapshot.records[0].values.Measure;
+        importSnapshot({ format: 'microbetrace-analytical-snapshot', version: 1, snapshot });
+      });
+      cy.get(panel).find('[role="alert"]').should('contain.text', 'every captured field');
+      cy.window().should((win: any) => expect(win.commonService.session.state.analyticalGroupSnapshots.snapshots).to.have.length(2));
+      cy.get<any>('@capturedAfter').then(snapshot => {
+        const reverseKeys = (value: any): any => Array.isArray(value) ? value.map(reverseKeys)
+          : value && typeof value === 'object' ? Object.fromEntries(Object.entries(value).reverse().map(([key, item]) => [key, reverseKeys(item)])) : value;
+        const reordered = { ...snapshot, id: 'reordered-config', name: 'Reordered After',
+          context: { ...snapshot.context, config: reverseKeys(snapshot.context.config), scope: reverseKeys(snapshot.context.scope) } };
+        importSnapshot({ format: 'microbetrace-analytical-snapshot', version: 1, snapshot: reordered });
+      });
+      cy.get(panel).should('contain.text', 'Imported “Reordered After”'); picker('After snapshot').select('reordered-config');
+      cy.get(panel).find('table[aria-label="Historical summary changes"]').contains('tbody tr', /^Included size/).find('td').then(cells =>
+        expect([...cells].slice(0, 3).map(cell => cell.textContent.trim())).to.deep.equal(['2', '3', '+1']));
+      cy.get(panel).should('not.contain.text', 'Analytical configuration changed').and('not.contain.text', 'Included population or filters changed');
+    });
+
+    it('preserves the latest group through captures and exports accurate growth and historical SVG scope captions', () => {
+      display('visualizations'); prepareDownload('analytical-groups-growth-trend.svg');
+      growth('Left').find('button[aria-label$="plot as SVG"]').click();
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-growth-trend.svg', 'utf8').then(text => {
+        const svg = new DOMParser().parseFromString(String(text), 'image/svg+xml');
+        expect(svg.querySelector('text[y="43"]')?.textContent).to.equal('Left · 2 included original records');
+      });
+      cy.get('#hull-comparison-analysis').select('snapshots'); display('tables'); capture('Before'); capture('After');
+      cy.get<string[]>('@comparisonIds').then(ids => {
+        picker('After group').select(ids[1]); capture('Next');
+        picker('Before snapshot').find('option:selected').should('contain.text', 'After');
+        picker('Before group').should('have.value', ids[1]); picker('After group').should('have.value', ids[1]);
+        display('visualizations'); prepareDownload('analytical-groups-snapshot-membership.svg');
+        cy.get(panel).find('button[aria-label="Download Changes in included original records plot as SVG"]').click();
+        cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-snapshot-membership.svg', 'utf8').then(text => {
+          const svg = new DOMParser().parseFromString(String(text), 'image/svg+xml');
+          expect(svg.querySelector('text[y="43"]')?.textContent).to.equal('After (Right) → Next (Right)');
+        });
+        cy.window().then((win: any) => win.commonService.visuals.microbeTrace.hulls.toggleCompare(ids[1]));
+        capture('No Right'); picker('Before group').should('have.value', ids[1]);
+        picker('After group').should('have.value', ids[1]).find('option:selected').should('have.text', 'Unavailable saved group');
+        cy.get(panel).should('contain.text', 'Choose two saved snapshots and a group from each');
+      });
+    });
+
     it('freezes historical field values and memberships, reports direct changes, exports complete evidence and respects all selection modes', () => {
       cy.get('#hull-comparison-analysis').select('snapshots'); hullField('hull-comparison-metadata-field', 'Measure');
       capture('Before');

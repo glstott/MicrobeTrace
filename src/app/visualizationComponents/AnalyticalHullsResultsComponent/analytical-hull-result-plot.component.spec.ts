@@ -44,6 +44,16 @@ describe('Analytical Hulls plot actions', () => {
     expect(fixture.nativeElement.querySelector('.coverage-details')).toBeNull();
     expect(fixture.nativeElement.querySelector('.empty').textContent).toContain('Configure a date field');
   });
+  it('omits unknown SVG scope values while retaining real zero-sized populations', () => {
+    render([row('Included', 1, ['A'])]);
+    expect(view.svgForExport()!.querySelector('text[y="43"]')).toBeNull();
+    fixture.componentRef.setInput('metadata', { group: 'G' }); fixture.detectChanges();
+    expect(view.svgForExport()!.querySelector('text[y="43"]')!.textContent).toBe('G');
+    fixture.componentRef.setInput('metadata', { group: 'G', includedOriginalRecords: 0 }); fixture.detectChanges();
+    expect(view.svgForExport()!.querySelector('text[y="43"]')!.textContent).toBe('G · 0 included original records');
+    fixture.componentRef.setInput('metadata', { totalGroups: 0, page: 1 }); fixture.detectChanges();
+    expect(view.svgForExport()!.querySelector('text[y="43"]')!.textContent).toBe('0 groups · page 1');
+  });
   it('uses percentages for geometry while keeping counts and denominators in the comparison table', () => {
     fixture.componentRef.setInput('plot', { id: 'locations', title: 'Locations', unit: 'records', kind: 'bar', valueMode: 'percentages',
       rows: [{ label: 'X', value: 1, total: 4, detail: '' }, { label: 'No eligible population', value: 0, total: 0, detail: '' }], note: '', empty: '' });

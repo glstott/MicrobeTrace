@@ -1,9 +1,11 @@
 import { TestBed, ComponentFixture } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { AnalyticalHullsService } from '@app/contactTraceCommonServices/analytical-hulls.service';
 import { AnalyticalHullHistoryService } from '@app/contactTraceCommonServices/analytical-hulls-history.service';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { HULL_SNAPSHOT_FORMAT } from '@app/contactTraceCommonServices/analytical-hulls-history.model';
 import { AnalyticalGroupHistoryComponent } from './analytical-group-history.component';
+import { AnalyticalHullResultPlotComponent } from './analytical-hull-result-plot.component';
 
 describe('Growth and saved snapshot comparison UI', () => {
   let fixture: ComponentFixture<AnalyticalGroupHistoryComponent>, view: AnalyticalGroupHistoryComponent, hulls: AnalyticalHullsService, history: AnalyticalHullHistoryService, common: any, ids: string[];
@@ -85,6 +87,41 @@ describe('Growth and saved snapshot comparison UI', () => {
     expect(fixture.nativeElement.textContent).toContain('Unavailable saved group');
     fixture.componentRef.setInput('settings', choices); fixture.detectChanges(); expect(view.difference!.available).toBeTrue();
     view.settings.afterSnapshotId = 'missing'; view.chooseSnapshot('after'); expect(view.settings.afterGroupId).toBe('');
+  });
+  it('advances the selected snapshot and group together when capturing the next comparison', async () => {
+    const before = await history.capture('Before'), after = await history.capture('After');
+    fixture.componentRef.setInput('analysis', 'snapshots');
+    Object.assign(view.settings, { beforeSnapshotId: before.id, beforeGroupId: ids[0], afterSnapshotId: after.id, afterGroupId: ids[1] });
+    view.change(); fixture.detectChanges(); view.snapshotName = 'Next'; await view.capture(); fixture.detectChanges();
+    expect(view.settings.beforeSnapshotId).toBe(after.id); expect(view.settings.beforeGroupId).toBe(ids[1]);
+    expect(view.settings.afterSnapshotId).not.toBe(after.id); expect(view.settings.afterGroupId).toBe(ids[1]);
+    expect(view.difference!.membership.rows[0].affectedIds).toEqual(['B', 'C']);
+  });
+  it('keeps a selected group explicitly unavailable when it is absent from the next capture', async () => {
+    const before = await history.capture('Before'), after = await history.capture('After');
+    fixture.componentRef.setInput('analysis', 'snapshots');
+    Object.assign(view.settings, { beforeSnapshotId: before.id, beforeGroupId: ids[0], afterSnapshotId: after.id, afterGroupId: ids[1] });
+    view.change(); hulls.toggleCompare(ids[1]); fixture.detectChanges();
+    view.snapshotName = 'Only G'; await view.capture(); fixture.detectChanges();
+    expect(view.settings.beforeSnapshotId).toBe(after.id); expect(view.settings.beforeGroupId).toBe(ids[1]);
+    expect(view.settings.afterGroupId).toBe(ids[1]); expect(view.missingAfterGroup).toBeTrue();
+    expect(view.difference!.available).toBeFalse(); expect(fixture.nativeElement.textContent).toContain('Unavailable saved group');
+  });
+  it('exports growth SVGs with the original-record population when counting another unit', () => {
+    hulls.state.config.unit = 'cases'; hulls.state.config.idFields.cases = 'location'; hulls.configure();
+    fixture.componentRef.setInput('displayMode', 'visualizations'); fixture.detectChanges();
+    const plot = fixture.debugElement.queryAll(By.directive(AnalyticalHullResultPlotComponent))[0].componentInstance as AnalyticalHullResultPlotComponent;
+    expect(view.series[0].eligible).toBe(1);
+    expect(plot.svgForExport()!.querySelector('text[y="43"]')!.textContent).toBe('G · 2 included original records');
+  });
+  it('exports snapshot SVGs with both historical snapshots and their chosen groups', async () => {
+    fixture.componentRef.setInput('analysis', 'snapshots'); fixture.componentRef.setInput('displayMode', 'visualizations');
+    view.snapshotName = 'Before'; await view.capture(); view.snapshotName = 'After'; await view.capture(); fixture.detectChanges();
+    await fixture.whenStable();
+    view.settings.afterGroupId = ids[1]; view.change(); fixture.detectChanges(); await fixture.whenStable(); fixture.detectChanges();
+    expect(view.settings.afterGroupId).toBe(ids[1]);
+    const plot = fixture.debugElement.query(By.directive(AnalyticalHullResultPlotComponent)).componentInstance as AnalyticalHullResultPlotComponent;
+    expect(plot.svgForExport()!.querySelector('text[y="43"]')!.textContent).toBe('Before (G) → After (H)');
   });
   it('rejects ID-only baseline imports and keeps existing snapshots intact', async () => {
     await history.capture('Before');

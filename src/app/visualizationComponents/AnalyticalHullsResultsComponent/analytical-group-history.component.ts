@@ -97,7 +97,8 @@ export class AnalyticalGroupHistoryComponent implements OnChanges, OnDestroy {
       scope: this.hulls.context.scope, comparedGroups: [...this.hulls.state.compared], settings: { ...this.settings } };
     if (this.analysis === 'trends') {
       this.series = buildHullGrowthTrends(this.hulls.context, this.hulls.state.compared.map(id => this.hulls.byId.get(id)), this.hulls.nodes, this.settings, this.valueMode)
-        .map(entry => ({ ...entry, metadata: { ...this.metadata, groupId: entry.id, group: entry.label } }));
+        .map(entry => ({ ...entry, metadata: { ...this.metadata, groupId: entry.id, group: entry.label,
+          includedOriginalRecords: this.hulls.byId.get(entry.id)?.includedIds.length } }));
       this.axisMaximum = this.valueMode === 'percentages' ? 100 : this.series.reduce((max, series) => series.plot.rows.reduce((n, row) => Math.max(n, hullPlotDisplayValue(series.plot, row) || 0), max), 1);
       this.groupPage = Math.min(this.groupPage, this.lastGroupPage); this.periodPage = Math.min(this.periodPage, this.lastPeriodPage);
     } else {
@@ -106,8 +107,9 @@ export class AnalyticalGroupHistoryComponent implements OnChanges, OnDestroy {
       this.difference.membership.rows.forEach(row => { row.actionDisabled = !this.selectable(row).length; });
       // A missing numerical delta does not make a summary unavailable: dates,
       // categories, changed units and one-sided values must remain visible.
-      const beforeMetrics = this.beforeGroups.find(entry => entry.group.id === this.settings.beforeGroupId)?.summary.metrics;
-      const afterMetrics = this.afterGroups.find(entry => entry.group.id === this.settings.afterGroupId)?.summary.metrics;
+      const beforeGroup = this.beforeGroups.find(entry => entry.group.id === this.settings.beforeGroupId);
+      const afterGroup = this.afterGroups.find(entry => entry.group.id === this.settings.afterGroupId);
+      const beforeMetrics = beforeGroup?.summary.metrics, afterMetrics = afterGroup?.summary.metrics;
       this.availableSummaries = []; this.unavailableSummaries = [];
       for (const row of this.difference.summaries) {
         const available = row.id === 'included-records' || (row.id.startsWith('snapshot-metadata:')
@@ -118,7 +120,9 @@ export class AnalyticalGroupHistoryComponent implements OnChanges, OnDestroy {
       const source = (snapshot?: HullHistoricalSnapshot) => snapshot ? { id: snapshot.id, name: snapshot.name, capturedAt: snapshot.capturedAt,
         datasetId: snapshot.context.datasetId, revision: snapshot.context.revision, configuration: snapshot.context.config, scope: snapshot.context.scope,
         fields: snapshot.context.fields, includedPopulationCount: snapshot.context.includedPopulationIds.length } : undefined;
-      this.metadata = { ...this.metadata, groupId: this.settings.afterGroupId, beforeSnapshot: source(this.before), afterSnapshot: source(this.after), allowForeignIds: this.allowForeign };
+      this.metadata = { ...this.metadata, groupId: this.settings.afterGroupId, beforeSnapshot: source(this.before), afterSnapshot: source(this.after), allowForeignIds: this.allowForeign,
+        exportScopeLabel: this.before && this.after && beforeGroup && afterGroup
+          ? `${this.before.name} (${beforeGroup.group.label}) → ${this.after.name} (${afterGroup.group.label})` : undefined };
       this.metadata.metadataField = this.metadataField;
     }
   }
@@ -129,10 +133,12 @@ export class AnalyticalGroupHistoryComponent implements OnChanges, OnDestroy {
       const snapshot = await this.history.capture(this.snapshotName, this.metadataField, controller.signal);
       if (this.disposed) return;
       const old = this.settings.afterSnapshotId || this.settings.beforeSnapshotId;
-      if (old && old !== snapshot.id) this.settings.beforeSnapshotId = old;
+      const oldGroupId = old ? this.settings.afterSnapshotId ? this.settings.afterGroupId : this.settings.beforeGroupId : '';
+      if (old && old !== snapshot.id) { this.settings.beforeSnapshotId = old; this.settings.beforeGroupId = oldGroupId; }
       this.settings.afterSnapshotId = snapshot.id;
-      this.settings.afterGroupId = snapshot.groups.some(entry => entry.group.id === this.settings.beforeGroupId) ? this.settings.beforeGroupId : snapshot.groups[0].group.id;
-      if (!this.settings.beforeSnapshotId) { this.settings.beforeSnapshotId = snapshot.id; this.settings.beforeGroupId = snapshot.groups[0].group.id; }
+      // Preserve an explicit identity even when the new capture lacks that group.
+      this.settings.afterGroupId = oldGroupId || snapshot.groups[0].group.id;
+      if (!this.settings.beforeSnapshotId) { this.settings.beforeSnapshotId = snapshot.id; this.settings.beforeGroupId = this.settings.afterGroupId; }
       this.snapshotName = ''; this.message = 'Saved “' + snapshot.name + '” with ' + snapshot.groups.length + ' groups and frozen analytical context. Save the session to keep it.';
       this.change();
     } catch (error) { if (!this.disposed) this.error = (error as Error).message; }

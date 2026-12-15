@@ -94,13 +94,15 @@ export class AnalyticalGroupComparisonsComponent implements OnChanges, OnDestroy
     this.axisMaximum = this.reference?.numeric ? values.reduce((max, value) => Math.max(max, value), -Infinity)
       : this.valueMode === 'percentages' ? 100 : values.reduce((max, value) => Math.max(max, value), 1);
     this.metadata = this.buildMetadata();
-    this.referenceMetadata = { ...this.metadata, groupId: this.referenceMode === 'group' ? this.referenceGroupId : '', population: 'reference' };
+    this.referenceMetadata = { ...this.metadata, groupId: this.referenceMode === 'group' ? this.referenceGroupId : '', population: 'reference',
+      group: this.reference?.referenceLabel, includedOriginalRecords: this.reference?.referenceIds.length };
   }
   private buildMetadata(): Record<string, unknown> {
     return { revision: this.hulls.context?.revision, scope: this.hulls.context?.scope, configuration: this.hulls.state.config,
       analysis: this.analysis, comparedGroups: [...this.hulls.state.compared], metadataField: this.field, metadataKind: this.metadataKind,
       metadataInputRevision: this.analysis === 'reference' && this.hulls.context ? hullMetadataSignature(this.hulls.context, this.hulls.nodes, this.field) : '',
-      groupId: this.reference?.groupId, referenceMode: this.referenceMode, referenceGroupId: this.referenceGroupId,
+      groupId: this.reference?.groupId, group: this.reference?.groupLabel, includedOriginalRecords: this.reference?.groupIds.length,
+      referenceMode: this.referenceMode, referenceGroupId: this.referenceGroupId,
       targetOriginalIds: this.reference?.groupIds, referenceOriginalIds: this.reference?.referenceIds,
       overlapView: this.overlapView, valueMode: this.valueMode, populationUnit: 'included original records' };
   }

@@ -28,6 +28,17 @@ function ids(value: any, name: string): string[] {
 }
 export function cloneHullSnapshotValue<T>(value: T): T { return JSON.parse(JSON.stringify(value)); }
 
+/** JSON object order is not part of a historical analytical definition. */
+function sameHistoricalValue(left: unknown, right: unknown): boolean {
+  if (left === right) return true;
+  if (Array.isArray(left) || Array.isArray(right)) return Array.isArray(left) && Array.isArray(right)
+    && left.length === right.length && left.every((value, index) => sameHistoricalValue(value, right[index]));
+  if (!object(left) || !object(right)) return false;
+  const a = left as Record<string, unknown>, b = right as Record<string, unknown>, keys = Object.keys(a);
+  return keys.length === Object.keys(b).length && keys.every(key => Object.prototype.hasOwnProperty.call(b, key)
+    && sameHistoricalValue(a[key], b[key]));
+}
+
 /** Validate imported/session history without repairing away historical evidence. */
 export function validateHullHistoricalSnapshot(raw: unknown): HullHistoricalSnapshot {
   const text = JSON.stringify(raw);
@@ -50,6 +61,8 @@ export function validateHullHistoricalSnapshot(raw: unknown): HullHistoricalSnap
   value.records.forEach(record => {
     if (!object(record) || typeof record.id !== 'string' || !record.id.trim() || records.has(record.id) || !object(record.values)
       || Object.keys(record.values).some(field => !fields.has(field))) throw new Error('Snapshot has invalid or duplicate historical records.');
+    if (context.fields.some(field => !Object.prototype.hasOwnProperty.call(record.values, field)))
+      throw new Error('Snapshot historical records must contain every captured field; use null for missing observations.');
     records.add(record.id);
   });
   const groupIds = new Set<string>(), population = new Set(context.includedPopulationIds);
@@ -84,9 +97,9 @@ export function compareHullHistoricalSnapshots(before?: HullHistoricalSnapshot, 
   if (before.context.datasetId !== after.context.datasetId && !allowForeign) { result.reason = 'These snapshots use different datasets. Confirm that original IDs identify the same records before comparing.'; return result; }
   if (before.context.datasetId !== after.context.datasetId) result.warnings.push('Different datasets: membership differences assume stable original record IDs.');
   if (before.capturedAt > after.capturedAt) result.warnings.push('The “before” snapshot was captured after the “after” snapshot; differences follow the chosen direction.');
-  const sameConfig = JSON.stringify(before.context.config) === JSON.stringify(after.context.config);
+  const sameConfig = sameHistoricalValue(before.context.config, after.context.config);
   if (!sameConfig) result.warnings.push('Analytical configuration changed. Summary differences may reflect changed definitions; numerical deltas are withheld.');
-  if (JSON.stringify(before.context.scope) !== JSON.stringify(after.context.scope)
+  if (!sameHistoricalValue(before.context.scope, after.context.scope)
     || JSON.stringify([...before.context.includedPopulationIds].sort()) !== JSON.stringify([...after.context.includedPopulationIds].sort()))
     result.warnings.push('Included population or filters changed. Membership differences describe the saved scopes, not necessarily new or deleted records.');
   if (old.group.id !== next.group.id) result.warnings.push('Different group identities were explicitly chosen; labels are descriptive only.');
