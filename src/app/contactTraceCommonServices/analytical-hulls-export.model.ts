@@ -2,6 +2,7 @@ import * as Papa from 'papaparse';
 import type { AnalyticalHullGroup, HullMetric, HullSummary } from './analytical-hulls.model';
 import { hullResultNumber } from './analytical-hulls-results.model';
 import type { HullResultPlot, HullResultRow } from './analytical-hulls-results.model';
+import { hullPlotDisplayValue, hullPlotIsPercentage, hullPlotPercentage, hullPlotPercentageLabel } from './analytical-hulls-comparison.model';
 
 export type HullExportFormat = 'json' | 'csv' | 'members' | 'results' | 'table';
 export type HullExportScope = 'inspected' | 'comparison' | 'all' | 'results' | 'table';
@@ -82,11 +83,16 @@ export function prepareHullDisplayedResults(metadata: HullExportMetadata, report
 export function prepareHullResultTable(metadata: HullExportMetadata, plot: HullResultPlot): Blob {
   // The same context applies to every row. Serialize it once, in the worker.
   const context = JSON.stringify(metadata);
-  const rows = plot.rows.map(row => ({ label: row.label, count: row.value, total: row.total ?? '',
-    result: row.value === null ? row.status === 'not-assessed' ? 'Not assessed' : 'Unavailable'
-      : plot.kind === 'percent' ? hullResultNumber(100 * row.value / row.total!) + '%' : hullResultNumber(row.value),
+  const rows = plot.rows.map(row => ({ ...row.exportValues, label: row.label, count: plot.kind === 'box' ? '' : row.value, value: row.value, total: row.total ?? '',
+    ...(plot.valueMode ? { percentage: hullPlotPercentage(row) ?? '', denominator_population: plot.denominatorLabel } : {}),
+    result: hullPlotDisplayValue(plot, row) === null ? row.status === 'not-assessed' ? 'Not assessed' : 'Unavailable'
+      : hullPlotIsPercentage(plot) ? hullPlotPercentageLabel(row) : hullResultNumber(hullPlotDisplayValue(plot, row)!),
     unit: row.unit || plot.unit, status: row.status || '', detail: row.detail, lower_bound: row.lower ?? '', upper_bound: row.upper ?? '',
-    group_id: row.id || '', original_ids: JSON.stringify(row.affectedIds || []), notes: plot.note, context,
+    group_id: ['metadata', 'reference', 'growth-trend', 'snapshot-membership', 'snapshot-summary-changes'].includes(plot.id) || plot.id.startsWith('overlap-') ? metadata.groupId || '' : row.id || '',
+    ...(plot.id === 'growth-trend' ? { period_id: row.id || '' } : {}),
+    ...(plot.id === 'snapshot-summary-changes' ? { metric_id: row.id || '' } : {}),
+    ...(['metadata', 'reference'].includes(plot.id) ? { category_id: row.id || '' } : {}),
+    original_ids: JSON.stringify(row.affectedIds || []), notes: plot.note, context,
     ...(row.overview ? { pending_shared_assessment: !!row.pendingAssessments } : {}),
     ...Object.fromEntries(Object.entries(row.overview || {}).flatMap(([key, metric]) => Object.entries(metric)
       .map(([field, value]) => [key + '_' + field, value ?? '']))),

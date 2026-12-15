@@ -1,6 +1,8 @@
 import { AfterViewInit, ChangeDetectorRef, Component, ElementRef, EventEmitter, Inject, OnDestroy, Output, QueryList, ViewChild, ViewChildren } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { CohortViewActionsComponent } from '../shared/cohort-view-controls.component';
+import { AnalyticalGroupAppearanceComponent } from '../shared/analytical-group-appearance.component';
+import { AnalyticalGroupOverlapComponent } from '../shared/analytical-group-overlap.component';
 import { FormsModule } from '@angular/forms';
 import { CdkVirtualScrollViewport, ScrollingModule } from '@angular/cdk/scrolling';
 import { AccordionModule } from 'primeng/accordion';
@@ -20,7 +22,7 @@ interface HullBaselineChoice { id: string; label: string; description: string; }
 
 @Component({
   selector: 'app-analytical-hull-inspector', standalone: true,
-  imports: [CommonModule, FormsModule, ScrollingModule, AccordionModule, AnalyticalCohortManagerComponent, AnalyticalHelpComponent, AnalyticalFieldSelectComponent, CohortViewActionsComponent],
+  imports: [CommonModule, FormsModule, ScrollingModule, AccordionModule, AnalyticalCohortManagerComponent, AnalyticalHelpComponent, AnalyticalFieldSelectComponent, CohortViewActionsComponent, AnalyticalGroupAppearanceComponent, AnalyticalGroupOverlapComponent],
   templateUrl: './analytical-hull-inspector.component.html',
   styleUrls: ['./analytical-hull-inspector.component.scss'],
 })
@@ -485,7 +487,7 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   downloadBaseline(): void {
     const baseline = this.selectedBaseline;
     if (baseline) saveAs(new Blob([JSON.stringify({ format: 'microbetrace-analytical-baseline', version: 1, baseline }, null, 2)],
-      { type: 'application/json' }), 'analytical-hulls-baseline.json');
+      { type: 'application/json' }), 'analytical-groups-baseline.json');
   }
   csv(value: string): string[] { return value.split(',').map(x => x.trim()).filter(Boolean); }
   addField(field: string, checked: boolean): void {
@@ -504,7 +506,7 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
     const recovery = this.hulls.state.recovery;
     if (!recovery?.length) return;
     saveAs(new Blob([JSON.stringify({ format: 'analytical-groups-recovery', version: 1, savedStates: recovery }, null, 2)],
-      { type: 'application/json' }), 'analytical-hulls-recovery.json');
+      { type: 'application/json' }), 'analytical-groups-recovery.json');
   }
   private exportIds(): string[] {
     return this.exportScope === 'all' ? this.hulls.groups.map(g => g.id)
@@ -566,7 +568,7 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
         }
         job.groupDone(); await job.checkpoint();
       }
-      return format === 'members' ? 'analytical-hull-members.csv' : 'analytical-hulls.' + format;
+      return format === 'members' ? 'analytical-group-members.csv' : 'analytical-groups.' + format;
     });
   }
   async exportResultsData(source: HullResultsExportSource): Promise<void> {
@@ -589,7 +591,7 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
       payload = { kind: 'table', plot: { ...source.plot, rows: [] } };
     }
     const total = batches.reduce((sum, batch) => sum + batch.rows.length, 0);
-    const filename = source.kind === 'results' ? 'analytical-hulls-results.json' : 'analytical-hulls-' + source.plot.id + '.csv';
+    const filename = source.kind === 'results' ? 'analytical-groups-results.json' : 'analytical-groups-' + source.plot.id + '.csv';
     await this.focusExport(this.runExportJob(source.kind, source.kind, total, async (job, context) => {
       if (!context || metadata.revision !== context.revision) {
         job.stop('interrupted', 'Export interrupted because the displayed results are out of date. Nothing was downloaded.'); job.check();
@@ -628,7 +630,7 @@ export class AnalyticalHullInspectorComponent implements AfterViewInit, OnDestro
   }
   ngOnDestroy(): void {
     this.alive = false;
-    this.exportJob?.stop('interrupted', 'Export interrupted because Analytical Hulls was closed. Nothing was downloaded.');
+    this.exportJob?.stop('interrupted', 'Export interrupted because Analytical Groups was closed. Nothing was downloaded.');
     if (this.exportFocusFrame !== undefined) cancelAnimationFrame(this.exportFocusFrame);
     this.baselineRead++;
     this.comparisonResizeObserver?.disconnect();

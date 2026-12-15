@@ -57,7 +57,7 @@ describe('Analytical Hulls export controls', () => {
     expect(groups.map(message => message.kind === 'group' && message.group.selectedMemberIds)).toEqual([['A'], []]);
     expect(inspector.exportJob!.completedGroups).toBe(2); expect(inspector.exportJob!.phase).toBe('preparing');
     expect(download).not.toHaveBeenCalled(); workers[0].ready(); tick();
-    expect(download).toHaveBeenCalledTimes(1); expect(download.calls.mostRecent().args[1]).toBe('analytical-hulls.json');
+    expect(download).toHaveBeenCalledTimes(1); expect(download.calls.mostRecent().args[1]).toBe('analytical-groups.json');
     expect(inspector.exportJob!.status).toBe('completed'); expect(inspector.exporting).toBeFalse();
   }));
   it('cancels collection inside one large group without handing off a partial member file', fakeAsync(() => {
@@ -76,7 +76,7 @@ describe('Analytical Hulls export controls', () => {
     void inspector.exportMembers(); workers[0].ready(); tick();
     expect(previous.status).toBe('cancelled'); expect(inspector.exporting).toBeTrue();
     expect(download).not.toHaveBeenCalled(); workers[1].ready(); tick();
-    expect(download).toHaveBeenCalledTimes(1); expect(download.calls.mostRecent().args[1]).toBe('analytical-hull-members.csv');
+    expect(download).toHaveBeenCalledTimes(1); expect(download.calls.mostRecent().args[1]).toBe('analytical-group-members.csv');
     expect(inspector.exportJob!.status).toBe('completed');
   }));
   for (const replacement of [false, true]) it('interrupts preparation on ' + (replacement ? 'session replacement' : 'applied input changes'), fakeAsync(() => {
@@ -115,7 +115,7 @@ describe('Analytical Hulls export controls', () => {
     expect(rows.length).toBe(200); expect(rows[199].affectedIds).toEqual(['N199']);
     expect(inspector.exportJob!.completedGroups).toBe(201); expect(inspector.exportJob!.progressUnit).toBe('rows');
     expect(download).not.toHaveBeenCalled(); workers[0].ready(); tick();
-    expect(download.calls.mostRecent().args[1]).toBe('analytical-hulls-results.json');
+    expect(download.calls.mostRecent().args[1]).toBe('analytical-groups-results.json');
   }));
   it('cancels a Results export during bounded row collection without preparing a partial file', fakeAsync(() => {
     let time = 0; spyOn(performance, 'now').and.callFake(() => time += 10);
@@ -134,7 +134,7 @@ describe('Analytical Hulls export controls', () => {
     expect(inspector.exportJob!.status).toBe('failed'); expect(download).not.toHaveBeenCalled();
     void inspector.exportResultsData(source); tick(32); workers[0].ready(); expect(download).not.toHaveBeenCalled();
     workers[1].ready(); tick(); expect(download).toHaveBeenCalledTimes(1);
-    expect(download.calls.mostRecent().args[1]).toBe('analytical-hulls-results.json');
+    expect(download.calls.mostRecent().args[1]).toBe('analytical-groups-results.json');
   }));
   it('interrupts table preparation on applied changes and rejects a stale Results display before creating a worker', fakeAsync(() => {
     const source = resultSource(25);

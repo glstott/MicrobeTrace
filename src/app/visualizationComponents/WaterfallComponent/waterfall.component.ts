@@ -48,6 +48,7 @@ export class WaterfallComponent extends BaseComponentDirective implements OnInit
   expandedLinkRowData: any = [];
 
   private viewActive = true;
+  private loadedData?: { session: unknown; nodes: unknown; links: unknown };
   private visibleNodes: any[] = [];
   private visibleLinks: any[] = [];
   private visibleClusterSummary: VisibleClusterSummary = {
@@ -77,7 +78,7 @@ export class WaterfallComponent extends BaseComponentDirective implements OnInit
     this.clusterTableData = [];
     this.nodeTableData = [];
     this.linkTableData = [];
-    this.refreshFromSession(false);
+    this.loadSessionData();
 
     this.container.on('resize', () => { 
       this.goldenLayoutComponentResize()
@@ -288,6 +289,17 @@ export class WaterfallComponent extends BaseComponentDirective implements OnInit
     this.linkTableData = [];
     this.expandedLinkRowData = [];
     this.setLinkExpandedRow(null);
+  }
+
+  private loadSessionData() {
+    const session = this.commonService.session;
+    // Dashboard restore can notify a pane after it has already accepted a click.
+    // Preserve that drilldown when the same session data is delivered again.
+    const preserveSelection = this.loadedData?.session === session &&
+      this.loadedData?.nodes === session.data.nodes &&
+      this.loadedData?.links === session.data.links;
+    this.loadedData = { session, nodes: session.data.nodes, links: session.data.links };
+    this.refreshFromSession(preserveSelection);
   }
 
   private refreshFromSession(preserveSelection = true) {
@@ -529,7 +541,7 @@ export class WaterfallComponent extends BaseComponentDirective implements OnInit
   }
   onRecallSession() {}
   onLoadNewData() {
-    this.refreshFromSession(false);
+    this.loadSessionData();
     this.goldenLayoutComponentResize();
     this.cdref.detectChanges();
   }

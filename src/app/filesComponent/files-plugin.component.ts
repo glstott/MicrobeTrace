@@ -77,7 +77,7 @@ export class FilesComponent extends BaseComponentDirective implements OnInit {
   SelectedDefaultDistanceThresholdVariable: any = 16;
   SelectedDefaultViewVariable: string = "2D Network";
   readonly DefaultViewOptions: string[] = [
-    'Analytical Hulls',
+    'Analytical Groups',
     '2D Network',
     'Transmission Chain Explorer',
     'Epi Curve',

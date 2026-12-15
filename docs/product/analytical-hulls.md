@@ -1,9 +1,9 @@
-# Analytical Hulls
+# Analytical Groups
 
 Large-data inspection, comparison and export validation is described in
 [the performance runbook](../performance/analytical-hulls-performance-validation.md).
 
-Open **View → Analytical Hulls** from any view. Its configuration,
+Open **Analysis → Analytical Groups** from any view. The **Analysis** dropdown is immediately to the left of **Help**. Its configuration,
 cohort definitions, summaries, comparisons and linked member selection are
 shared across the application and remain available when 2D Network is closed.
 Clicking a hull opens the workspace's **Groups** tab directly. The workspace also works when
@@ -20,22 +20,113 @@ Applied configuration, cohorts and comparison choices remain shared across all
 views. The workspace has no separate per-view copy of those settings. Save,
 reload and replacement safeguards also cover drafts retained while it is closed;
 **Review changes** reopens the workspace at the corresponding draft.
-Analytical Hulls is no longer a Global Settings tab. Older **Analytical Hulls
-Results** view names in saved layouts are restored as **Analytical Hulls**.
+Analytical Groups is no longer a Global Settings tab. Older **Analytical Hulls**
+and **Analytical Hulls Results** view names in saved layouts are restored as **Analytical Groups**.
 
 ## Results plots and tables
 
-Choose **Results** in the Analytical Hulls workspace. The workspace can also be selected as the initial view
+Choose **Results** in the Analytical Groups workspace. The workspace can also be selected as the initial view
 when loading data, and its dashboard pane is restored with a saved session.
+
+Use **Show results as → Tables / Visualizations** at the top of Results to choose
+one presentation for the group overview and all detailed assessments.
+**Visualizations** is the default; **Tables** shows the group overview and each
+assessment's data table without charts. Switching keeps the current filters,
+sorting, inspected group, result pages and shared record selection. The choice
+also remains when switching workspace tasks. Presentation mode, group scope,
+overview measure, sort field and direction, date grouping, and comparison analysis
+are saved immediately with the session. Reopening the workspace or restoring a
+saved session restores those preferences. Sessions without saved preferences use
+Visualizations, all groups, included size, name order (A–Z), automatic date grouping,
+and date comparisons.
 
 The collection includes group-size bars, a date histogram, location composition,
 a genetic-distance histogram, missingness bars, two-window dated growth,
-known/new baseline comparison and a data-quality table. Each result has a paged
-data table and a CSV download of its complete table. Plots also have an SVG
-download; QC uses a table because its checks have different populations and units.
+known/new baseline comparison and data-quality findings. Each result has a paged
+data table in Tables mode and a CSV download of its complete table in either mode.
+Visualizations adds SVG downloads of charts and displays QC as findings cards,
+since its checks have different populations and units.
+Long plot notes are folded under **Coverage and limitations**, and long table-row
+explanations under **Details**. Empty-result reasons and comparison warnings stay
+visible. Expanding these notes does not change calculations, selection or exports.
+Comparison controls stay beneath the workspace tabs while scrolling in wider panes.
+The toolbar's **Comparison controls** shortcut returns keyboard focus to the analysis
+picker in any pane size; narrower or shorter panes let the controls scroll normally.
+The comparison toolbar also switches between Tables and Visualizations.
+In Visualizations, **Overview measure** chooses included size, current-window
+dated growth, newly observed records or QC findings independently of the sort
+order. Axis units, coverage and limitations follow the chosen measure.
+
+The date chart shows its complete date range, including empty intervals.
+**Date grouping** chooses automatic UTC bins or explicit days, weeks, months or
+years. Extremely long spans combine the requested intervals to keep the chart
+bounded; the note states the actual interval. Date tables retain 12-row paging.
+
+Choose **Groups to show → Comparison groups** in Visualizations to compare up
+to four groups side by side. **Compare analysis** switches between dates,
+locations, genetic distances, missingness, dated growth and baseline status.
+Displayed groups share scales, histogram boundaries and category order;
+category paging moves all comparison charts together. Additional groups have
+separate comparison pages. Search filters the comparison, unresolved groups
+remain explicit, and unconfigured analyses do not appear as assessed zeros.
+Groups can overlap, so their counts are not additive. **Inspect group** opens
+the existing detailed results and selection actions. Comparison CSV downloads
+retain every row; SVG downloads show the current chart.
+
+Comparison results are available in both **Tables** and **Visualizations**.
+**Comparison values → Counts / Percentages** changes chart values while tables
+retain counts, denominators and percentages together. Dates use included originals
+with exact dates; distances use observed comparable pairs; locations and baseline
+status use included originals; missingness uses each field's eligible originals.
+Growth uses all dated included entities in the configured counting unit, including
+those outside the two windows. Coverage remains explicit and an empty denominator
+has no percentage. Nonexclusive location and metadata categories can sum above 100%.
+
+Choose **Compare analysis → Metadata field**, then a searchable **Metadata field**
+and **Treat values as → Automatic / Categories / Numbers**. Automatic uses a single
+interpretation across the included population: nonmissing finite numbers or numeric
+strings are numeric; other values use categories. Categories deduplicate array
+values per original record, retain zero/false, and distinguish a literal "Missing
+value" category from the missing bucket. Category bars and table actions use the
+shared **Result selection** mode to select exact original IDs across views.
+Numeric comparisons show minimum, interpolated lower quartile, median, upper
+quartile and maximum as a box plot or table. Whiskers use minimum/maximum; missing,
+nonnumeric and nonfinite observations are reported separately. Numeric values keep
+their original units and are not converted to percentages. Metadata assessments use
+included original observations independently of the summary counting unit.
+Common category ordering and numeric axes apply across the displayed groups.
+Selected fields, interpretation and value mode persist with session presentation
+preferences. Metadata edits refresh these results without changing applied scientific
+configuration, and exports retain a separate metadata input revision.
+Choose **Compare analysis → Group versus reference population** to compare a
+target comparison group with **Remaining included records** or **Another group**.
+Select a metadata field and interpretation. Remaining records exclude the target's
+included original IDs; another group may overlap, and the overlap count is shown.
+Category results retain both counts and denominators and show target minus
+reference in percentage points (40% versus 15% is +25 pp). Numeric results compare
+minimum, quartiles, median and maximum in the field's original units using shared
+axes. Coverage and missing/invalid values remain explicit. An empty population has
+no percentage or percentage-point difference. Select either population's category
+records using the shared selection mode. Reference CSV and displayed JSON retain
+the exact populations, raw differences and analytical context.
+
+Choose **Pairwise and combination overlaps** to analyse 2–12 comparison groups.
+The view uses every chosen comparison group, independently of overview search or
+paging. Unresolved groups must be replaced or removed first. **Pairwise intersections**
+shows an inclusive shared-count matrix in Visualizations, including records also
+present in other groups. Its diagonal shows group sizes; colour uses shared / union
+(Jaccard share). **Exact combinations** shows observed membership signatures as a
+dot matrix and size bars; records in no compared group are included separately.
+**Group sizes and records unique to each group** lists originals that occur in that
+group and no other compared group. Group sizes remain visible in either mode.
+Tables retain exact counts, denominators and selection actions; CSV exports contain
+all rows, not only the displayed page. Both views select original IDs across views,
+including with 2D closed. The existing Shared records result links to this analysis.
+Reference identities and overlap presentation choices are saved with the session.
+
 Histogram tables include exact numeric boundaries. Choose **Inspect** in
-the group-size table to show that group's detailed plots. **Jump to group plots**
-skips the group collection; **Full summary table** includes every assessment's
+the group-size table to show that group's detailed results. **Jump to group results**
+skips the group collection; **Full summary table** in Tables mode includes every assessment's
 status, coverage and limitations. Missingness, growth, baseline and QC rows can
 select their identified original records across views, including with 2D closed.
 Unknown distance pairs have no invented affected-record list.
@@ -80,11 +171,11 @@ downloads remain static plots and exclude keyboard controls and focus outlines.
 Search and page through current groups, or switch to comparison groups. Group
 sizes are plotted and summarized one page at a time; unresolved comparisons
 remain unavailable. Detailed plots always identify their selected group. Each
-detailed chart and table shows the same page of up to 12 rows or histogram
-intervals, with an explicit displayed range and page number. Previous/Next
+detailed chart and table uses pages of up to 12 rows or histogram
+intervals, except the date visualization, which shows the full range. Paged results have an explicit displayed range and page number. Previous/Next
 controls remain available when the data table is collapsed. Each detailed plot
 keeps its scale across its pages. Table CSV and Results JSON retain the complete
-data; Plot SVG contains the displayed page and labels its range and page.
+data; Plot SVG contains the displayed page or full date range and labels it.
 Date histograms include empty intervals and automatically use UTC days,
 weeks, months or years to bound the number of bins. Distance histograms use the
 same distinct comparable original-record pairs as the median, including valid
@@ -133,6 +224,21 @@ It shows a small page of groups appropriate to the available width, with first,
 previous, next and last page controls. Exports include the entire comparison,
 including groups on other pages. **Back to groups** returns to inspection.
 
+Clicking an area covered by multiple group boundaries opens an **Overlapping groups**
+chooser on either 2D renderer. Choose a group to inspect its details; ordinary record
+clicks and group dragging keep their existing behavior. Closing the chooser leaves
+the inspection and selection unchanged. Choices close when their boundaries are
+hidden, removed, collapsed or replaced by a new session.
+
+The chooser and **Groups → Compare** include **Shared records**: exact original
+record IDs present in every listed group, with separate included and loaded counts.
+This uses membership rather than polygon geometry. **Inspect shared records** opens
+a searchable, paged ID list. **Select shared records** replaces, adds to, or removes
+the included intersection from the shared selection across views. Search only filters
+the inspection list. Empty and unresolved intersections leave selection unchanged.
+Comparison uses all selected groups, including groups on other pages, and remains
+available with 2D Network closed.
+
 **Cohorts** opens a searchable library showing names, original-member counts,
 short reference IDs and saved/draft status. **Create cohort**, **Edit**, and
 **Import cohorts** each open their own view. Returning to the library retains
@@ -145,7 +251,30 @@ layout choices; Undo can restore them. Changed cluster/grouping identities retai
 unresolved comparisons for explicit replacement.
 
 In **Configuration**, **Display options** controls hull and label visibility,
-followed by **Summary configuration**. Configuration is divided into counting
+followed by **Summary configuration**. When group or cohort boundaries are enabled
+and available, **Analytical group appearance** is also available here and in
+**2D Network settings → Grouping**. It controls fill and border opacity, border
+width, padding, an optional single boundary color and an optional separate border
+color. Reset restores the original boundary appearance. Changes apply immediately
+to both network renderers and are saved with session styling without changing
+memberships, analytical results, positions or selection. Controls disappear when
+there are no enabled, expanded boundaries. Label controls also support cohort-only
+boundaries in 2D Network.
+
+**Subtle**, **Outline-only**, and **Presentation** presets provide starting points
+for dense networks, overlapping groups, and shared graphs. Presets change fill and
+border opacity, border width, and padding while keeping the chosen boundary and
+border colors. The current preset is recognized from the saved numeric values;
+manual edits show **Custom** when they no longer match a preset. **Default** identifies
+the original numeric style.
+Each slider has a numeric field for exact percentages or pixel values. Blank or
+invalid edits keep the current style; leaving the field restores its current value.
+Values outside the supported range are clamped. A small illustrative preview shows
+two overlapping boundaries with records and links, including fill, border, colors,
+and padding. The actual network continues to update immediately. Presets are saved
+as ordinary boundary styling and require no new session format.
+
+Configuration is divided into counting
 and identity, dates, geography, genetic distances and missingness, with advanced
 identity/eligibility rules, **Growth and surveillance**, and **Data quality**
 available separately. Setup links open the relevant section and field. Checks
@@ -446,7 +575,7 @@ The **Cohorts** section supports:
 - **See saved membership in other views:** choose **Cohorts** in the Nodes
   Table's existing column picker. This optional column shows every saved
   membership, supports Table sorting/filtering and CSV/XLSX export, and retains
-  imported fields (a conflicting name is shown as **Cohorts (Analytical Hulls)**).
+  imported fields (a conflicting name is shown as **Cohorts (Analytical Groups)**).
   **View Attributes** in either 2D renderer and enabled record tooltips in 2D
   and Map show the same labels and hull colours. Records outside all saved
   cohorts show **None** in Table and Attributes. Labels reflect applied local
@@ -469,7 +598,7 @@ The **Cohorts** section supports:
   save cohort changes before saving/reloading the session or loading another.
 - **Protection for unapplied work:** replacing a session or using Reload Screen
   offers **Review changes**, **Discard and continue**, or **Cancel** before the
-  current session is changed. Review opens the affected Analytical Hulls editor;
+  current session is changed. Review opens the affected Analytical Groups editor;
   cancel preserves the current session and drafts. Browser reload/close uses the
   browser's standard leave-page warning. Cohort drafts, uncreated date choices
   even without a name, an uncreated cohort name, unapplied summary settings,
@@ -533,7 +662,7 @@ original global cluster assignments remain unchanged.
 
 Epi Curve keeps its chosen date fields. When no first date field is configured,
 opening a cohort suggests its saved date-creation field, or the applied
-Analytical Hulls date field. Otherwise choose a date field in Epi Curve Settings.
+Analytical Groups date field. Otherwise choose a date field in Epi Curve Settings.
 Scope references survive session saves and follow subsequent applied membership
 edits. Deleting a cohort leaves a clearly marked unavailable, empty scope;
 restore the cohort with Undo or clear the scope to return to normal view data.
@@ -609,7 +738,7 @@ displayed chart page. These exports capture the displayed assessment state witho
 waiting for later provider results. Changing inspection,
 comparison choices, selection or unapplied drafts while it runs does not change
 that snapshot. Applying analytical changes, replacing the session or closing the
-Analytical Hulls view interrupts the export and prevents its download.
+Analytical Groups view interrupts the export and prevents its download.
 
 Completed, cancelled, interrupted and failed exports have distinct status
 messages. **Export complete** means the complete file was handed to the browser
@@ -633,5 +762,21 @@ Requests carry scope and
 cancellation. Superseded responses are ignored, failures/timeouts explain
 limitations. Renderer connections are released when their view closes; global
 analysis remains available until the application closes.
-The evidence() interface supplies serializable group/scope context for future
-report integration without adding another historical report store.
+The evidence() interface supplies serializable group/scope context for report integration.
+
+### Multi-period growth and historical snapshots (in development)
+
+Historical summary changes show available values first. **Unavailable summaries (N)**
+expands measures unavailable in both snapshots, in either results mode. A zero,
+one-sided available value or missing numerical delta is not treated as a wholly
+unavailable summary. CSV and JSON exports retain all summaries, including folded ones.
+
+Results comparisons include weekly/monthly first-observation trends with 2–60 periods, UTC calendar or group-relative alignment, common scales, shared period paging, original-record selection and complete CSV exports. Counting identities and earliest exact dates use all loaded observations, including earlier observations hidden by filters. The explicit reference date is inclusive; partial periods are marked and future periods are unavailable. Percentages use dated represented entities on/before that date, including those outside the displayed range. Relative monthly anniversaries clamp to the final day of shorter months. Cumulative values cover the displayed span only; percentage change is unavailable after a zero prior count.
+
+`analyticalGroupSnapshots` is a separate, versioned session-state collection. Captures freeze comparison group memberships, resolved summaries/provenance, scope/configuration, included population IDs and configured field values for included group members (plus the chosen additional metadata field). Distance links are represented by their summaries; fields actually copied are listed. Captures reject unresolved groups, superseded analysis/session inputs, aborted work, more than 100 groups or snapshots larger than 10 MB. Snapshot JSON import validates memberships, historical values, version, timestamps and metric contracts; conflicting IDs and unreadable history never overwrite existing evidence. The earlier original-ID surveillance baseline format remains separate.
+
+The collapsed **Saved snapshots (N)** library searches names, snapshot IDs, capture dates and group labels, sorts newest first and pages eight entries at a time. It shows UTC capture dates, group/record counts, per-snapshot JSON sizes and total uncompressed history storage. Names are editable (1–200 characters after trimming) without changing IDs or captured facts. Each entry can be downloaded or deleted. A session-local Undo buffer retains the last deletion and its original position; it expires on the next deletion or replacement/reload of session history. Deleting a selected snapshot retains the unavailable selection ID; Undo restores it. Missing selections clear foreign-ID acknowledgement.
+
+Capture and import enforce 100 snapshots and 100 MiB of uncompressed JSON history atomically. Unchanged duplicate imports are allowed at capacity. Existing oversized histories remain readable, downloadable and removable; renaming cannot increase their size beyond existing usage. Undo can return a legacy history to its pre-deletion size, but intervening additions cannot use Undo to bypass that ceiling. Conflicts or insufficient capacity preserve both current history and the recovery buffer, with **Deleted snapshot JSON** available for recovery. Session saves persist names and retained snapshots, not the Undo buffer. Valid history values are frozen, and size/search caches are invalidated when the history or session identity changes.
+
+Snapshot comparisons choose each historical group explicitly, without name matching. Retained/added/removed IDs use frozen included memberships; numerical summary deltas require matching configuration, units, definitions and provider revisions. Scope/population differences are explained, and foreign datasets require explicit stable-ID acknowledgement. Selection intersects historical IDs with currently loaded/included originals. CSV exports preserve all membership and summary rows, and displayed-results JSON includes the full historical evidence. Growth controls and snapshot/group identities persist with Results view preferences.

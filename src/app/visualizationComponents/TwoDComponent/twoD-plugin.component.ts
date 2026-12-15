@@ -151,6 +151,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
             this.hullPresentationRefresh = false;
             if (camera) this.setRendererViewState(camera);
             this.ensureHullOverlay();
+            this.hullOverlay?.refresh();
             this.cdref.markForCheck();
         }
     }
@@ -173,7 +174,8 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
             (id, p) => this.recordHullPosition(id, p),
             () => !this.commonService.session.network.allPinned,
             () => ({ show: this.widgets['polygons-label-show'] !== false,
-                size: Number(this.widgets['polygons-label-size']) || 12, position: this.getSigmaGroupLabelPosition() }));
+                size: Number(this.widgets['polygons-label-size']) || 12, position: this.getSigmaGroupLabelPosition() }),
+            ids => this.zone.run(() => this.hulls.inspectBoundaryGroups(ids)));
     }
     @Output() DisplayGlobalSettingsDialogEvent = new EventEmitter<GlobalSettingsDialogRequest>();
 
@@ -2090,6 +2092,7 @@ export class TwoDComponent extends BaseComponentDirective implements OnInit, Mic
                         onGroupInspect: id => this.zone.run(() => {
                             this.inspectAnalyticalGroup(id);
                         }),
+                        onGroupsInspect: ids => this.zone.run(() => this.hulls.inspectBoundaryGroups(ids)),
                         onNodeSelectionChange: selectedIds => this.zone.run(() => {
                             this.syncSigmaSelection(selectedIds);
                         }),

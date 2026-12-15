@@ -8,8 +8,8 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
     const panel = '[data-testid="hull-inspector"]';
     const openGroups = () => {
       openHullWorkspace();
-      cy.get(panel).should('be.visible').and('have.attr', 'aria-label', 'Analytical Hulls');
-      cy.get(panel).find('h2').should('have.text', 'Analytical Hulls');
+      cy.get(panel).should('be.visible').and('have.attr', 'aria-label', 'Analytical Groups');
+      cy.get(panel).find('h2').should('have.text', 'Analytical Groups');
       hullGroups();
     };
     const configuration = '[data-testid="hull-configuration"]';
@@ -267,9 +267,9 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.get('[data-testid="hull-scope-details"]').should('contain.text', '14 calendar days');
       cohortLibrary();
       cy.get('[aria-label="Saved cohorts"] tbody tr').should('have.length', 3);
-      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json', {});
+      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-groups-recovery.json', {});
       cy.get('[data-testid="hull-recovery"]').contains('button', 'Download recovery data').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json').should((capture: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-recovery.json').should((capture: any) => {
         expect(capture).to.have.property('savedStates');
         expect(capture.savedStates[0].originalState.config.lookbackDays).to.equal(14);
         expect(capture.savedStates[0].originalState.cohorts[3]).to.deep.equal({ id: 'damaged', name: 'Damaged', nodeIds: null });
@@ -297,9 +297,9 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
         expect(hulls.state.recovery[0].originalState).to.deep.equal(unsupported);
       });
       cy.get('[data-testid="hull-recovery"]').scrollIntoView().should('be.visible').and('contain.text', 'unsupported version');
-      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json', {});
+      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-groups-recovery.json', {});
       cy.get('[data-testid="hull-recovery"]').contains('button', 'Download recovery data').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-recovery.json').should((capture: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-recovery.json').should((capture: any) => {
         expect(capture).to.have.property('savedStates');
         expect(capture.savedStates[0].kind).to.equal('unsupported-version');
         expect(capture.savedStates[0].originalState.version).to.equal(99);
@@ -325,9 +325,9 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
       cy.get('[data-testid="hull-apply-configuration"]').click();
       hullGroups();
       cy.get('[data-testid="hull-overview"]').should('contain.text', '2026-01-01 — 2026-01-01T23:30:00.000Z');
-      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-hulls.json', {});
+      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-groups.json', {});
       hullExport('JSON');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls.json').should((capture: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups.json').should((capture: any) => {
         expect(capture).to.have.property('groups');
         expect(capture.groups[0].summary.metrics.dates.dateInterpretation)
           .to.deep.equal({ policy: 'calendar-utc-v2', dateOnlyRecords: 1, assumedUtcRecords: 1 });
@@ -597,7 +597,7 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
     it('exports scope, definitions, original IDs and unavailable assessment reasons', () => {
       const started = Date.now();
       hullExport('JSON');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls.json', { timeout: 15000 }).should((capture: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups.json', { timeout: 15000 }).should((capture: any) => {
         expect(new Date(capture.exportedAt).getTime()).to.be.at.least(started);
         expect(capture.version).to.equal(1);
         expect(capture.groups[0].includedIds).to.have.members(['A', 'B', 'C', 'D']);
@@ -610,9 +610,9 @@ import { dragTwoDNodeBy, getTwoDNodeSnapshots } from '../../../support/twod-rend
         expect(capture.configuration.referenceDate).to.equal('');
         expect(capture.scope).to.have.property('threshold');
       });
-      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-hull-members.csv', '');
+      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-group-members.csv', '');
       hullExport('member CSV');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hull-members.csv').should(text => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-group-members.csv').should(text => {
         const rows = String(text).split(/\r?\n/);
         expect(rows[0]).to.contain('member_id');
         expect(rows.length).to.equal(5);

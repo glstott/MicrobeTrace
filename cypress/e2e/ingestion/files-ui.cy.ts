@@ -2,6 +2,7 @@
 /// <reference types="cypress" />
 
 import { byTestId, testIds } from '../../support/selectors';
+import { waitForProcessingDialogToClear } from '../../support/journey-helpers';
 
 describe('File Handling and Processing', () => {
   const nodeFile = 'AngularTesting_nodelist_withseqs_TN93_BS.csv';
@@ -382,7 +383,7 @@ describe('File Handling and Processing', () => {
       { name: linkFile, datatype: 'link' },
     ]);
 
-    cy.get('#launch').click({ force: true });
+    cy.get('#launch').should('be.visible').click();
     cy.window({ timeout: 30000 })
       .its('commonService.session.network.isFullyLoaded')
       .should('be.true');
@@ -396,11 +397,13 @@ describe('File Handling and Processing', () => {
       .its('commonService.session.style.widgets.node-color')
       .should('equal', customNodeColor);
 
+    waitForProcessingDialogToClear();
+    cy.get('.lm_tab[title="Files"] .lm_title').click();
     cy.contains('#file-table .file-table-row', linkFile)
       .find('.flaticon-delete-1')
-      .click({ force: true });
+      .click();
     cy.contains('#file-table .file-table-row', linkFile).should('not.exist');
-    cy.get('#launch').click({ force: true });
+    cy.get('#launch').should('be.visible').and('not.be.disabled').click();
     cy.window({ timeout: 30000 })
       .its('commonService.session.network.isFullyLoaded')
       .should('be.true');
@@ -408,8 +411,10 @@ describe('File Handling and Processing', () => {
       .its('commonService.session.style.widgets.node-color')
       .should('equal', customNodeColor);
 
+    waitForProcessingDialogToClear();
+    cy.get('.lm_tab[title="Files"] .lm_title').click();
     cy.loadFiles([{ name: linkFile, datatype: 'link' }]);
-    cy.get('#launch').click({ force: true });
+    cy.get('#launch').should('be.visible').and('not.be.disabled').click();
     cy.window({ timeout: 30000 })
       .its('commonService.session.network.isFullyLoaded')
       .should('be.true');

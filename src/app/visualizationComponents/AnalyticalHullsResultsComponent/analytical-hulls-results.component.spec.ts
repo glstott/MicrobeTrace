@@ -10,6 +10,7 @@ import { HullSelectionMode, normalizeHullState } from '@app/contactTraceCommonSe
 import { HULL_EXPORT_DOWNLOAD, HULL_EXPORT_WORKER_FACTORY } from '@app/contactTraceCommonServices/analytical-hulls-export-job';
 import type { HullExportRequest } from '@app/contactTraceCommonServices/analytical-hulls-export.model';
 import { AnalyticalHullsResultsComponent } from './analytical-hulls-results.component';
+import { DEFAULT_HULL_RESULTS_VIEW_PREFERENCES, HULL_RESULTS_VIEW_PREFERENCES_KEY } from '@app/contactTraceCommonServices/analytical-hulls-view-preferences.model';
 
 class ResultsWorker extends EventTarget {
   messages: HullExportRequest[] = [];
@@ -36,6 +37,99 @@ describe('Analytical Hulls Results view', () => {
     view.ngOnInit();
   });
   afterEach(() => { view.ngOnDestroy(); hulls.ngOnDestroy(); });
+  it('persists historical controls and includes complete history in displayed exports', async () => {
+    view.scope = 'comparison'; view.comparisonPlotId = 'snapshots'; view.changeComparisonAnalysis();
+    const choices = { period: 'month' as const, alignment: 'relative' as const, periods: 24, beforeSnapshotId: 'before', afterSnapshotId: 'after', beforeGroupId: 'G', afterGroupId: 'H' };
+    view.changeHistoryChoices(choices);
+    expect(common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY].history).toEqual(choices);
+    const payload = { beforeSnapshot: { records: [{ id: 'A', values: { amount: 0 } }] } };
+    view.historicalComparisons = { snapshot: () => payload } as any;
+    const exported = jasmine.createSpy('export').and.resolveTo(); view.inspector = { exportResultsData: exported } as any;
+    await view.exportResults(); expect(exported.calls.mostRecent().args[0].report.historicalComparison).toBe(payload);
+  });
+  it('persists reference and overlap controls and includes their full snapshot in displayed JSON exports', async () => {
+    view.scope = 'comparison'; view.comparisonPlotId = 'reference'; view.changeComparisonAnalysis();
+    const choices = { referenceTargetId: 'target', referenceMode: 'group' as const, referenceGroupId: 'reference', overlapView: 'combinations' as const };
+    view.changeExtendedComparison(choices);
+    expect(common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY]).toEqual(jasmine.objectContaining(choices));
+    const payload = { reference: { rows: Array.from({ length: 20 }, (_, i) => ({ value: i })) } };
+    view.extendedComparisons = { snapshot: () => payload } as any;
+    const exported = jasmine.createSpy('export').and.resolveTo(); view.inspector = { exportResultsData: exported } as any;
+    await view.exportResults();
+    expect(exported.calls.mostRecent().args[0].report.extendedComparison).toBe(payload);
+  });
+  it('saves rendered preferences immediately and restores them after closing and loading a serialized session', fakeAsync(() => {
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+      { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
+    ] });
+    hulls.state.compared = hulls.groups.map(group => group.id);
+    const first = TestBed.createComponent(AnalyticalHullsResultsComponent); first.detectChanges(); tick(32); first.detectChanges();
+    hulls.selectRecords(['C']);
+    const revision = hulls.context.revision, summary = hulls.summary(first.componentInstance.selectedGroupId);
+    const choose = (selector: string, value: string) => {
+      const select = first.nativeElement.querySelector(selector) as HTMLSelectElement;
+      expect(select).withContext(selector).toBeTruthy();
+      select.value = value; select.dispatchEvent(new Event('change')); tick(32); first.detectChanges();
+    };
+    choose('#hull-overview-measure', 'qc');
+    choose('#hull-results-scope', 'comparison');
+    choose('#hull-comparison-date-interval', 'week');
+    choose('#hull-comparison-analysis', 'missingness');
+    choose('#hull-results-sort', 'size');
+    choose('#hull-results-order', 'asc');
+    (first.nativeElement.querySelector('[data-testid="hull-results-tables"]') as HTMLButtonElement).click(); first.detectChanges();
+
+    const expected = { ...DEFAULT_HULL_RESULTS_VIEW_PREFERENCES, version: 1, displayMode: 'tables', scope: 'comparison', sortBy: 'size', sortDirection: 'asc',
+      overviewMeasure: 'qc', dateInterval: 'week', comparisonPlotId: 'missingness' };
+    expect(common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY]).toEqual(expected);
+    expect(hulls.context.revision).toBe(revision);
+    expect(hulls.summary(first.componentInstance.selectedGroupId)).toBe(summary);
+    expect(hulls.selectedOriginalIds()).toEqual(['C']);
+    const serialized = JSON.stringify(common.session); // Saving while the workspace is still open.
+    first.destroy();
+
+    const reopened = TestBed.createComponent(AnalyticalHullsResultsComponent); reopened.detectChanges(); tick(32); reopened.detectChanges();
+    expect(reopened.nativeElement.querySelector('[data-testid="hull-results-tables"]').getAttribute('aria-pressed')).toBe('true');
+    expect(reopened.componentInstance.scope).toBe('comparison');
+    expect(reopened.componentInstance.sortBy).toBe('size');
+    reopened.destroy();
+
+    common.session = JSON.parse(serialized);
+    common.getVisibleNodes = () => common.session.data.nodes;
+    common.getVisibleLinksForCurrentTimeline = () => common.session.data.links;
+    hulls.sync();
+    const restored = TestBed.createComponent(AnalyticalHullsResultsComponent); restored.detectChanges(); tick(32); restored.detectChanges();
+    const result = restored.componentInstance;
+    expect(result.displayMode).toBe('tables'); expect(result.scope).toBe('comparison');
+    expect(result.sortBy).toBe('size'); expect(result.sortDirection).toBe('asc');
+    expect(result.overviewMeasure).toBe('qc'); expect(result.dateInterval).toBe('week');
+    expect(result.comparisonPlotId).toBe('missingness');
+    expect(restored.nativeElement.querySelector('#hull-results-sort').value).toBe('size');
+    expect(restored.nativeElement.querySelector('#hull-results-order').value).toBe('asc');
+    expect(hulls.selectedOriginalIds()).toEqual(['C']);
+    restored.destroy();
+  }));
+  it('loads incoming session preferences and prevents stale events or closing views from overwriting them', () => {
+    view.setDisplayMode('tables'); view.dateInterval = 'week'; view.changeDateInterval();
+    const incoming = { ...DEFAULT_HULL_RESULTS_VIEW_PREFERENCES, dateInterval: 'year', sortDirection: 'desc' };
+    common.session.state = { analyticalHulls: normalizeHullState(null), [HULL_RESULTS_VIEW_PREFERENCES_KEY]: incoming };
+    hulls.sync();
+    view.setDisplayMode('tables'); // An event from the old view before its scheduled refresh.
+    expect(common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY]).toBe(incoming);
+    expect(view.displayMode).toBe('visualizations'); expect(view.dateInterval).toBe('year');
+    expect(view.sortDirection).toBe('desc');
+
+    common.session.state = { analyticalHulls: normalizeHullState(null) };
+    hulls.sync(); view.refresh();
+    expect(view.displayMode).toBe('visualizations'); expect(view.dateInterval).toBe('auto');
+    expect(view.sortBy).toBe('name'); expect(view.sortDirection).toBe('asc');
+    expect(common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY]).toBeUndefined();
+
+    common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY] = incoming;
+    view.ngOnDestroy();
+    expect(common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY]).toBe(incoming);
+  });
   const selectionCases: { mode: HullSelectionMode; before: string[]; after: string[]; feedback: string }[] = [
     { mode: 'replace', before: ['A', 'C'], after: ['B'], feedback: '1 original record missing exposure selected' },
     { mode: 'add', before: ['A', 'C'], after: ['A', 'B', 'C'], feedback: 'Added 1 original record missing exposure' },
@@ -103,6 +197,99 @@ describe('Analytical Hulls Results view', () => {
     view.scope = 'comparison'; view.filter();
     expect(view.catalog.rows.map(row => row.value)).toEqual([2, null]);
     expect(view.catalog.rows[1].detail).toContain('Unresolved');
+  });
+  it('plots each overview measure independently of ordering and preserves missing assessments and their units', () => {
+    const group = view.selectedGroupId;
+    for (const measure of ['size', 'growthDated', 'growthObserved', 'qc'] as const) {
+      view.overviewMeasure = measure; view.refresh();
+      view.catalog.rows.forEach(row => {
+        expect(row.value).toBe(row.overview![measure].value);
+        expect(row.unit).toBe(row.overview![measure].unit);
+        expect(row.status).toBe(row.overview![measure].status);
+      });
+      expect(view.catalogMetadata.measure).toBe(measure);
+      expect(view.sortBy).toBe('name'); expect(view.selectedGroupId).toBe(group);
+      expect(view.catalog.note).not.toContain('included size counts original records');
+    }
+    view.overviewMeasure = 'growthObserved'; view.refresh();
+    expect(view.catalog.rows.every(row => row.value === null)).toBeTrue();
+    const baseline = hulls.addBaseline({ id: 'before', name: 'Before', capturedAt: '2026-01-01T00:00:00Z',
+      datasetId: hulls.state.datasetId, recordIds: ['A', 'B'] });
+    hulls.state.config.baselineId = baseline.id; hulls.configure(); view.refresh();
+    expect(view.catalog.rows.map(row => row.value)).toEqual([0, 1]);
+    expect(view.catalog.unit).toBe('original records');
+  });
+  it('renders metadata comparison tables with counts, denominators and percentages and retains choices across modes', fakeAsync(() => {
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+      { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
+    ] });
+    hulls.state.compared = hulls.groups.map(group => group.id);
+    const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent); fixture.detectChanges(); tick(32); fixture.detectChanges();
+    const component = fixture.componentInstance;
+    component.scope = 'comparison'; component.comparisonPlotId = 'metadata'; component.metadataField = 'exposure';
+    component.comparisonValueMode = 'percentages'; component.filter(); component.setDisplayMode('tables'); fixture.detectChanges();
+    const comparison = fixture.nativeElement.querySelector('[data-testid="hull-results-comparison"]');
+    expect(comparison.querySelectorAll('table').length).toBe(2);
+    expect(comparison.textContent).toContain('Denominator'); expect(comparison.textContent).toContain('Share (%)');
+    expect(comparison.querySelector('.result-card svg')).toBeNull();
+    expect(common.session.state[HULL_RESULTS_VIEW_PREFERENCES_KEY].metadataField).toBe('exposure');
+    const cards = component.comparisonCards;
+    component.setDisplayMode('visualizations'); fixture.detectChanges();
+    expect(component.comparisonCards).toBe(cards); expect(comparison.querySelector('.result-card svg')).toBeTruthy();
+    expect(component.comparisonMaximum).toBe(100); fixture.destroy();
+  }));
+  it('refreshes arbitrary metadata edits without changing scientific inputs and safely selects original category members', () => {
+    common.session.data.nodeFields.push('marker');
+    common.session.data.nodes.forEach((node: any) => node.marker = node.id === 'B' ? 'Y' : 'X');
+    hulls.configure(); hulls.state.compared = hulls.groups.map(group => group.id);
+    view.scope = 'comparison'; view.comparisonPlotId = 'metadata'; view.metadataField = 'marker'; view.filter();
+    const revision = hulls.context.revision, summary = hulls.summary(view.selectedGroupId);
+    const card = view.comparisonCards.find(card => card.label === 'G')!, stale = card.plot!.rows[0];
+    common.session.data.nodes[0].marker = 'Z'; hulls.sync(); view.refresh();
+    expect(hulls.context.revision).toBe(revision); expect(hulls.summary(view.selectedGroupId)).toBe(summary);
+    expect(view.comparisonCards.find(card => card.label === 'G')!.plot!.rows.some(row => row.label === 'Z')).toBeTrue();
+    hulls.selectRecords(['C']); view.selectComparisonRow(card.id, stale);
+    expect(hulls.selectedOriginalIds()).toEqual(['C']);
+    const current = view.comparisonCards.find(card => card.label === 'G')!;
+    view.selectionMode = 'add'; view.selectComparisonRow(current.id, current.plot!.rows.find(row => row.label === 'Z')!);
+    expect(new Set(hulls.selectedOriginalIds())).toEqual(new Set(['A', 'C']));
+    expect(view.comparisonSelectionMessage).toContain('2 selected across views');
+  });
+  it('shares negative numeric metadata scales and retains complete comparison output in Tables exports', async () => {
+    common.session.data.nodeFields.push('amount');
+    common.session.data.nodes.forEach((node: any, i: number) => node.amount = [-10, 0, 20][i]);
+    hulls.configure(); hulls.state.compared = hulls.groups.map(group => group.id);
+    view.scope = 'comparison'; view.comparisonPlotId = 'metadata'; view.metadataField = 'amount'; view.filter();
+    expect(view.numericMetadataComparison).toBeTrue(); expect(view.comparisonMinimum).toBe(-10); expect(view.comparisonMaximum).toBe(20);
+    const exported = jasmine.createSpy('exportResultsData').and.resolveTo();
+    view.inspector = { exportResultsData: exported } as any;
+    view.setDisplayMode('tables'); await view.exportResults();
+    expect(exported.calls.mostRecent().args[0].report.comparison.length).toBe(2);
+    expect(exported.calls.mostRecent().args[0].report.comparisonDisplay.metadataField).toBe('amount');
+  });
+  it('bounds visual comparisons to four groups, preserves unresolved references and refreshes filtered populations', () => {
+    hulls.state.cohorts = Array.from({ length: 4 }, (_, index) => ({ id: 'c' + index, name: 'Cohort ' + index, nodeIds: ['A', 'B'] }));
+    hulls.configure(); hulls.state.compared = hulls.groups.map(group => group.id).concat('missing');
+    view.scope = 'comparison'; view.comparisonPlotId = 'missingness'; view.filter();
+    expect(view.comparisonCount).toBe(7); expect(view.comparisonCards.length).toBe(4);
+    expect(view.comparisonCards.every(card => card.plot.rows[0].total === 2)).toBeTrue();
+    view.changeComparisonPage(1); expect(view.comparisonCards.length).toBe(3);
+    expect(view.comparisonCards.at(-1).plot).toBeUndefined();
+    common.getVisibleNodes = () => common.session.data.nodes.slice(1); hulls.sync(); view.refresh();
+    expect(view.comparisonCards.find(card => card.label === 'G')!.plot!.rows[0].total).toBe(1);
+    view.search = 'Cohort'; view.filter();
+    expect(view.comparisonPage).toBe(0); expect(view.comparisonCount).toBe(4);
+    expect(view.comparisonCards.every(card => card.plot.rows[0].total === 1)).toBeTrue();
+  });
+  it('reuses comparison pair data for selection changes and rebuilds it when analytical inputs change', () => {
+    hulls.state.compared = hulls.groups.map(group => group.id);
+    view.scope = 'comparison'; view.comparisonPlotId = 'distances'; view.filter();
+    const values = spyOn(hulls, 'distanceValues').and.callThrough(), cards = view.comparisonCards;
+    hulls.selectRecords(['A']); view.refresh();
+    expect(values).not.toHaveBeenCalled(); expect(view.comparisonCards).toBe(cards);
+    common.session.data.links[0].distance = 8; hulls.sync(); view.refresh();
+    expect(view.comparisonCards[0].plot!.rows[0].label).toBe('8'); expect(values).toHaveBeenCalled();
   });
   it('retains successful selection feedback through analytical refreshes and clears it when no longer applicable', () => {
     view.selectMissing(view.plots.find(plot => plot.id === 'missingness')!.rows[0]);
@@ -251,6 +438,36 @@ describe('Analytical Hulls Results view', () => {
       expect(hulls.state.cohorts).toEqual([{ id: saved, name: 'Saved cohort', nodeIds: ['A'] }]);
       fixture.destroy();
     }));
+  it('switches the overview and all results without changing the filter, group or shared selection', fakeAsync(() => {
+    TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
+      { provide: AnalyticalHullsService, useValue: hulls },
+      { provide: BaseComponentDirective.GoldenLayoutContainerInjectionToken, useValue: container },
+    ] });
+    const fixture = TestBed.createComponent(AnalyticalHullsResultsComponent); fixture.detectChanges(); tick(32); fixture.detectChanges();
+    const resultView = fixture.componentInstance;
+    resultView.search = 'G'; resultView.filter(); hulls.selectRecords(['C']); tick(32); fixture.detectChanges();
+    const groupId = resultView.selectedGroupId, plots = resultView.plots;
+    const tables = fixture.nativeElement.querySelector('[data-testid="hull-results-tables"]') as HTMLButtonElement;
+    const visualizations = fixture.nativeElement.querySelector('[data-testid="hull-results-visualizations"]') as HTMLButtonElement;
+    expect(visualizations.getAttribute('aria-pressed')).toBe('true');
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
+    expect(fixture.nativeElement.querySelector('svg')).toBeTruthy();
+    tables.click(); fixture.detectChanges();
+    expect(tables.getAttribute('aria-pressed')).toBe('true');
+    expect(visualizations.getAttribute('aria-pressed')).toBe('false');
+    expect(fixture.nativeElement.querySelector('.result-card svg, .findings')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="hull-results-overview"]')).toBeTruthy();
+    expect(fixture.nativeElement.querySelector('[data-testid="hull-result-missingness"] table')).toBeTruthy();
+    resultView.inspector!.setTask('groups'); fixture.detectChanges();
+    resultView.inspector!.setTask('results'); tick(32); fixture.detectChanges();
+    expect(resultView.displayMode).toBe('tables');
+    (fixture.nativeElement.querySelector('[data-testid="hull-results-visualizations"]') as HTMLButtonElement).click(); fixture.detectChanges();
+    expect(fixture.nativeElement.querySelector('table')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[data-testid="hull-result-quality"] .findings')).toBeTruthy();
+    expect(resultView.selectedGroupId).toBe(groupId); expect(resultView.search).toBe('G');
+    expect(resultView.plots).toBe(plots); expect(hulls.selectedOriginalIds()).toEqual(['C']);
+    fixture.destroy();
+  }));
   it('shares an accessible selection action between rendered table buttons and keyboard plot activation', fakeAsync(() => {
     TestBed.configureTestingModule({ imports: [AnalyticalHullsResultsComponent, NoopAnimationsModule], providers: [
       { provide: AnalyticalHullsService, useValue: hulls },
@@ -263,10 +480,12 @@ describe('Analytical Hulls Results view', () => {
     const plot = fixture.nativeElement.querySelector('[data-testid="hull-result-missingness"]') as HTMLElement;
     const bar = () => plot.querySelector('svg [role=button]') as SVGGElement;
     hulls.selectRecords(['A', 'C']); tick(32); fixture.detectChanges();
+    (fixture.nativeElement.querySelector('[data-testid="hull-results-tables"]') as HTMLButtonElement).click(); fixture.detectChanges();
     choose('add'); expect(plot.querySelector('details').open).toBeTrue();
     (plot.querySelector('tbody button') as HTMLButtonElement).click(); tick(32); fixture.detectChanges();
     expect(hulls.selectedOriginalIds()).toEqual(['A', 'B', 'C']);
     expect(plot.querySelector('tbody button').textContent.trim()).toBe('Add to selection');
+    (fixture.nativeElement.querySelector('[data-testid="hull-results-visualizations"]') as HTMLButtonElement).click(); fixture.detectChanges();
     expect(bar().getAttribute('aria-label')).toContain('to selection');
     choose('remove'); bar().focus(); bar().dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true })); tick(32); fixture.detectChanges();
     expect(hulls.selectedOriginalIds()).toEqual(['A', 'C']); expect(document.activeElement).toBe(bar());
@@ -319,7 +538,7 @@ describe('Analytical Hulls Results view', () => {
     expect(workers[0].messages.some(message => message.kind === 'results')).toBeTrue();
     hulls.inspectGroup(hulls.groups[1].id); resultView.refresh(); fixture.detectChanges();
     workers[0].ready(); tick(); fixture.detectChanges();
-    expect(download.calls.mostRecent().args[1]).toBe('analytical-hulls-results.json');
+    expect(download.calls.mostRecent().args[1]).toBe('analytical-groups-results.json');
     (status.querySelector('button') as HTMLButtonElement).click(); fixture.detectChanges();
     expect(document.activeElement).toBe(json); expect(json.disabled).toBeFalse();
     const csv = fixture.nativeElement.querySelector('[data-testid="hull-result-missingness"] header button[aria-label$="table as CSV"]') as HTMLButtonElement;

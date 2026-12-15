@@ -458,6 +458,9 @@ import { buildVisibleClusterSummary } from '@app/contactTraceCommonServices/thre
      * @param type The type of data (node, link, cluster) to create table with
      */
     createTable(type: any = 'node') {
+      // Restored views can rebuild through cluster/cohort updates after being
+      // initialized empty, without another onLoadNewData notification.
+      this.IsDataAvailable = this.commonService.session.data.nodes.length > 0;
       // More than one Table tab can exist over the lifetime of a dashboard.
       // Keep the shared visualization pointer aligned with the component that
       // is actually rebuilding so UI events cannot update a hidden instance.
@@ -636,7 +639,7 @@ import { buildVisibleClusterSummary } from '@app/contactTraceCommonServices/thre
       this.cohortColumnField = '__analytical_cohorts';
       while (fields.includes(this.cohortColumnField)) this.cohortColumnField += '_';
       const header = tableData.availableColumns.some(column => column.label.toLowerCase() === 'cohorts'
-        && column.value.derived !== 'analytical-cohorts') ? 'Cohorts (Analytical Hulls)' : 'Cohorts';
+        && column.value.derived !== 'analytical-cohorts') ? 'Cohorts (Analytical Groups)' : 'Cohorts';
       const saved = tableData.tableColumns.find(column => column.derived === 'analytical-cohorts');
       const column = { ...saved, field: this.cohortColumnField, header, derived: 'analytical-cohorts',
         filterValue: saved?.filterValue ?? '', filterType: saved?.filterType ?? 'contains' };

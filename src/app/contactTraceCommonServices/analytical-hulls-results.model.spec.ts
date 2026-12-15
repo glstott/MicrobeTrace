@@ -1,4 +1,4 @@
-import { buildHullResultPlots, hullDateHistogram, hullDistanceHistogram } from './analytical-hulls-results.model';
+import { buildHullComparisonPlots, buildHullResultPlots, hullDateHistogram, hullDistanceHistogram } from './analytical-hulls-results.model';
 import { buildAnalyticalHullGroups, computeHullSummary, defaultHullConfig, HullAnalysisContext, hullComparableDistances } from './analytical-hulls.model';
 
 describe('Analytical Hulls result plots', () => {
@@ -29,6 +29,39 @@ describe('Analytical Hulls result plots', () => {
     expect(result.rows.reduce((sum, row) => sum + row.value!, 0)).toBe(3);
     expect(result.rows[0].lower).toBeLessThanOrEqual(values[0]);
     expect(hullDateHistogram([]).rows).toEqual([]);
+  });
+  it('supports explicit UTC date grouping with complete coverage and bounded fine-grained spans', () => {
+    const dates = ['2026-01-01', '2026-02-19'].map(value => Date.parse(value));
+    expect(hullDateHistogram(dates, 'day').rows.length).toBe(50);
+    expect(hullDateHistogram(dates, 'week').rows.length).toBe(8);
+    expect(hullDateHistogram(dates, 'month').rows.map(row => row.value)).toEqual([1, 1]);
+    expect(hullDateHistogram(dates, 'year').rows.map(row => row.value)).toEqual([2]);
+    const long = hullDateHistogram([Date.parse('1900-01-01'), Date.parse('2026-01-01')], 'day');
+    expect(long.rows.length).toBeLessThanOrEqual(367);
+    expect(long.rows.reduce((sum, row) => sum + row.value!, 0)).toBe(2);
+    expect(long.interval).toContain('days');
+  });
+  it('compares disjoint populations using identical time and distance bins without inventing unavailable observations', () => {
+    const nodes = [{ id: 'A', group: 'G', date: '2026-01-01', site: 'X' },
+      { id: 'B', group: 'H', date: '2026-02-19', site: 'Y' }, { id: 'C', group: 'I' }];
+    const context: HullAnalysisContext = { nodes, links: [], includedIds: new Set(['A', 'B', 'C']),
+      config: { ...defaultHullConfig(), dateField: 'date', locationField: 'site', distanceMetric: 'SNP' }, revision: 'compare', scope: {} };
+    const byId = new Map(nodes.map(node => [node.id, node]));
+    const entries = buildAnalyticalHullGroups(context, 'group', [], 'test').map((group, index) => ({ group,
+      summary: computeHullSummary(context, group, byId, []), distances: index === 0 ? [0, 1] : index === 1 ? [8, 10] : [] }));
+    const dates = buildHullComparisonPlots(context, entries, byId, 'dates', 'day');
+    expect(dates[0].rows.length).toBe(50); expect(dates[1].rows.length).toBe(50);
+    expect(dates[0].rows.map(row => [row.lower, row.upper])).toEqual(dates[1].rows.map(row => [row.lower, row.upper]));
+    expect(dates[0].rows[0].value).toBe(1); expect(dates[1].rows[49].value).toBe(1);
+    expect(dates[2].rows).toEqual([]); expect(dates[0].action).toBeUndefined();
+    const distance = buildHullComparisonPlots(context, entries, byId, 'distances');
+    expect(distance[0].rows.map(row => [row.lower, row.upper])).toEqual(distance[1].rows.map(row => [row.lower, row.upper]));
+    expect(distance[0].rows.map(row => row.value)).toEqual([2, 0]);
+    expect(distance[1].rows.map(row => row.value)).toEqual([0, 2]); expect(distance[2].rows).toEqual([]);
+    const locations = buildHullComparisonPlots(context, entries, byId, 'locations');
+    expect(locations[0].rows.map(row => row.label)).toEqual(locations[1].rows.map(row => row.label));
+    expect(locations[0].rows.find(row => row.label === 'Y')!.value).toBe(0);
+    expect(locations[1].rows.find(row => row.label === 'Y')!.value).toBe(1);
   });
   it('keeps valid zeros, handles constant distances, and includes the final boundary once', () => {
     expect(hullDistanceHistogram([0, 0])[0]).toEqual({ label: '0', value: 2, lower: 0, upper: 0, detail: 'Distance = 0' });

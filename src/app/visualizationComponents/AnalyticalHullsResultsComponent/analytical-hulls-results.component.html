@@ -1,9 +1,17 @@
-<main #resultsRoot class="results" data-analytical-scroll data-testid="analytical-hulls-results" aria-label="Analytical Hulls workspace">
+<main #resultsRoot class="results" data-analytical-scroll data-testid="analytical-hulls-results" aria-label="Analytical Groups workspace">
   <app-analytical-hull-inspector (focusNetwork)="focusNetwork($event)" (taskChanged)="onTaskChanged($event)">
   <button hullToolbarActions type="button" class="btn btn-sm btn-clean btn-icon btn-icon-md" title="Download displayed results (JSON)" aria-label="Download displayed results (JSON)" [hidden]="activeTask !== 'results'" [disabled]="inspector?.exporting || ranking || !!rankingError || !summary && !catalog.rows.length" (click)="exportResults()"><i class="flaticon-download primary" aria-hidden="true"></i></button>
+  <button hullToolbarActions type="button" class="btn btn-sm btn-clean btn-icon btn-icon-md" title="Comparison controls" aria-label="Comparison controls" [hidden]="activeTask !== 'results' || scope !== 'comparison'" (click)="focusComparisonControls()"><i class="pi pi-sliders-h" aria-hidden="true"></i></button>
   @if (activeTask === 'results') {
   <h3 class="sr-only">Results</h3>
-  @if (!hulls.context?.nodes.length) { <p class="empty" role="status">Load data to see Analytical Hulls plots and tables.</p> }
+  <div class="results-display">
+    <span id="hull-results-display-label">Show results as</span>
+    <div class="display-options" role="group" aria-labelledby="hull-results-display-label">
+      <button type="button" class="btn btn-sm" data-testid="hull-results-tables" [class.btn-primary]="displayMode === 'tables'" [class.btn-light]="displayMode !== 'tables'" [attr.aria-pressed]="displayMode === 'tables'" (click)="setDisplayMode('tables')"><i class="pi pi-table" aria-hidden="true"></i> Tables</button>
+      <button type="button" class="btn btn-sm" data-testid="hull-results-visualizations" [class.btn-primary]="displayMode === 'visualizations'" [class.btn-light]="displayMode !== 'visualizations'" [attr.aria-pressed]="displayMode === 'visualizations'" (click)="setDisplayMode('visualizations')"><i class="pi pi-chart-bar" aria-hidden="true"></i> Visualizations</button>
+    </div>
+  </div>
+  @if (!hulls.context?.nodes.length) { <p class="empty" role="status">Load data to see Analytical Groups plots and tables.</p> }
   @else {
     <section aria-label="Group results collection" class="catalog">
       <div class="filters"><div><label for="hull-results-scope">Groups to show</label><select id="hull-results-scope" class="form-control form-control-sm" [(ngModel)]="scope" (ngModelChange)="filter()"><option value="all">All current groups and cohorts</option><option value="comparison">Comparison groups</option></select></div>
@@ -12,7 +20,7 @@
         <div class="sort-direction"><label for="hull-results-order">Order</label><select id="hull-results-order" class="form-control form-control-sm" [(ngModel)]="sortDirection" (ngModelChange)="filter()"><option value="asc">{{ sortBy === 'name' ? 'A–Z' : 'Smallest first' }}</option><option value="desc">{{ sortBy === 'name' ? 'Z–A' : 'Largest first' }}</option></select></div>
         <div class="filter-actions"><button type="button" class="btn btn-link btn-sm" (click)="openSettings('groups')">Manage groups</button>
         <button type="button" class="btn btn-link btn-sm" (click)="openSettings('cohorts')">Manage cohorts</button>
-        @if (group) { <button type="button" class="btn btn-link btn-sm" (click)="focusDetails()">Jump to group plots</button> }
+        @if (group) { <button type="button" class="btn btn-link btn-sm" (click)="focusDetails()">Jump to group results</button> }
         </div>
       </div>
       @if (ranking) {
@@ -20,7 +28,11 @@
       } @else if (rankingError) {
         <div class="alert alert-warning" role="alert">{{ rankingError }} <button type="button" class="btn btn-link btn-sm" (click)="filter()">Retry sorting</button><button type="button" class="btn btn-link btn-sm" (click)="cancelRanking()">Show by name</button></div>
       } @else {
-      <app-analytical-hull-result-plot [plot]="catalog" [metadata]="catalogMetadata" [showTable]="false" [exporting]="!!inspector?.exporting" (tableExport)="exportTable($event)" (rowAction)="inspect($event)">
+      @if (displayMode === 'visualizations') {
+        <div class="measure-control"><label for="hull-overview-measure">Overview measure</label><select id="hull-overview-measure" class="form-control form-control-sm" [(ngModel)]="overviewMeasure" (ngModelChange)="changeOverviewMeasure()">@for (column of overviewColumns; track column.key) {<option [value]="column.key">{{ column.label }}{{ column.note ? ' · ' + column.note : '' }}</option>}</select></div>
+      }
+      <app-analytical-hull-result-plot [plot]="catalog" [metadata]="catalogMetadata" [showChart]="displayMode === 'visualizations'" [showTable]="false" [externalPaging]="true" [exporting]="!!inspector?.exporting" (tableExport)="exportTable($event)" (rowAction)="inspect($event)">
+        @if (displayMode === 'tables') {
         <div class="table-wrap overview-table"><table class="table table-sm" data-testid="hull-results-overview">
           <caption class="sr-only">Group overview with results, assessment coverage and limitations. Dated growth is the current-window count.</caption>
           <thead><tr><th scope="col" [attr.aria-sort]="sortState('name')"><button type="button" class="btn btn-link btn-sm sort-button" (click)="sortColumn('name')">Group{{ sortBy === 'name' ? sortDirection === 'asc' ? ' ↑' : ' ↓' : '' }}</button></th>
@@ -41,16 +53,65 @@
               <td><button type="button" class="btn btn-link btn-sm" [disabled]="!row.id" (click)="inspect(row)" [attr.aria-label]="'Inspect ' + row.label">Inspect</button></td>
             </tr>
           }</tbody>
-        </table></div><h4 class="overview-plot-heading">Group sizes</h4>
+        </table></div>
+        } @else { <h4 class="overview-plot-heading">{{ overviewMeasureLabel }}</h4> }
       </app-analytical-hull-result-plot>
       @if (lastPage) { <nav class="pages" aria-label="Result group pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!page" (click)="changePage(-1)">Previous groups</button><span>Page {{ page + 1 }} of {{ lastPage + 1 }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="page >= lastPage" (click)="changePage(1)">Next groups</button></nav> }
       }
     </section>
+    @if (scope === 'comparison') {
+      <section class="group-results comparison-results" aria-label="Group comparison results" data-testid="hull-results-comparison">
+        <h2>Compare groups</h2>
+        <div #comparisonControls class="comparison-toolbar" role="group" aria-label="Comparison controls" tabindex="-1">
+        <div class="filters">
+          <div><label for="hull-comparison-analysis">Compare analysis</label><select id="hull-comparison-analysis" class="form-control form-control-sm" [(ngModel)]="comparisonPlotId" (ngModelChange)="changeComparisonAnalysis()">@for (analysis of comparisonAnalyses; track analysis.id) {<option [value]="analysis.id">{{ analysis.label }}</option>}</select></div>
+          <div><label for="hull-comparison-values">Comparison values</label><select id="hull-comparison-values" class="form-control form-control-sm" [(ngModel)]="comparisonValueMode" [disabled]="numericMetadataComparison || comparisonPlotId === 'overlaps' || !!extendedComparisons?.reference?.numeric" (ngModelChange)="changeComparisonValues()"><option value="counts">Counts</option><option value="percentages">Percentages</option></select></div>
+          @if (comparisonPlotId === 'metadata' || comparisonPlotId === 'reference' || comparisonPlotId === 'snapshots') {
+            <div><label for="hull-comparison-metadata-field">{{ comparisonPlotId === 'snapshots' ? 'Additional field to save' : 'Metadata field' }}</label><app-analytical-field-select inputId="hull-comparison-metadata-field" [label]="comparisonPlotId === 'snapshots' ? 'Additional field to save' : 'Metadata field'" [fields]="hulls.fields" clearLabel="Choose a metadata field" [(value)]="metadataField" (valueChange)="changeComparisonAnalysis()"></app-analytical-field-select></div>
+            @if (comparisonPlotId !== 'snapshots') {<div><label for="hull-comparison-metadata-kind">Treat values as</label><select id="hull-comparison-metadata-kind" class="form-control form-control-sm" [(ngModel)]="metadataKind" (ngModelChange)="changeComparisonAnalysis()"><option value="auto">Automatic</option><option value="categorical">Categories</option><option value="numeric">Numbers</option></select></div>}
+          }
+          @if (comparisonPlotId === 'dates') {
+            <div><label for="hull-comparison-date-interval">Date grouping</label><select id="hull-comparison-date-interval" class="form-control form-control-sm" [(ngModel)]="dateInterval" (ngModelChange)="changeDateInterval()">@for (interval of dateIntervals; track interval.value) {<option [value]="interval.value">{{ interval.label }}</option>}</select></div>
+          }
+          @if (isExtendedComparison || isHistoricalComparison || comparisonPlotId === 'metadata' && !numericMetadataComparison) {<div><label for="hull-comparison-selection-mode">Comparison result selection</label><select class="form-control form-control-sm" [(ngModel)]="selectionMode" [title]="selectionDescriptions[selectionMode]" id="hull-comparison-selection-mode"><option value="replace">Replace selection</option><option value="add">Add to selection</option><option value="remove">Remove from selection</option><option value="intersect">Keep matching</option></select></div>}
+          <button type="button" class="btn btn-light btn-sm" (click)="setDisplayMode(displayMode === 'tables' ? 'visualizations' : 'tables')">{{ displayMode === 'tables' ? 'Show visualizations' : 'Show tables' }}</button>
+        </div>
+        </div>
+        <p class="scope comparison-scope">Groups may overlap; counts are not additive.</p>
+        @if (isHistoricalComparison) {
+          <app-analytical-group-history [analysis]="comparisonPlotId" [displayMode]="displayMode" [valueMode]="comparisonValueMode" [metadataField]="metadataField" [settings]="historyChoices" [selectionMode]="selectionMode" [exporting]="!!inspector?.exporting" (metadataFieldChange)="metadataField = $event; changeComparisonAnalysis()" (settingsChange)="changeHistoryChoices($event)" (tableExport)="exportTable($event)"></app-analytical-group-history>
+        } @else if (isExtendedComparison) {
+          <app-analytical-group-comparisons [analysis]="comparisonPlotId" [displayMode]="displayMode" [field]="metadataField" [metadataKind]="metadataKind" [valueMode]="comparisonValueMode" [referenceTargetId]="referenceTargetId" [referenceMode]="referenceMode" [referenceGroupId]="referenceGroupId" [overlapView]="overlapView" [selectionMode]="selectionMode" [exporting]="!!inspector?.exporting" (choices)="changeExtendedComparison($event)" (tableExport)="exportTable($event)"></app-analytical-group-comparisons>
+        } @else {
+        @if (numericMetadataComparison) { <details class="metric-details"><summary>Coverage and limitations</summary><p class="scope">Numeric distributions use their original values. The box spans the lower to upper quartile, the line marks the median, and whiskers show minimum and maximum. Counts and percentages apply to category and interval counts.</p></details> }
+        @if (comparisonSelectionMessage) {<p class="scope" role="status">{{ comparisonSelectionMessage }}</p>}
+        @if (comparisonCount < 2) { <p class="scope" role="status">Add at least two groups in the Groups tab to compare them. The group search also filters this comparison.</p> }
+        @if (comparisonCount) {<p class="scope" role="status">Groups {{ comparisonPage * 4 + 1 }}–{{ comparisonPage * 4 + comparisonCards.length }} of {{ comparisonCount }} · Scales are shared across the displayed groups.</p>}
+        <div class="plots comparison-plots">
+          @for (card of comparisonCards; track card.id) {
+            <section class="comparison-group" [attr.aria-label]="card.label + ' comparison'">
+              <div class="selected-header comparison-heading"><h3>{{ card.label }}</h3><button type="button" class="btn btn-link btn-sm" [disabled]="!hulls.byId.has(card.id)" (click)="inspectComparison(card.id)" [attr.aria-label]="'Inspect comparison group ' + card.label">Inspect group</button></div>
+              @if (hulls.pendingProviders.has(card.id)) {<p class="scope" role="status">Shared assessments are being calculated…</p>}
+              @if (card.plot; as plot) {
+                <app-analytical-hull-result-plot [plot]="plot" [metadata]="card.metadata" [showChart]="displayMode === 'visualizations'" [showTable]="displayMode === 'tables'" [externalPaging]="displayMode === 'visualizations' || plot.kind !== 'histogram'" [fullChart]="plot.kind === 'histogram'" [chartPage]="comparisonRowPage" [axisMaximum]="comparisonMaximum" [axisMinimum]="comparisonMinimum" [selectionMode]="selectionMode" [noteAfterChart]="true" [exporting]="!!inspector?.exporting" (rowAction)="selectComparisonRow(card.id, $event)" (tableExport)="exportTable($event)" (configure)="openSettings($event)"></app-analytical-hull-result-plot>
+              } @else {<p class="scope">Unresolved comparison. Choose a replacement in Groups.</p>}
+            </section>
+          }
+        </div>
+        @if (lastComparisonRowPage) {
+          <nav class="pages" aria-label="Comparison category pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!comparisonRowPage" (click)="comparisonRowPage = comparisonRowPage - 1">Previous categories</button><span role="status">Categories {{ comparisonRowPage * pageSize + 1 }}–{{ (comparisonRowPage + 1) * pageSize < comparisonRowCount ? (comparisonRowPage + 1) * pageSize : comparisonRowCount }} of {{ comparisonRowCount }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="comparisonRowPage >= lastComparisonRowPage" (click)="comparisonRowPage = comparisonRowPage + 1">Next categories</button></nav>
+        }
+        @if (lastComparisonPage) {
+          <nav class="pages" aria-label="Visual comparison group pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!comparisonPage" (click)="changeComparisonPage(-1)">Previous comparison groups</button><span>Page {{ comparisonPage + 1 }} of {{ lastComparisonPage + 1 }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="comparisonPage >= lastComparisonPage" (click)="changeComparisonPage(1)">Next comparison groups</button></nav>
+        }
+        }
+      </section>
+    }
     @if (group; as group) {
       <section class="group-results" aria-label="Selected group results">
         @if (group.source === 'cohort') { <app-cohort-view-actions [groupId]="group.id" [label]="group.label"></app-cohort-view-actions> }
         <div class="selected-header"><div><h2 #detailHeading tabindex="-1">{{ group.label }}</h2><p class="scope">{{ group.source }} · {{ group.includedIds.length }} included original records · {{ group.unresolvedIds.length }} unresolved references</p></div>
-          <div class="actions"><button type="button" class="btn btn-primary btn-sm" (click)="hulls.select(group, false, false)">Select included records</button><button type="button" class="btn btn-light btn-sm" [attr.aria-pressed]="hulls.state.compared.includes(group.id)" (click)="hulls.toggleCompare(group.id)">{{ hulls.state.compared.includes(group.id) ? 'Remove from comparison' : 'Add to comparison' }}</button><button type="button" class="btn btn-link btn-sm" (click)="resultsRoot.scrollTo({top: 0})">Back to group sizes</button></div>
+          <div class="actions"><button type="button" class="btn btn-primary btn-sm" (click)="hulls.select(group, false, false)">Select included records</button><button type="button" class="btn btn-light btn-sm" [attr.aria-pressed]="hulls.state.compared.includes(group.id)" (click)="hulls.toggleCompare(group.id)">{{ hulls.state.compared.includes(group.id) ? 'Remove from comparison' : 'Add to comparison' }}</button><button type="button" class="btn btn-link btn-sm" (click)="resultsRoot.scrollTo({top: 0})">Back to group overview</button></div>
         </div>
         <div class="result-selection" data-testid="hull-result-selection">
           <div class="selection-mode"><label for="hull-result-selection-mode">Result selection</label>
@@ -64,12 +125,16 @@
         @if (summary; as summary) {
           @if (hulls.pendingProviders.has(group.id)) { <p role="status">Shared assessments are being calculated…</p> }
           <div class="plots">@for (plot of plots; track plot.id) {
-            <app-analytical-hull-result-plot [class.full-width]="plot.kind === 'table'" [plot]="plot" [metadata]="metadata" [selectionMode]="selectionMode" [feedback]="selectionPlotId === plot.id ? selectionMessage : ''" [exporting]="!!inspector?.exporting" (tableExport)="exportTable($event)" (configure)="openSettings($event)" (rowAction)="selectAssessment(plot.id, $event)"></app-analytical-hull-result-plot>
+            <app-analytical-hull-result-plot [class.full-width]="displayMode === 'tables' || plot.kind === 'table' || plot.id === 'dates'" [plot]="plot" [metadata]="metadata" [showChart]="displayMode === 'visualizations'" [showTable]="displayMode === 'tables'" [fullChart]="plot.id === 'dates'" [selectionMode]="selectionMode" [feedback]="selectionPlotId === plot.id ? selectionMessage : ''" [exporting]="!!inspector?.exporting" (tableExport)="exportTable($event)" (configure)="openSettings($event)" (rowAction)="selectAssessment(plot.id, $event)">
+              @if (plot.id === 'dates') {<div class="measure-control"><label for="hull-results-date-interval">Date grouping</label><select id="hull-results-date-interval" class="form-control form-control-sm" [(ngModel)]="dateInterval" (ngModelChange)="changeDateInterval()">@for (interval of dateIntervals; track interval.value) {<option [value]="interval.value">{{ interval.label }}</option>}</select></div>}
+            </app-analytical-hull-result-plot>
           }</div>
+          @if (displayMode === 'tables') {
           <details class="summary-table"><summary>Full summary table · coverage and limitations</summary><div class="table-wrap"><table class="table table-sm" data-testid="hull-results-summary"><caption class="sr-only">{{ group.label }} summary results</caption><thead><tr><th scope="col">Measure</th><th scope="col">Result</th><th scope="col">Unit / coverage</th><th scope="col">Status and limitations</th></tr></thead>
             <tbody>@for (entry of metrics; track entry[0]) { @if (summary.metrics[entry[0]]; as metric) {
               <tr><th scope="row">{{ entry[1] }}</th><td class="metric-value">{{ value(metric) }}</td><td>{{ metric.unit }}@if (metric.eligible !== undefined) {<br>{{ metric.assessed || 0 }}/{{ metric.eligible }} assessed}</td><td>{{ status(metric) }}@if (metric.reason) {<br>{{ metric.reason }}}</td></tr>
             } }</tbody></table></div></details>
+          }
         }
       </section>
     }

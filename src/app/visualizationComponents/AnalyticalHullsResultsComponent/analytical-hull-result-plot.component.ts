@@ -4,6 +4,7 @@ import { saveAs } from 'file-saver';
 import { HullResultPlot, HullResultRow, hullResultNumber } from '@app/contactTraceCommonServices/analytical-hulls-results.model';
 import type { HullResultsExportSource } from '@app/contactTraceCommonServices/analytical-hulls-export.model';
 import type { HullSelectionMode } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { hullPlotDisplayValue, hullPlotIsPercentage, hullPlotPercentageLabel } from '@app/contactTraceCommonServices/analytical-hulls-comparison.model';
 
 @Component({
   selector: 'app-analytical-hull-result-plot', standalone: true, imports: [CommonModule],
@@ -15,6 +16,13 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
   @Input() feedback = '';
   @Input() selectionMode: HullSelectionMode = 'replace';
   @Input() showTable = true;
+  @Input() showChart = true;
+  @Input() externalPaging = false;
+  @Input() fullChart = false;
+  @Input() chartPage?: number;
+  @Input() axisMaximum?: number;
+  @Input() axisMinimum?: number;
+  @Input() noteAfterChart = false;
   @Input() exporting = false;
   @Output() configure = new EventEmitter<string>();
   @Output() rowAction = new EventEmitter<HullResultRow>();
@@ -35,7 +43,7 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
   private scaleMaximum = 1;
   ngOnChanges(): void {
     const hadChartFocus = !!this.figure?.nativeElement.contains(document.activeElement);
-    const key = String(this.metadata.revision) + ':' + String(this.metadata.groupId) + ':' + String(this.metadata.page);
+    const key = String(this.metadata.revision) + ':' + String(this.metadata.groupId) + ':' + String(this.metadata.page) + ':' + String(this.metadata.dateInterval);
     if (key !== this.contextKey) { this.page = 0; this.activeBar = 0; this.contextKey = key; }
     this.page = Math.max(0, Math.min(this.page, this.lastPage));
     this.scaleMaximum = this.plot.rows.reduce((maximum, row) =>
@@ -55,15 +63,23 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
   private ensureActiveBar(): void {
     if (!this.canActivate(this.chartRows[this.activeBar])) this.activeBar = Math.max(0, this.chartRows.findIndex(row => this.canActivate(row)));
   }
-  get chartPaging(): boolean { return this.showTable && this.plot.kind !== 'table' && this.lastPage > 0; }
+  get showRange(): boolean { return !this.externalPaging && (this.showTable || this.showChart); }
+  get fullChartOnly(): boolean { return this.fullChart && this.showChart && !this.showTable; }
+  get chartPaging(): boolean { return this.showChart && !this.externalPaging && !this.fullChartOnly && this.plot.kind !== 'table' && this.lastPage > 0; }
+  get pageControls(): string {
+    return [this.showChart && this.plot.kind !== 'table' ? this.chartId : '',
+      this.showTable || this.plot.kind === 'table' ? this.tableId : ''].filter(Boolean).join(' ');
+  }
   get rowRange(): string {
+    const page = this.externalPaging && this.chartPage !== undefined ? this.chartPage : this.page;
     const noun = this.plot.kind === 'histogram' ? 'Intervals' : 'Rows';
-    return noun + ' ' + (this.plot.rows.length ? this.page * this.pageSize + 1 : 0) + '–'
-      + (this.page * this.pageSize + this.tableRows.length) + ' of ' + this.plot.rows.length;
+    if (this.fullChartOnly) return noun + ' 1–' + this.plot.rows.length + ' of ' + this.plot.rows.length + ' · Full range';
+    return noun + ' ' + (this.plot.rows.length ? page * this.pageSize + 1 : 0) + '–'
+      + (page * this.pageSize + this.tableRows.length) + ' of ' + this.plot.rows.length;
   }
   get pageLabel(): string { return 'Page ' + (this.page + 1) + ' of ' + (this.lastPage + 1); }
   get chartDescription(): string {
-    return [this.showTable ? this.rangeId : '', this.interactive || this.chartPaging ? this.keyboardHintId : ''].filter(Boolean).join(' ');
+    return [this.showRange ? this.rangeId : '', this.interactive || this.chartPaging ? this.keyboardHintId : ''].filter(Boolean).join(' ');
   }
   changePage(offset: number, focusChart = false): void {
     const next = Math.max(0, Math.min(this.lastPage, this.page + offset));
@@ -76,9 +92,9 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
     event.preventDefault(); event.stopPropagation();
     if (!event.repeat) this.changePage(event.key === 'PageUp' ? -1 : 1, true);
   }
-  get interactive(): boolean { return this.plot.kind !== 'table' && this.chartRows.some(row => this.canActivate(row)); }
+  get interactive(): boolean { return this.showChart && this.plot.kind !== 'table' && this.chartRows.some(row => this.canActivate(row)); }
   canActivate(row?: HullResultRow): boolean {
-    if (!row || !this.plot.action || row.value === null || !Number.isFinite(row.value)
+    if (!row || row.actionDisabled || !this.plot.action || row.value === null || !Number.isFinite(row.value)
       || row.status === 'unavailable' || row.status === 'not-assessed') return false;
     return this.plot.action === 'inspect' ? !!row.id : row.value > 0 && !!row.affectedIds?.length;
   }
@@ -124,24 +140,48 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
       : indices[(position + (event.key === 'ArrowLeft' || event.key === 'ArrowUp' ? -1 : 1) + indices.length) % indices.length];
     this.figure?.nativeElement.querySelector<SVGElement>('[data-plot-bar="' + this.activeBar + '"]')?.focus();
   }
-  get chartRows(): HullResultRow[] { return this.tableRows; }
+  get chartRows(): HullResultRow[] {
+    return this.fullChartOnly ? this.plot.rows : this.chartPage !== undefined
+      ? this.plot.rows.slice(this.chartPage * this.pageSize, (this.chartPage + 1) * this.pageSize) : this.tableRows;
+  }
   get labelStep(): number { return Math.max(1, Math.ceil(this.chartRows.length / 5)); }
-  get tableRows(): HullResultRow[] { return this.plot.rows.slice(this.page * this.pageSize, (this.page + 1) * this.pageSize); }
+  showAxisLabel(index: number): boolean {
+    const last = this.chartRows.length - 1;
+    return index === 0 || index === last || index % this.labelStep === 0 && last - index >= this.labelStep / 2;
+  }
+  get tableRows(): HullResultRow[] {
+    const page = this.externalPaging && this.chartPage !== undefined && this.plot.kind !== 'histogram' && this.plot.kind !== 'box' ? this.chartPage : this.page;
+    return this.plot.rows.slice(page * this.pageSize, (page + 1) * this.pageSize);
+  }
   get lastPage(): number { return Math.max(0, Math.ceil(this.plot.rows.length / this.pageSize) - 1); }
-  get maximum(): number { return this.plot.kind === 'percent' ? 100 : this.scaleMaximum; }
+  get percentages(): boolean { return hullPlotIsPercentage(this.plot); }
+  get maximum(): number { return this.percentages ? 100 : Math.max(this.scaleMaximum, this.axisMaximum || 1); }
+  get boxMinimum(): number { return this.axisMinimum ?? this.plot.rows[0]?.value ?? 0; }
+  get boxMaximum(): number { return this.axisMaximum ?? this.plot.rows[4]?.value ?? 0; }
+  boxX(index: number): number {
+    const value = this.plot.rows[index]?.value ?? this.boxMinimum;
+    if (this.boxMaximum === this.boxMinimum) return 335;
+    const scale = Math.max(Math.abs(this.boxMinimum), Math.abs(this.boxMaximum), 1);
+    return 60 + 550 * ((value / scale - this.boxMinimum / scale) / (this.boxMaximum / scale - this.boxMinimum / scale));
+  }
+  get boxDescription(): string { return this.plot.rows.map(row => row.label + ': ' + this.value(row)).join('; ') + '. ' + this.plot.note; }
   get ticks(): number[] { return [...new Set([0, Math.ceil(this.maximum / 2), this.maximum])]; }
-  get height(): number { return this.plot.kind === 'histogram' ? 250 : 45 + this.chartRows.length * 32; }
+  get height(): number { return this.plot.kind === 'box' ? 190 : this.plot.kind === 'histogram' ? 250 : 45 + this.chartRows.length * 32; }
   get step(): number { return 550 / Math.max(1, this.chartRows.length); }
+  get histogramBarWidth(): number { return Math.max(.5, this.step - Math.min(2, this.step * .1)); }
   width(row: HullResultRow): number {
-    const value = this.plot.kind === 'percent' ? row.total ? 100 * (row.value || 0) / row.total : 0 : row.value || 0;
+    const value = hullPlotDisplayValue(this.plot, row) || 0;
     return 365 * value / this.maximum;
   }
-  barHeight(row: HullResultRow): number { return 165 * (row.value || 0) / this.maximum; }
+  barHeight(row: HullResultRow): number { return 165 * (hullPlotDisplayValue(this.plot, row) || 0) / this.maximum; }
   label(row: HullResultRow): string { return row.label.length > 24 ? row.label.slice(0, 22) + '…' : row.label; }
   value(row: HullResultRow): string {
-    return row.value === null ? row.status === 'not-assessed' ? 'Not assessed' : 'Unavailable' : this.plot.kind === 'percent'
-      ? hullResultNumber(100 * row.value / row.total!) + '%' : hullResultNumber(row.value);
+    const value = hullPlotDisplayValue(this.plot, row);
+    return value === null ? row.status === 'not-assessed' ? 'Not assessed' : 'Unavailable'
+      : this.percentages ? hullPlotPercentageLabel(row) : hullResultNumber(value);
   }
+  percentage(row: HullResultRow): string { return hullPlotPercentageLabel(row); }
+  count(row: HullResultRow): string { return row.value === null ? 'Unavailable' : hullResultNumber(row.value); }
   tick(value: number): string { return hullResultNumber(value); }
   axisLabel(row: HullResultRow): string {
     return this.plot.id === 'distances' ? Number(row.lower!.toPrecision(4)).toLocaleString('en-US', { maximumSignificantDigits: 4 }) : row.label;
@@ -152,7 +192,7 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
   downloadSvg(): void {
     const svg = this.svgForExport();
     if (!svg) return;
-    saveAs(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }), 'analytical-hulls-' + this.plot.id + '.svg');
+    saveAs(new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml;charset=utf-8' }), 'analytical-groups-' + this.plot.id + '.svg');
   }
   svgForExport(): SVGSVGElement | undefined {
     const svg = this.figure?.nativeElement.cloneNode(true) as SVGSVGElement | undefined;
@@ -167,12 +207,14 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
     svg.querySelectorAll('[data-plot-hit], [data-plot-focus]').forEach(element => element.remove());
     const description = document.createElementNS('http://www.w3.org/2000/svg', 'desc');
     description.textContent = this.plot.title + '. ' + this.plot.note
-      + (this.showTable ? ' ' + this.rowRange + '. ' + this.pageLabel + '. Table CSV contains all ' + this.plot.rows.length + ' rows.' : '')
-      + '\n' + JSON.stringify({ ...this.metadata, ...(this.showTable ? { displayedRows: {
-        first: this.page * this.pageSize + 1, last: this.page * this.pageSize + this.tableRows.length,
-        total: this.plot.rows.length, page: this.page + 1 } } : {}) });
+      + (this.showRange ? ' ' + this.rowRange + '. ' + (this.fullChartOnly ? '' : this.pageLabel + '. ') + 'Table CSV contains all ' + this.plot.rows.length + ' rows.' : '')
+      + '\n' + JSON.stringify({ ...this.metadata, axisMaximum: this.maximum,
+        ...(this.chartPage !== undefined && !this.fullChartOnly ? { chartCategoryPage: this.chartPage + 1 } : {}), ...(this.showRange ? { displayedRows: {
+        first: this.fullChartOnly ? 1 : this.page * this.pageSize + 1,
+        last: this.fullChartOnly ? this.plot.rows.length : this.page * this.pageSize + this.tableRows.length,
+        total: this.plot.rows.length, ...(this.fullChartOnly ? {} : { page: this.page + 1 }) } } : {}) });
     svg.prepend(description);
-    const headerHeight = this.showTable ? 80 : 55;
+    const headerHeight = this.showRange ? 80 : 55;
     const content = document.createElementNS(svg.namespaceURI, 'g');
     while (svg.firstChild) content.appendChild(svg.firstChild);
     content.setAttribute('transform', 'translate(0 ' + headerHeight + ')'); svg.appendChild(content);
@@ -187,10 +229,10 @@ export class AnalyticalHullResultPlotComponent implements OnChanges, AfterViewCh
     scope.textContent = this.metadata.group ? String(this.metadata.group) + ' · ' + this.metadata.includedOriginalRecords + ' included original records'
       : this.metadata.totalGroups + ' groups · page ' + this.metadata.page;
     svg.appendChild(scope);
-    if (this.showTable) {
+    if (this.showRange) {
       const range = document.createElementNS(svg.namespaceURI, 'text');
       range.setAttribute('x', '10'); range.setAttribute('y', '64'); range.setAttribute('font-size', '14'); range.setAttribute('fill', '#45556c');
-      range.textContent = this.rowRange + ' · ' + this.pageLabel; svg.appendChild(range);
+      range.textContent = this.rowRange + (this.fullChartOnly ? '' : ' · ' + this.pageLabel); svg.appendChild(range);
     }
     return svg;
   }

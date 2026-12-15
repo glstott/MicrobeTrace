@@ -5,11 +5,11 @@ import type { HullExportFormat, HullExportRequest, HullExportScope } from './ana
 export type HullExportWorkerFactory = () => Worker;
 export const createHullExportWorker: HullExportWorkerFactory = () =>
   new Worker(new URL('./analytical-hulls-export.worker', import.meta.url), { type: 'module' });
-export const HULL_EXPORT_WORKER_FACTORY = new InjectionToken<HullExportWorkerFactory>('Analytical Hulls export worker', {
+export const HULL_EXPORT_WORKER_FACTORY = new InjectionToken<HullExportWorkerFactory>('Analytical Groups export worker', {
   providedIn: 'root', factory: () => createHullExportWorker,
 });
 export type HullExportDownload = (blob: Blob, filename: string) => void;
-export const HULL_EXPORT_DOWNLOAD = new InjectionToken<HullExportDownload>('Analytical Hulls export download', {
+export const HULL_EXPORT_DOWNLOAD = new InjectionToken<HullExportDownload>('Analytical Groups export download', {
   providedIn: 'root', factory: () => saveAs,
 });
 export type HullExportStatus = 'running' | 'completed' | 'cancelled' | 'interrupted' | 'failed';

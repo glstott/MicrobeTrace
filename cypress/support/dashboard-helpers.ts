@@ -553,6 +553,19 @@ export function loadDashboardSessionFixture(fixtureName: string): void {
     cy.window({ timeout: 60000 })
       .its('commonService.session.network.isFullyLoaded')
       .should('equal', true);
+
+    // Data can be ready before the saved dashboard has finished rebuilding its
+    // panes. Applying the fixture layout during that restore leaves stale pane
+    // and splitter references when the application's restore completes later.
+    cy.window({ timeout: 60000 }).should((win: unknown) => {
+      const app = getDashboardApp(win as DashboardWindow);
+      expect(app.commonService.pendingDashboardRestore, 'saved dashboard restore consumed').not.to.exist;
+      expect((app as any).applyingPendingDashboardRestore, 'saved dashboard restore completed').to.equal(false);
+      expect(
+        app.homepageTabs.map((tab) => normalizeViewName(tab.label)),
+        'saved dashboard tabs restored before applying the fixture layout',
+      ).to.include.members(loadedFixture.tabLabels);
+    });
   });
 
   cy.then(() => {
@@ -745,6 +758,16 @@ export function dragGoldenLayoutSplitter(index: number, deltaX: number, deltaY: 
     expect(splitters.length, 'matching Golden Layout splitters').to.be.greaterThan(index);
 
     const splitter = splitters[index] as HTMLElement;
+    const beforePane = splitter.previousElementSibling;
+    const afterPane = splitter.nextElementSibling;
+    const dimension = wantsVerticalSplitter ? 'width' : 'height';
+
+    expect(beforePane, 'pane before the Golden Layout splitter').to.exist;
+    expect(afterPane, 'pane after the Golden Layout splitter').to.exist;
+
+    const beforeSize = beforePane!.getBoundingClientRect()[dimension];
+    const afterSize = afterPane!.getBoundingClientRect()[dimension];
+    const direction = Math.sign(wantsVerticalSplitter ? deltaX : deltaY);
     const rect = splitter.getBoundingClientRect();
     const startX = rect.left + (rect.width / 2);
     const startY = rect.top + (rect.height / 2);
@@ -787,7 +810,22 @@ export function dragGoldenLayoutSplitter(index: number, deltaX: number, deltaY: 
     dispatchPointerEvent(win!.document, 'pointermove', endX, endY, 1);
     dispatchPointerEvent(win!.document, 'pointerup', endX, endY, 0);
 
-    cy.wait(50, { log: false });
+    // Golden Layout commits pane sizes on an animation frame after pointerup.
+    // Wait for that observable result so callers can safely capture geometry,
+    // even when a busy browser takes longer than one nominal frame to paint.
+    cy.get('.lm_splitter', { timeout: 15000 }).should(($currentSplitters) => {
+      expect(Array.from($currentSplitters), 'dragged splitter remains mounted').to.include(splitter);
+      expect(beforePane!.isConnected, 'pane before splitter remains mounted').to.equal(true);
+      expect(afterPane!.isConnected, 'pane after splitter remains mounted').to.equal(true);
+      expect(
+        (beforePane!.getBoundingClientRect()[dimension] - beforeSize) * direction,
+        'pane before splitter resized in the drag direction',
+      ).to.be.greaterThan(0);
+      expect(
+        (afterSize - afterPane!.getBoundingClientRect()[dimension]) * direction,
+        'pane after splitter resized in the opposite direction',
+      ).to.be.greaterThan(0);
+    });
   });
 }
 

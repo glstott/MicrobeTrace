@@ -20,19 +20,19 @@ export const hullField = (id: string, value: string) => {
 export const hullTask = (task: 'results' | 'groups' | 'cohorts' | 'configuration') => cy.get('body').then(body => {
   if (body.find(panel + ' details.action-menu[open]').length) cy.get(panel).trigger('keydown', { key: 'Escape', force: true });
   const button = body.find('#hull-task-' + task);
-  if (button.length && body.find('.lm_tab[title="Analytical Hulls"].lm_active').length) {
+  if (button.length && body.find('.lm_tab[title="Analytical Groups"].lm_active').length) {
     return button.attr('aria-selected') === 'true' ? cy.wrap(button) : cy.wrap(button).scrollIntoView().click();
   }
-  cy.get('[data-testid="app-view-menu-button"]').click();
-  cy.get('[data-testid="app-view-menu-analytical-hulls-results"]').click();
+  cy.get('[data-testid="app-analysis-menu-button"]').click();
+  cy.get('[data-testid="app-analysis-menu-analytical-groups"]').click();
   return cy.get('#hull-task-' + task).click();
 }).then(() => {
   cy.get('#hull-task-' + task).should('have.attr', 'aria-selected', 'true');
   return cy.get('#hull-view-' + task).should('be.visible');
 });
 export const openHullWorkspace = (task: 'results' | 'groups' | 'cohorts' | 'configuration' = 'groups') => {
-  cy.get('[data-testid="app-view-menu-button"]').click();
-  cy.get('[data-testid="app-view-menu-analytical-hulls-results"]').click();
+  cy.get('[data-testid="app-analysis-menu-button"]').click();
+  cy.get('[data-testid="app-analysis-menu-analytical-groups"]').click();
   cy.get(panel).should('be.visible');
   return hullTask(task);
 };
@@ -43,7 +43,7 @@ export const leaveHullWorkspace = () => cy.get('.lm_tab').then(tabs => {
 
 export const waitForHullNetwork = () => cy.get('.lm_tab[title="2D Network"]', { timeout: 60000 })
   .then(() => cy.get('.lm_tab').then(tabs => {
-    const returnToWorkspace = tabs.filter('[title="Analytical Hulls"].lm_active').length > 0;
+    const returnToWorkspace = tabs.filter('[title="Analytical Groups"].lm_active').length > 0;
     if (!tabs.filter('[title="2D Network"]').hasClass('lm_active')) cy.get('.lm_tab[title="2D Network"] .lm_title').click();
     cy.window().should((win: any) => {
       const view = win.commonService.visuals.twoD;
@@ -51,7 +51,7 @@ export const waitForHullNetwork = () => cy.get('.lm_tab[title="2D Network"]', { 
       expect(view.rerenderOnActive, 'deferred render applied').to.equal(false);
       expect(win.commonService.session.network.rendering, 'render complete').to.equal(false);
     });
-    if (returnToWorkspace) cy.get('.lm_tab[title="Analytical Hulls"] .lm_title').click();
+    if (returnToWorkspace) cy.get('.lm_tab[title="Analytical Groups"] .lm_title').click();
   }));
 export const hullResults = () => hullTask('results');
 
@@ -110,7 +110,7 @@ export const hullAction = (action: string | RegExp) => {
 };
 
 export const hullExport = (format: 'JSON' | 'CSV' | 'member CSV', scope: 'group' | 'all groups' | 'comparison' = 'group') => {
-  prepareDownload(format === 'member CSV' ? 'analytical-hull-members.csv' : 'analytical-hulls.' + format.toLowerCase());
+  prepareDownload(format === 'member CSV' ? 'analytical-group-members.csv' : 'analytical-groups.' + format.toLowerCase());
   if (scope === 'comparison') hullComparison(); else hullGroups();
   const selector = scope === 'group' ? '[data-testid="hull-details"]' : scope === 'comparison' ? '[aria-label="Group comparison"]' : '#hull-view-groups';
   cy.get(selector).contains('summary', 'Export ' + scope).then(summary => {

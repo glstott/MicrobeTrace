@@ -1,0 +1,13 @@
+:host { display: block; } .controls { display: flex; flex-wrap: wrap; align-items: end; gap: .75rem; margin: .75rem 0; }
+label { max-width: 100%; } select { max-width: 25rem; } .scope { font-size: .85rem; color: #46576b; }
+.table-wrap { overflow: auto; max-width: 100%; margin: .75rem 0; } th, td { vertical-align: middle; overflow-wrap: anywhere; }
+.plots { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1rem; }
+.matrix td { padding: 2px; } .matrix button { border: 1px solid #8799ab; min-width: 3rem; width: 100%; padding: .5rem; color: #10212f; font-weight: bold; }
+.matrix th { min-width: 5rem; max-width: 11rem; } button:focus-visible { outline: 3px solid #003f78; outline-offset: 2px; }
+.combinations td { text-align: center; font-size: 1.1rem; } .combinations td:last-child { min-width: 17rem; }
+.combination-bar { position: relative; width: 100%; min-height: 2rem; border: 1px solid #789; background: white; text-align: left; }
+.combination-bar span { position: absolute; left: 0; top: 0; bottom: 0; background: #b6dcec; } .combination-bar strong { position: relative; padding: .2rem; color: #10212f; }
+details { margin: .75rem 0; } summary { cursor: pointer; }
+.difference-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .75rem; margin: .75rem 0; }
+.difference-cards section { padding: .75rem; border: 1px solid #d9e2ec; border-radius: .25rem; }
+.difference-cards h4 { font-size: 1rem; } .difference-cards strong { color: #123f63; }

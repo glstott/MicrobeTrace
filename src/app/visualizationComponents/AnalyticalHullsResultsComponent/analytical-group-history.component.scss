@@ -1,0 +1,15 @@
+:host { display: block; } .controls { display: flex; flex-wrap: wrap; gap: .75rem; align-items: end; margin: .75rem 0; }
+label { display: block; max-width: 100%; } select { max-width: 28rem; } .scope { color: #46576b; font-size: .85rem; }
+.plots, .snapshot-pickers { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 1rem; }
+.summary-cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 230px), 1fr)); gap: .75rem; }
+.summary-cards section, fieldset { border: 1px solid #d9e2ec; border-radius: .25rem; padding: .75rem; min-width: 0; }
+legend, h3, h4 { font-size: 1.05rem; } .table-wrap { overflow: auto; max-width: 100%; } td, p, details { white-space: pre-wrap; overflow-wrap: anywhere; }
+button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 3px solid #003f78; outline-offset: 2px; }
+.history-status { margin: .5rem 0; }
+.coverage-details { margin: .5rem 0; font-size: .85rem; color: var(--p-text-muted-color, #46576b); }
+summary { cursor: pointer; }
+.coverage-details p, .coverage-details ul { margin: .5rem 0; }
+.summary-cards, .table-wrap { margin-top: .5rem; }
+.summary-cards p { margin: .35rem 0; }
+.unavailable-summaries { border-top: 1px solid var(--p-content-border-color, #d9e2ec); padding-top: .75rem; margin-top: 1rem; }
+.unavailable-summaries > summary { font-weight: 600; font-size: .875rem; }

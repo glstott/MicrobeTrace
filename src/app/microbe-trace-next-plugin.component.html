@@ -52,7 +52,7 @@
       </div>
       <div class="menu-items">
         <button class="navbar-item" data-testid="app-file-menu-button" mat-button [matMenuTriggerFor]="fileMenu"><i class="far nav-icon flaticon-file-1"></i>File<span class="dropdown-symbol">&#9660;</span></button>
-        <mat-menu #fileMenu="matMenu" overlapTrigger="false">
+        <mat-menu #fileMenu="matMenu" class="app-file-menu" overlapTrigger="false">
           <!-- <button mat-menu-item (click)="FileClick('Stash Session')">Stash</button> -->
           <!-- <button mat-menu-item (click)="FileClick('Recall Session')">Recall</button> -->
           <button mat-menu-item (click)="FileClick('Save Session')">Save</button>
@@ -70,7 +70,6 @@
           <button data-testid="app-view-menu-2d-network" mat-menu-item (click)="Viewclick('2D Network')">2D Network</button>
           <button data-testid="app-view-menu-aggregate" mat-menu-item (click)="Viewclick('Aggregate')">Aggregate</button>
           <button data-testid="app-view-menu-alignment" mat-menu-item (click)="Viewclick('Alignment View')">Alignment View</button>
-          <button data-testid="app-view-menu-analytical-hulls-results" mat-menu-item (click)="Viewclick('Analytical Hulls')">Analytical Hulls</button>
           <button data-testid="app-view-menu-bubble" mat-menu-item (click)="Viewclick('Bubble')">Bubble</button>
           <button data-testid="app-view-menu-crosstab" mat-menu-item (click)="Viewclick('Crosstab')">CrossTab</button>
           <button data-testid="app-view-menu-epi-curve" mat-menu-item (click)="Viewclick('Epi Curve')">Epi Curve</button>
@@ -88,6 +87,10 @@
         <mat-menu #windowMenu="matMenu" overlapTrigger="false">
           <button mat-menu-item (click)="WindowClick('Reload Screen')">Reload</button>
           <button mat-menu-item (click)="WindowClick('Fullscreen')">Fullscreen</button>
+        </mat-menu>
+        <button class="navbar-item" data-testid="app-analysis-menu-button" mat-button [matMenuTriggerFor]="analysisMenu"><i class="pi pi-chart-bar nav-icon" aria-hidden="true"></i>Analysis<span class="dropdown-symbol">&#9660;</span></button>
+        <mat-menu #analysisMenu="matMenu" overlapTrigger="false">
+          <button data-testid="app-analysis-menu-analytical-groups" mat-menu-item (click)="Viewclick('Analytical Groups')">Analytical Groups</button>
         </mat-menu>
         <button class="navbar-item" mat-button [matMenuTriggerFor]="helpMenu" [attr.aria-describedby]="showUpdatesNotification ? 'updates-available-description' : null">
           <i class="far nav-icon flaticon-questions-circular-button"></i>
@@ -1476,7 +1479,9 @@
   </div><!-- /.modal-dialog -->
 </p-dialog><!-- /.modal -->
 
-<p-dialog id="analytical-draft-warning" header="Unsaved Analytical Hulls changes" [visible]="!!analyticalDrafts.pending"
+<app-analytical-group-chooser></app-analytical-group-chooser>
+
+<p-dialog id="analytical-draft-warning" header="Unsaved Analytical Groups changes" [visible]="!!analyticalDrafts.pending"
   (visibleChange)="!$event && analyticalDrafts.decide('cancel')" [modal]="true" [baseZIndex]="4000"
   [style]="{ width: '480px', maxWidth: '90vw' }">
   <p>You have {{ analyticalDrafts.description }}.</p>

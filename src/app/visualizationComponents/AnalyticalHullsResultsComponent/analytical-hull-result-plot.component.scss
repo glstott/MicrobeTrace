@@ -13,7 +13,18 @@ svg:focus-visible, .page-range:focus-visible, h3:focus-visible { outline: 2px so
 .plot-row:focus-visible .bar-focus { stroke: var(--p-primary-color, #007baf); stroke-width: 3; }
 .plot-action-hint { margin-bottom: .25rem; }
 summary { cursor: pointer; font-size: .875rem; font-weight: 600; margin: .75rem 0; }
+.coverage-details { margin: .65rem 0; }
+.coverage-details > summary { color: var(--p-text-muted-color, #61718b); font-weight: 500; margin: 0; }
+.row-details > summary { font-size: inherit; font-weight: 400; margin: 0; }
+summary:focus-visible { outline: 2px solid var(--p-primary-color, #007baf); outline-offset: 2px; }
 .table-wrap { overflow-x: auto; }
+.findings { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: .75rem; margin: .75rem 0; }
+.finding { border: 1px solid var(--p-content-border-color, #dce3eb); border-radius: var(--p-border-radius-sm, 4px); padding: .75rem; }
+.finding dt { font-size: .875rem; }
+.finding dd { margin: .5rem 0 0; }
+.finding strong { font-size: 1.25rem; }
+.finding p { font-size: .875rem; margin: .25rem 0; overflow-wrap: anywhere; }
+.finding .btn { padding: 0; }
 table { margin-bottom: .5rem; font-size: .875rem; }
 th, td { vertical-align: top; overflow-wrap: anywhere; min-width: 65px; }
 th:first-child { min-width: 100px; }

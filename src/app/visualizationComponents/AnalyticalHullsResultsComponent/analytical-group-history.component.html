@@ -1,0 +1,59 @@
+<section data-testid="hull-history-comparisons" aria-label="Growth and historical comparisons">
+  <p class="scope history-status" role="status">{{ selectedCount }} original records selected across views.</p>
+  @if (message) {<p role="status">{{ message }}</p>}
+  @if (error) {<p role="alert">{{ error }}</p>}
+  @if (analysis === 'trends') {
+    <div class="controls">
+      <label>Growth period<select class="form-control form-control-sm" [(ngModel)]="settings.period" (ngModelChange)="change()"><option value="week">Weekly</option><option value="month">Monthly</option></select></label>
+      <label>Period alignment<select class="form-control form-control-sm" [(ngModel)]="settings.alignment" (ngModelChange)="change()"><option value="calendar">UTC calendar</option><option value="relative">From each group's first observation</option></select></label>
+      <label>Number of periods<input class="form-control form-control-sm" type="number" min="2" max="60" step="1" [(ngModel)]="settings.periods" (change)="change()"></label>
+    </div>
+    <p class="scope">{{ hulls.state.config.dateField || 'Date field not configured' }} · {{ hulls.state.config.unit }} · Reference: {{ hulls.state.config.referenceDate || 'Not configured' }}</p>
+    <details class="coverage-details"><summary>Coverage and limitations</summary><p class="scope">Historical analyses use all chosen comparison groups, independently of overview search and paging. Uses the applied counting unit, date field and growth reference date from Configuration. Scales and displayed period pages are shared across groups. Partial periods are marked; future periods are unavailable.</p></details>
+    @if (!series.length) {<p role="status">Choose groups in Groups to compare their growth.</p>}
+    <div class="plots">@for (entry of visibleSeries; track entry.id) {
+      <section><h3>{{ entry.label }}</h3><app-analytical-hull-result-plot [plot]="entry.plot" [metadata]="entry.metadata" [showChart]="displayMode === 'visualizations'" [showTable]="displayMode === 'tables'" [externalPaging]="true" [chartPage]="periodPage" [axisMaximum]="axisMaximum" [selectionMode]="selectionMode" [exporting]="exporting" (rowAction)="select($event)" (tableExport)="tableExport.emit($event)"></app-analytical-hull-result-plot></section>
+    }</div>
+    @if (lastPeriodPage) {<nav class="controls" aria-label="Growth period pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!periodPage" (click)="periodPage = periodPage - 1">Previous periods</button><span>Period page {{ periodPage + 1 }} of {{ lastPeriodPage + 1 }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="periodPage >= lastPeriodPage" (click)="periodPage = periodPage + 1">Next periods</button></nav>}
+    @if (lastGroupPage) {<nav class="controls" aria-label="Growth group pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!groupPage" (click)="groupPage = groupPage - 1">Previous growth groups</button><span>Group page {{ groupPage + 1 }} of {{ lastGroupPage + 1 }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="groupPage >= lastGroupPage" (click)="groupPage = groupPage + 1">Next growth groups</button></nav>}
+  } @else {
+    <h3>Save analytical snapshots</h3>
+    <p class="scope">Save the session to keep snapshots. Limit: 100 groups and 10 MB per snapshot.</p>
+    <details class="coverage-details"><summary>Snapshot coverage and limitations</summary><p class="scope">Historical analyses use all chosen comparison groups, independently of overview search and paging. Captures the chosen groups' loaded, included and unresolved memberships; frozen summaries; filters and configuration; and included records' configured date, location, identity and missingness values plus the additional field chosen above. Only the fields listed with each snapshot are copied. Distance links are represented by their frozen summaries and provenance. Export each snapshot JSON for backup or transfer. Existing ID-only baselines cannot reconstruct this history.</p></details>
+    <div class="controls"><label>Snapshot name<input class="form-control form-control-sm" [(ngModel)]="snapshotName" [disabled]="busy" maxlength="200"></label><button type="button" class="btn btn-primary btn-sm" [disabled]="busy || exporting || !snapshotName.trim()" (click)="capture()">{{ busy ? 'Working…' : 'Save comparison snapshot' }}</button><button type="button" class="btn btn-light btn-sm" [hidden]="!canCancelCapture" (click)="cancelCapture()">Cancel capture</button>
+      <label>Import snapshot JSON<input type="file" accept=".json,application/json" [disabled]="busy || exporting" (change)="importFile($event)"></label></div>
+    <app-analytical-snapshot-library [disabled]="busy || exporting"></app-analytical-snapshot-library>
+    <div class="snapshot-pickers">
+      <fieldset><legend>Before</legend><label>Before snapshot<select class="form-control form-control-sm" [(ngModel)]="settings.beforeSnapshotId" (ngModelChange)="chooseSnapshot('before')"><option value="">Choose a snapshot</option>@if (settings.beforeSnapshotId && !before) {<option [value]="settings.beforeSnapshotId">Unavailable saved snapshot</option>}@for (snapshot of snapshots; track snapshot.id) {<option [value]="snapshot.id">{{ snapshot.name }} · {{ snapshot.capturedAt }}</option>}</select></label>
+        <label>Before group<select class="form-control form-control-sm" [(ngModel)]="settings.beforeGroupId" (ngModelChange)="change()"><option value="">Choose a group</option>@if (missingBeforeGroup) {<option [value]="settings.beforeGroupId">Unavailable saved group</option>}@for (entry of beforeGroups; track entry.group.id) {<option [value]="entry.group.id">{{ entry.group.label }}</option>}</select></label><button type="button" class="btn btn-link btn-sm" [disabled]="!before || busy || exporting" (click)="download(before)">Before snapshot JSON</button>
+        @if (before) {<details class="coverage-details"><summary>{{ before.records.length }} historical included records · {{ before.context.fields.length }} captured fields</summary><p class="scope">Captured fields: {{ before.context.fields.join(', ') || 'none' }}</p></details>}
+      </fieldset>
+      <fieldset><legend>After</legend><label>After snapshot<select class="form-control form-control-sm" [(ngModel)]="settings.afterSnapshotId" (ngModelChange)="chooseSnapshot('after')"><option value="">Choose a snapshot</option>@if (settings.afterSnapshotId && !after) {<option [value]="settings.afterSnapshotId">Unavailable saved snapshot</option>}@for (snapshot of snapshots; track snapshot.id) {<option [value]="snapshot.id">{{ snapshot.name }} · {{ snapshot.capturedAt }}</option>}</select></label>
+        <label>After group<select class="form-control form-control-sm" [(ngModel)]="settings.afterGroupId" (ngModelChange)="change()"><option value="">Choose a group</option>@if (missingAfterGroup) {<option [value]="settings.afterGroupId">Unavailable saved group</option>}@for (entry of afterGroups; track entry.group.id) {<option [value]="entry.group.id">{{ entry.group.label }}</option>}</select></label><button type="button" class="btn btn-link btn-sm" [disabled]="!after || busy || exporting" (click)="download(after)">After snapshot JSON</button>
+        @if (after) {<details class="coverage-details"><summary>{{ after.records.length }} historical included records · {{ after.context.fields.length }} captured fields</summary><p class="scope">Captured fields: {{ after.context.fields.join(', ') || 'none' }}</p></details>}
+      </fieldset>
+    </div>
+    <label>Compare captured field<select class="form-control form-control-sm" [ngModel]="metadataField" (ngModelChange)="chooseHistoricalField($event)"><option value="">No additional field comparison</option>@if (metadataField && !capturedFields.includes(metadataField)) {<option [value]="metadataField">{{ metadataField }} (not captured)</option>}@for (field of capturedFields; track field) {<option [value]="field">{{ field }}</option>}</select></label>
+    <details class="coverage-details"><summary>Field comparison coverage and limitations</summary><p class="scope">Additional field comparisons use captured values and automatically interpret numbers or categories across both saved groups. Choose an available field above before making a new capture.</p></details>
+    @if (before && after && before.context.datasetId !== after.context.datasetId) {<label><input type="checkbox" [(ngModel)]="allowForeign" (ngModelChange)="change(false)"> Original IDs identify the same records across these datasets</label>}
+    @if (difference; as result) {
+      @if (!result.available) {<p role="status">{{ result.reason }}</p>} @else {
+        @for (warning of result.warnings; track warning) {<p class="scope" role="status">{{ warning }}</p>}
+        <app-analytical-hull-result-plot [plot]="result.membership" [metadata]="metadata" [showChart]="displayMode === 'visualizations'" [showTable]="displayMode === 'tables'" [selectionMode]="selectionMode" [exporting]="exporting" (rowAction)="select($event)" (tableExport)="tableExport.emit($event)"></app-analytical-hull-result-plot>
+        <p class="scope">Historical counts are frozen. Selection uses currently loaded and included originals only.</p>
+        <details class="coverage-details"><summary>Record selection availability</summary><ul>@for (row of result.membership.rows; track row.id) {<li>{{ row.label }}: {{ row.value }} historical; {{ selectable(row).length }} currently selectable.</li>}</ul></details>
+        <h3>Frozen summary changes</h3><button type="button" class="btn btn-light btn-sm" [disabled]="exporting" (click)="csvSummary()">Summary changes CSV</button>
+        <ng-container *ngTemplateOutlet="summaryResults; context: {$implicit: availableSummaries, unavailable: false}"></ng-container>
+        @if (unavailableSummaries.length) {
+          <details class="unavailable-summaries" data-testid="hull-unavailable-summaries"><summary>Unavailable summaries ({{ unavailableSummaries.length }})</summary>
+            <ng-container *ngTemplateOutlet="summaryResults; context: {$implicit: unavailableSummaries, unavailable: true}"></ng-container>
+          </details>
+        }
+      }
+    }
+  }
+  <ng-template #summaryResults let-rows let-unavailable="unavailable">
+    @if (displayMode === 'tables') {<div class="table-wrap"><table class="table table-sm" [attr.aria-label]="unavailable ? 'Unavailable historical summaries' : 'Historical summary changes'"><thead><tr><th scope="col">Measure</th><th scope="col">Before</th><th scope="col">After</th><th scope="col">Difference (after − before)</th><th scope="col">Unit and coverage</th></tr></thead><tbody>@for (row of rows; track row.id) {<tr><th scope="row">{{ row.label }}</th><td>{{ row.before }}</td><td>{{ row.after }}</td><td>{{ number(row.difference) }}</td><td>{{ row.unit }}<details><summary>Coverage and limitations</summary>{{ row.detail }}</details></td></tr>}</tbody></table></div>}
+    @else {<div class="summary-cards">@for (row of rows; track row.id) {<section><h4>{{ row.label }}</h4><p>Before: {{ row.before }}<br>After: {{ row.after }}</p><strong>Numerical difference: {{ number(row.difference) }}</strong><p>{{ row.unit }}</p><details><summary>Coverage and limitations</summary>{{ row.detail }}</details></section>}</div>}
+  </ng-template>
+</section>

@@ -1,0 +1,40 @@
+<section #root aria-label="Saved snapshot management" data-testid="hull-snapshot-library">
+  @if (deleted) {
+    <div class="undo-status">
+      <p role="status">Deleted “{{ deleted.name }}”. Undo lasts until the next deletion or a session reload.</p>
+      <div class="actions"><button #undoButton type="button" class="btn btn-light btn-sm" [disabled]="disabled" (click)="undo()">Undo deletion</button><button type="button" class="btn btn-link btn-sm" [disabled]="disabled" (click)="download(deleted)">Deleted snapshot JSON</button></div>
+    </div>
+  }
+  <details class="library">
+    <summary #librarySummary>Saved snapshots ({{ entries.length }})</summary>
+    @if (usage; as usage) {
+      <div class="storage" [class.over-limit]="usage.overLimit">
+        <p>{{ usage.count }} / {{ usage.maxSnapshots }} snapshots · {{ size(usage.bytes) }} / {{ size(usage.maxBytes) }}</p>
+        <meter min="0" [max]="usage.maxBytes" [value]="usage.bytes" aria-label="Saved snapshot storage" [attr.aria-valuetext]="size(usage.bytes) + ' of ' + size(usage.maxBytes)"></meter>
+        <p class="muted">Based on uncompressed snapshot data in this session. Snapshot JSON sizes include the download envelope.</p>
+        @if (usage.overLimit) {<p role="status">This existing history exceeds the current limit. It has been preserved. Export and delete entries before adding more.</p>}
+      </div>
+    }
+    @if (readError) {<p role="alert">{{ readError }}</p>} @else {
+      <label>Find saved snapshots<input #searchInput type="search" class="form-control form-control-sm" [(ngModel)]="search" (ngModelChange)="filter(true)" placeholder="Name, ID, capture date or group"></label>
+      @if (editing; as snapshot) {
+        <form class="rename-form" aria-label="Rename saved snapshot" (ngSubmit)="saveName()">
+          <p>Rename “{{ snapshot.name }}”</p><label>New snapshot name<input #renameInput class="form-control form-control-sm" name="snapshotName" [(ngModel)]="newName" [maxlength]="nameLimit" [disabled]="disabled"></label>
+          <div class="actions"><button type="submit" class="btn btn-primary btn-sm" [disabled]="disabled || !newName.trim()">Save name</button><button type="button" class="btn btn-light btn-sm" [disabled]="disabled" (click)="cancelRename()">Cancel rename</button></div>
+        </form>
+      }
+      <p class="muted" role="status">Snapshots {{ range }} · Newest first</p>
+      <ul class="snapshots">@for (entry of rows; track entry.snapshot.id) {
+        <li class="snapshot" [attr.data-snapshot-id]="entry.snapshot.id">
+          <div class="identity"><h4>{{ entry.snapshot.name }}</h4><time [attr.datetime]="entry.snapshot.capturedAt">{{ entry.snapshot.capturedAt | date:'yyyy-MM-dd HH:mm:ss':'UTC' }} UTC</time><small [title]="entry.snapshot.id">ID: {{ entry.snapshot.id.slice(-12) }}</small></div>
+          <dl class="stats"><div><dt>Groups</dt><dd>{{ entry.snapshot.groups.length }}</dd></div><div><dt>Captured records</dt><dd>{{ entry.snapshot.records.length }}</dd></div><div><dt>Snapshot JSON</dt><dd>{{ size(entry.bytes) }}</dd></div></dl>
+          <div class="actions"><button type="button" class="btn btn-light btn-sm" data-action="rename" [disabled]="disabled" [attr.aria-label]="'Rename snapshot ' + entry.snapshot.name" (click)="startRename(entry.snapshot)">Rename</button><button type="button" class="btn btn-light btn-sm" [disabled]="disabled" [attr.aria-label]="'Delete snapshot ' + entry.snapshot.name" (click)="remove(entry.snapshot)">Delete</button><button type="button" class="btn btn-link btn-sm" [disabled]="disabled" [attr.aria-label]="'Download snapshot ' + entry.snapshot.name + ' JSON'" (click)="download(entry.snapshot)">JSON</button></div>
+        </li>
+      }</ul>
+      @if (!entries.length) {<p>No saved snapshots. Use Snapshot name and Save comparison snapshot above to create one.</p>} @else if (!filtered.length) {<p>No snapshots match this search.</p>}
+      @if (lastPage) {<nav class="actions" aria-label="Saved snapshot pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!page" (click)="page = page - 1">Previous snapshots</button><span>Page {{ page + 1 }} of {{ lastPage + 1 }}</span><button type="button" class="btn btn-light btn-sm" [disabled]="page >= lastPage" (click)="page = page + 1">Next snapshots</button></nav>}
+    }
+  </details>
+  @if (message) {<p role="status" class="message">{{ message }}</p>}
+  @if (error) {<p role="alert" class="error">{{ error }}</p>}
+</section>

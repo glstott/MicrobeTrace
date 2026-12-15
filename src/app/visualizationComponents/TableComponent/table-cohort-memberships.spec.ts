@@ -18,17 +18,32 @@ describe('Table cohort membership integration', () => {
     table.createTable('node');
   });
   afterEach(() => table.ngOnDestroy());
+  it('shows restored records when a previously empty view rebuilds before another load notification', () => {
+    const restoredNodes = common.session.data.nodes;
+    common.getVisibleNodes = () => common.session.data.nodes;
+    common.session.data.nodes = [];
+    table.IsDataAvailable = false;
+    table.createTable('node');
+    expect(table.IsDataAvailable).toBeFalse();
+    expect(table.SelectedTableData.data).toEqual([]);
+
+    common.session.data.nodes = restoredNodes;
+    table.createTable('node');
+    expect(table.IsDataAvailable).toBeTrue();
+    expect(table.SelectedTableData.data.length).toBe(1);
+    expect(table.SelectedTableData.data[0].Cohorts).toBe('imported value');
+  });
   it('offers membership as an optional column without replacing imported fields, and exports all labels', () => {
     expect(table.SelectedTableData.tableColumns.some(column => column.derived)).toBeFalse();
     const derived = table.SelectedTableData.availableColumns.find(column => column.value.derived).value;
-    expect(derived.header).toBe('Cohorts (Analytical Hulls)');
+    expect(derived.header).toBe('Cohorts (Analytical Groups)');
     expect(derived.field).not.toBe('__analytical_cohorts');
     const row = table.SelectedTableData.data[0];
     expect(row.Cohorts).toBe('imported value'); expect(row.__analytical_cohorts).toBe('original');
     expect(table.cohortsForRow(row).map(cohort => cohort.label)).toEqual(['First', 'Overlapping']);
     table.SelectedTableData.tableColumns.push(derived);
     table.dataTable = { value: [row] } as any;
-    expect((table as any).buildExportRows()[0]['Cohorts (Analytical Hulls)']).toBe('First\nOverlapping');
+    expect((table as any).buildExportRows()[0]['Cohorts (Analytical Groups)']).toBe('First\nOverlapping');
     expect(common.session.data.nodes[0][derived.field]).toBeUndefined();
     expect(common.session.data.nodeFields).not.toContain(derived.field);
   });

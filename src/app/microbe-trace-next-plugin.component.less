@@ -1566,6 +1566,13 @@ label.disabled {
   z-index: 1400;
 }
 
+// CDK's native popover can outlive a closing menu. Release its input-catching
+// backdrop immediately so newly opened File dialogs remain interactive.
+.cdk-overlay-popover:has(.app-file-menu.mat-menu-panel-exit-animation),
+.cdk-overlay-popover:has(.app-file-menu.mat-menu-panel-exit-animation) > .cdk-overlay-backdrop {
+  pointer-events: none;
+}
+
 #analytical-draft-warning {
   z-index: 15000;
 }

@@ -7,6 +7,7 @@ This folder contains project documentation, test planning notes, QA trackers, pr
 - `testing/`: Cypress architecture, test runner notes, app-wide bug log, and view-specific checklist/tracker/bug-log folders.
 - `performance/`: performance baseline plans, dataset strategy, before/after comparisons, and performance case studies.
 - `product/`: product planning CSVs and feature plans.
+- `wiki/`: draft user guides for the parent repository's GitHub wiki.
 - `integrations/`: external integration documentation.
 - `manuals/`: user-facing manual PDFs and Word documents.
 - `onboarding/`: onboarding artifacts and static reference pages.

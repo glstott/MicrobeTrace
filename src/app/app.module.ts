@@ -50,6 +50,8 @@ import { FilesComponent } from './filesComponent/files-plugin.component';
 import { PhylogeneticComponent } from './visualizationComponents/PhylogeneticComponent/phylogenetic-plugin.component';
 import { TimelineComponent } from './visualizationComponents/TimelineComponent/timeline-component.component';
 import { TwoDComponent } from './visualizationComponents/TwoDComponent/twoD-plugin.component';
+import { AnalyticalGroupAppearanceComponent } from './visualizationComponents/shared/analytical-group-appearance.component';
+import { AnalyticalGroupChooserComponent } from './visualizationComponents/shared/analytical-group-chooser.component';
 import { AnalyticalSelectionContextMenuComponent } from './visualizationComponents/TwoDComponent/analytical-selection-context-menu.component';
 import { CohortMembershipsComponent } from './visualizationComponents/TwoDComponent/cohort-memberships.component';
 import { CohortSharedFilterComponent, CohortViewScopeComponent } from './visualizationComponents/shared/cohort-view-controls.component';
@@ -146,6 +148,8 @@ export class TestedComponent {
         SelectButtonModule
     ],
     bootstrap: [AppComponent], imports: [BrowserModule,
+        AnalyticalGroupAppearanceComponent,
+        AnalyticalGroupChooserComponent,
         AnalyticalSelectionContextMenuComponent,
         CohortMembershipsComponent,
         CohortViewScopeComponent,

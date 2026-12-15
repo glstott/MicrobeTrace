@@ -1,9 +1,9 @@
 @if (hulls.state) {
-<section #workspace class="analytical-groups-panel" aria-label="Analytical Hulls" data-testid="hull-inspector" (click)="closeActionMenus($event)" (keydown.escape)="closeActionMenus($event)">
+<section #workspace class="analytical-groups-panel" aria-label="Analytical Groups" data-testid="hull-inspector" (click)="closeActionMenus($event)" (keydown.escape)="closeActionMenus($event)">
   <header #workspaceHeader class="workspace-header">
-    <h2 class="sr-only">Analytical Hulls</h2>
+    <h2 class="sr-only">Analytical Groups</h2>
     <div class="workspace-toolbar">
-      <div class="workspace-tools" role="group" aria-label="Analytical Hulls controls">
+      <div class="workspace-tools" role="group" aria-label="Analytical Groups controls">
         <button type="button" class="btn btn-sm btn-clean btn-icon btn-icon-md" title="Analysis settings" aria-label="Analysis settings" (click)="configureSection('identity')"><i class="flaticon-settings primary" aria-hidden="true"></i></button>
         <ng-content select="[hullToolbarActions]"></ng-content>
       </div>
@@ -13,9 +13,9 @@
 
       </section>
     }
-      <app-analytical-help label="Analytical Hulls" text="Configuration, cohorts, summaries and selection are shared across views and retained when this view closes. Plots and tables use the applied configuration and current analytical filters. Collapse, layout locks and focus affect 2D Network. Hull boundaries show membership, not geographic extent, transmission direction or epidemiological relatedness."></app-analytical-help>
+      <app-analytical-help label="Analytical Groups" text="Configuration, cohorts, summaries and selection are shared across views and retained when this view closes. Plots and tables use the applied configuration and current analytical filters. Collapse, layout locks and focus affect 2D Network. Hull boundaries show membership, not geographic extent, transmission direction or epidemiological relatedness."></app-analytical-help>
     </div>
-    <div class="task-tabs nav nav-tabs" role="tablist" aria-label="Analytical Hulls tasks">
+    <div class="task-tabs nav nav-tabs" role="tablist" aria-label="Analytical Groups tasks">
       @for (task of tasks; track task[0]; let index = $index) {
         <button type="button" role="tab" class="nav-link" [class.active]="activeTask === task[0]" [id]="'hull-task-' + task[0]" [attr.aria-label]="task[1]" [attr.aria-controls]="'hull-view-' + task[0]" [attr.aria-selected]="activeTask === task[0]" [attr.aria-describedby]="task[0] === 'configuration' && configurationDirty ? 'hull-config-task-status' : task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.hasNewCohort) ? 'hull-cohort-task-status' : null" [attr.tabindex]="activeTask === task[0] ? 0 : -1" (click)="setTask(task[0])" (keydown)="onTaskKeydown($event, index)">{{ task[1] }}@if (task[0] === 'configuration' && configurationDirty) { <span aria-hidden="true"> •</span> }@if (task[0] === 'cohorts' && (hulls.cohortDrafts.size || hulls.drafts.hasNewCohort)) { <span aria-hidden="true"> •</span> }</button>
       }
@@ -54,7 +54,7 @@
   @if (hulls.state.recovery?.length) {
     <section class="alert alert-warning" role="status" aria-label="Saved settings recovery" data-testid="hull-recovery">
       <h3>Saved settings need review</h3>
-      <p>Some saved Analytical Hulls data could not be applied. Its original values are preserved with this session.</p>
+      <p>Some saved Analytical Groups data could not be applied. Its original values are preserved with this session.</p>
       @if (unsupportedSavedState) { <p>Saved data from an unsupported version has not been applied to the current analysis.</p> }
       @else { <p>Valid settings and cohorts were kept. Unreadable or duplicate cohort definitions are excluded from analysis.</p> }
       <button class="btn btn-light btn-sm" type="button" (click)="downloadRecovery()">Download recovery data (JSON)</button>
@@ -238,6 +238,7 @@
       }
 
     @if (hulls.state.compared.length && activeTask === 'groups' && groupMode === 'compare') {
+      <app-analytical-group-overlap [groupIds]="hulls.state.compared"></app-analytical-group-overlap>
       <nav class="comparison-pages" aria-label="Comparison pages">
         <button class="btn btn-light btn-sm" type="button" title="First groups" aria-label="First groups" [disabled]="comparisonFirst <= 1" (click)="changeComparisonPage(0)">«</button>
         <button class="btn btn-light btn-sm" type="button" title="Previous groups" aria-label="Previous groups" [disabled]="comparisonFirst <= 1" (click)="changeComparisonPage(comparisonPage - 1)">‹</button>
@@ -306,6 +307,7 @@
       (ngModelChange)="configure()"> Show group labels</label>
     <label class="check"><input type="checkbox" [(ngModel)]="hulls.state.showCohorts" (ngModelChange)="configure()"> Draw cohort hulls alongside Group By hulls</label>
   </p-accordion-content></p-accordion-panel></p-accordion>
+  <app-analytical-group-appearance></app-analytical-group-appearance>
 <section data-testid="hull-configuration"><h4>Summary configuration</h4>
     <div class="section-heading"><span class="scope">Applies to all views</span><app-analytical-help label="summary configuration" text="Preview choices against currently included original records, then apply them to all views. Built-in growth, surveillance and data-quality checks use these saved inputs. Missing inputs and partial coverage stay visible."></app-analytical-help></div>
     @if (draftConfig; as config) {

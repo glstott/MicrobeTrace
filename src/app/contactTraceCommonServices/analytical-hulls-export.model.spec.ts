@@ -2,6 +2,16 @@ import * as Papa from 'papaparse';
 import { HullExportGroup, HullExportMetadata, prepareHullDisplayedResults, prepareHullExport, prepareHullResultTable } from './analytical-hulls-export.model';
 
 describe('Analytical Hulls export serialization', () => {
+  it('exports growth periods and snapshot metrics with group identities separate from row identities', async () => {
+    for (const id of ['growth-trend', 'snapshot-membership', 'snapshot-summary-changes']) {
+      const blob = prepareHullResultTable({ ...metadata, groupId: 'G', configuration: { dateField: 'date' } }, { id, title: 'History', kind: 'bar', unit: 'records', note: '', empty: '',
+        rows: [{ id: 'period-or-metric', label: 'Row', value: 0, detail: '', exportValues: { before_value: '2', after_value: '2' } }] });
+      const row = Papa.parse<any>(await blob.text(), { header: true }).data[0];
+      expect(row.group_id).toBe('G'); expect(row.before_value).toBe('2'); expect(row.after_value).toBe('2');
+      if (id === 'growth-trend') expect(row.period_id).toBe('period-or-metric');
+      if (id === 'snapshot-summary-changes') expect(row.metric_id).toBe('period-or-metric');
+    }
+  });
   const metadata: HullExportMetadata = { version: 1, revision: 'r1', configuration: { unit: 'records' }, scope: { threshold: 2 },
     capturedAt: '2026-11-30T12:00:00Z', exportScope: 'comparison', baseline: { recordIds: ['A'] }, comparisons: ['old', 'G'] };
   const groups: HullExportGroup[] = [{ id: 'old', label: '=unsafe', status: 'unresolved' }, {
@@ -13,6 +23,20 @@ describe('Analytical Hulls export serialization', () => {
       qc: { status: 'not-assessed', unit: 'checks', definition: 'Quality checks', reason: 'Choose fields', assessed: 0, eligible: 3 },
     } },
   }];
+  it('exports comparison counts, percentages, denominators and numeric statistics without losing original values', async () => {
+    const blob = prepareHullResultTable({ ...metadata, groupId: 'G' }, { id: 'metadata', title: 'Category', kind: 'bar', unit: 'original records',
+      valueMode: 'percentages', denominatorLabel: 'included originals', note: '', empty: '',
+      rows: [{ id: 'category:X', label: 'X', value: 1, total: 4, affectedIds: ['A'], detail: '' }, { label: 'Empty', value: 0, total: 0, detail: '' }] });
+    const rows = Papa.parse<any>(await blob.text(), { header: true }).data;
+    expect(rows[0].count).toBe('1'); expect(rows[0].total).toBe('4'); expect(rows[0].percentage).toBe('25');
+    expect(rows[0].result).toBe('25%'); expect(rows[0].original_ids).toBe('["A"]');
+    expect(rows[0].group_id).toBe('G'); expect(rows[0].category_id).toBe('category:X');
+    expect(rows[1].result).toBe('Unavailable'); expect(rows[1].percentage).toBe('');
+    const numeric = prepareHullResultTable(metadata, { id: 'metadata', title: 'Amount', kind: 'box', unit: 'amount', note: '', empty: '',
+      rows: [{ label: 'Median', value: -2.5, detail: '4/4 numeric observations' }] });
+    const statistic = Papa.parse<any>(await numeric.text(), { header: true }).data[0];
+    expect(statistic.count).toBe(''); expect(statistic.value).toBe('-2.5'); expect(statistic.result).toBe("'-2.5");
+  });
   it('retains snapshot context, selection, full memberships and unresolved groups in JSON', async () => {
     const blob = prepareHullExport('json', metadata, groups, [], '2026-11-30T12:01:00Z');
     const report = JSON.parse(await blob.text());

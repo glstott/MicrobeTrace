@@ -1,4 +1,5 @@
 /// <reference types="cypress" />
+import * as Papa from 'papaparse';
 import { hullField, hullConfiguration, hullExport, hullResults, openHullWorkspace, waitForHullNetwork } from '../../../support/analytical-hulls-helpers';
 import { waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 import { prepareDownload } from '../../../support/download-helpers';
@@ -52,7 +53,7 @@ import { prepareDownload } from '../../../support/download-helpers';
         h.nodes.forEach((node: any, id: string) => node.selected = id === 'B'); h.changes.next(); release!();
       });
       cy.get(status).should('contain.text', 'Export complete');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls.json').should((report: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups.json').should((report: any) => {
         expect(report.groups).to.have.length(1); expect(report.groups[0].selectedMemberIds).to.deep.equal(['A']);
         expect(report.exportScope).to.equal('all'); expect(report.capturedAt).to.be.a('string');
       });
@@ -91,7 +92,7 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.window().then((win: any) => win.commonService.visuals.microbeTrace.analyticalGroupsPanel.exportWorkerFactory.restore());
       hullExport('member CSV', 'all groups'); cy.get(status).should('contain.text', 'Export complete');
       cy.get('@objectURL').should('have.been.calledOnce');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hull-members.csv').should('contain', 'captured_at').and('contain', 'export_scope');
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-group-members.csv').should('contain', 'captured_at').and('contain', 'export_scope');
     });
 
     it('captures displayed Results before inspection changes and downloads table CSV through the same worker', () => {
@@ -110,30 +111,32 @@ import { prepareDownload } from '../../../support/download-helpers';
           }); return worker;
         });
       });
-      hullResults(); cy.get('[aria-label="Inspect G"]').click();
+      hullResults(); cy.get('[data-testid="hull-results-tables"]').click(); cy.get('[aria-label="Inspect G"]').click();
       // A previous valid report must never satisfy verification of this export.
-      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json', { exportScope: 'results', groupTable: { scope: 'all' } });
-      prepareDownload('analytical-hulls-results.json');
+      cy.writeFile(Cypress.config('downloadsFolder') + '/analytical-groups-results.json', { exportScope: 'results', groupTable: { scope: 'all' } });
+      prepareDownload('analytical-groups-results.json');
       cy.get('button[aria-label="Download displayed results (JSON)"]').click();
       cy.get(status).should('contain.text', 'Preparing download').and('contain.text', 'rows collected');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json').should('not.exist');
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-results.json').should('not.exist');
       cy.get('[data-testid="hull-result-sizes"]').contains('button', 'Table CSV').should('be.disabled');
       cy.get('[aria-label="Inspect Other"]').click();
       cy.get('.group-results h2').should('have.text', 'Other');
       cy.wrap(null).should(() => expect(finish, 'worker finish reached').to.be.a('function')); cy.then(() => finish!());
       cy.get(status).should('contain.text', 'Export complete');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json').should((report: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-results.json').should((report: any) => {
         expect(report.group).to.equal('G'); expect(report.summary.metrics.size.value).to.equal(4);
         expect(report.groupTable.rows).to.have.length(2); expect(report.groupTable.page).to.equal(1);
         expect(report.plots.find((plot: any) => plot.id === 'missingness').rows[0].value).to.equal(2);
         expect(report.exportScope).to.equal('results'); expect(report.capturedAt).to.be.a('string');
       });
       cy.window().then((win: any) => win.commonService.visuals.microbeTrace.analyticalGroupsPanel.exportWorkerFactory.restore());
-      prepareDownload('analytical-hulls-missingness.csv');
+      prepareDownload('analytical-groups-missingness.csv');
       cy.get('[data-testid="hull-result-missingness"]').contains('button', 'Table CSV').click();
-      cy.get(status).should('contain.text', 'Export complete').and('contain.text', 'analytical-hulls-missingness.csv');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-missingness.csv').should((text: string) => {
-        expect(text).to.contain('Exposure,0,1,0%').and.to.contain('captured_at').and.to.contain(otherId);
+      cy.get(status).should('contain.text', 'Export complete').and('contain.text', 'analytical-groups-missingness.csv');
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-missingness.csv').should((text: string) => {
+        const rows = Papa.parse<Record<string, string>>(text, { header: true }).data;
+        expect(rows.find(row => row.label === 'Exposure')).to.include({ count: '0', total: '1', result: '0%' });
+        expect(text).to.contain('captured_at').and.to.contain(otherId);
       });
     });
 
@@ -150,14 +153,14 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get(status).should('contain.text', 'Preparing download');
       cy.get('#hull-task-cohorts').click(); cy.get(status).should('be.visible').contains('button', 'Cancel export').click();
       cy.get(status).should('contain.text', 'Export cancelled'); cy.get('@resultsObjectURL').should('not.have.been.called');
-      hullResults(); prepareDownload('analytical-hulls-results.json'); cy.get('button[aria-label="Download displayed results (JSON)"]').click();
+      hullResults(); prepareDownload('analytical-groups-results.json'); cy.get('button[aria-label="Download displayed results (JSON)"]').click();
       cy.get(status).should('contain.text', 'Preparing download');
       hullConfiguration('Dates'); hullField('hull-date-field', 'Date'); cy.get('[data-testid="hull-apply-configuration"]').click();
       cy.get(status).should('contain.text', 'Export interrupted'); cy.get('@resultsObjectURL').should('not.have.been.called');
       cy.window().then((win: any) => win.commonService.visuals.microbeTrace.analyticalGroupsPanel.exportWorkerFactory.restore());
-      hullResults(); prepareDownload('analytical-hulls-results.json'); cy.get('button[aria-label="Download displayed results (JSON)"]').click();
+      hullResults(); prepareDownload('analytical-groups-results.json'); cy.get('button[aria-label="Download displayed results (JSON)"]').click();
       cy.get(status).should('contain.text', 'Export complete'); cy.get('@resultsObjectURL').should('have.been.calledOnce');
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json').should('have.property', 'exportScope', 'results');
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-results.json').should('have.property', 'exportScope', 'results');
     });
   });
 });

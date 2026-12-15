@@ -35,19 +35,19 @@ const readWaterfallClusterRows = (): Cypress.Chainable<WaterfallClusterRow[]> =>
     });
 };
 
-const captureVisibleTableState = (): Cypress.Chainable<{
+type VisibleTableState = {
   scrollHeight: string;
   selectedRows: number;
   visibleRows: number;
-}> => {
-  return cy.window().then((win: any) => ({
-    scrollHeight: String(win.commonService.visuals.tableComp.scrollHeight || ''),
-    selectedRows: Number(win.commonService.visuals.tableComp.selectedRows || 0),
-    visibleRows: Number(
-      win.document.querySelectorAll('.table-wrapper .p-datatable-tbody > tr').length || 0,
-    ),
-  }));
 };
+
+const readVisibleTableState = (win: any): VisibleTableState => ({
+  scrollHeight: String(win.commonService.visuals.tableComp.scrollHeight || ''),
+  selectedRows: Number(win.commonService.visuals.tableComp.selectedRows || 0),
+  visibleRows: Number(
+    win.document.querySelectorAll('.table-wrapper .p-datatable-tbody > tr').length || 0,
+  ),
+});
 
 describe('Dashboard View State - pane lifecycle resilience', () => {
   beforeEach(() => {
@@ -58,14 +58,25 @@ describe('Dashboard View State - pane lifecycle resilience', () => {
 
   it('keeps Table, Aggregate, Crosstab, and Waterfall coherent through hide, show, and resize lifecycle events', () => {
     focusDashboardTab('Table');
-    captureVisibleTableState().as('tableBeforeResize');
+    cy.window().should((win: any) => {
+      const table = win.commonService.visuals.tableComp;
+      const readiness = JSON.stringify({ loadedRecords: win.commonService.session.data.nodes.length,
+        tableRecords: table.SelectedTableData?.data.length, dataAvailable: table.IsDataAvailable });
+      expect(readVisibleTableState(win).visibleRows, `Table rows before resize (${readiness})`).to.be.greaterThan(0);
+    });
+    cy.window().then(readVisibleTableState).as('tableBeforeResize');
     emitDashboardContainerLifecycle('Table', 'resize');
 
-    cy.get('@tableBeforeResize').then((before) => {
-      captureVisibleTableState().should((after) => {
+    cy.get<VisibleTableState>('@tableBeforeResize').then((before) => {
+      // Read inside should so retries observe the rebuilt table rather than
+      // repeatedly checking a snapshot taken during its transition.
+      cy.window().should((win) => {
+        const after = readVisibleTableState(win);
         expect(after.visibleRows, 'Table visible rows after resize').to.be.greaterThan(0);
+        expect(after.visibleRows, 'Table row count after resize').to.equal(before.visibleRows);
         expect(after.selectedRows, 'Table selectedRows after resize').to.be.greaterThan(0);
-        expect(after.scrollHeight, 'Table scrollHeight after resize').not.to.equal((before as any).scrollHeight);
+        expect(after.selectedRows, 'Table page size after resize').to.equal(before.selectedRows);
+        expect(after.scrollHeight, 'Table scrollHeight after resize').not.to.equal(before.scrollHeight);
       });
     });
 
@@ -113,9 +124,11 @@ describe('Dashboard View State - pane lifecycle resilience', () => {
     cy.get('#waterfall-cluster-table-container tbody tr.ui-selectable-row', { timeout: 15000 })
       .should(($rows) => {
         expect($rows.length, 'Waterfall cluster rows before drilldown').to.be.greaterThan(0);
-      })
-      .first()
-      .click({ force: true });
+      });
+    // The row center can fall on a scrollbar in a narrow split pane. Query
+    // again and click the visible edge of the cluster ID cell.
+    cy.get('#waterfall-cluster-table-container tbody tr.ui-selectable-row:first-child > td:first-child')
+      .click('left');
 
     cy.window().its('commonService.visuals.waterfall.selectedClusterRow.id').as('waterfallSelectedClusterId');
     cy.get('#waterfall-node-table-container tbody tr.ui-selectable-row', { timeout: 15000 })

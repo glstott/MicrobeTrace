@@ -110,6 +110,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       cy.get('[data-testid="hull-apply-configuration"]').click();
       hullGroups(); cy.get('#hull-group-by').select('Category');
       cy.get('[data-testid="hull-inspector"]').contains('.group-row button', /^G\s/).click(); hullResults();
+      cy.get('[data-testid="hull-results-tables"]').click();
       cy.get('[data-testid="hull-result-missingness"]').should('contain.text', 'Exposure').and('contain.text', '2/4 missing');
       cy.get('[data-testid="hull-result-missingness"]').contains('button', 'Select missing').click();
       cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['C', 'D']));

@@ -20,6 +20,22 @@ describe('analytical hull state transitions', () => {
     return service.groups.find(g => g.label === 'G')!;
   };
   afterEach(() => service?.ngOnDestroy());
+  it('restyles group and cohort boundaries without changing analytical revisions, cached summaries or selections', () => {
+    const group = setup();
+    service.createLocalCohort('Cohort', ['B', 'C']); service.selectRecords(['A']);
+    const context = service.context, summary = service.summary(group.id);
+    service.setPolygonAppearance({ fillOpacity: 0, borderWidth: 4, padding: 24, colorMode: 'custom', color: '#ff0000', borderColor: '#000000' });
+    const descriptors = service.descriptors(common.session.data.nodes);
+    expect(descriptors.length).toBe(3); expect(descriptors.every(group => group.color === '#ff0000')).toBeTrue();
+    expect(descriptors.every(group => group.appearance.fillOpacity === 0 && group.appearance.borderWidth === 4)).toBeTrue();
+    expect(service.context).toBe(context); expect(service.summary(group.id)).toBe(summary);
+    expect(service.selectedOriginalIds()).toEqual(['A']);
+    common.session.style = JSON.parse(JSON.stringify(common.session.style));
+    expect(service.polygonAppearance.padding).toBe(24);
+    expect(service.polygonAppearance.borderColor).toBe('#000000');
+    service.setPolygonAppearance({ colorMode: 'group' });
+    expect(service.descriptors(common.session.data.nodes).every(group => group.color !== '#ff0000')).toBeTrue();
+  });
   const selectionCases: { mode: HullSelectionMode; before: string[]; after: string[] }[] = [
     { mode: 'replace', before: ['A', 'C'], after: ['B'] },
     { mode: 'add', before: ['A', 'C'], after: ['A', 'B', 'C'] },

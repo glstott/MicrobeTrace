@@ -35,11 +35,48 @@ const readPaneRect = (selector: string): Cypress.Chainable<PaneRect> => {
   });
 };
 
+const assertPaneDimensionChanged = (
+  selector: string,
+  dimension: keyof PaneRect,
+  before: PaneRect,
+  message: string,
+): void => {
+  // Keep the DOM read inside should: retries must measure the current pane,
+  // rather than repeatedly checking a snapshot taken before its resize.
+  cy.get(selector, { timeout: 15000 }).should(($element) => {
+    const after = $element.get(0)!.getBoundingClientRect();
+    expect(Math.abs(after[dimension] - before[dimension]), message).to.be.greaterThan(40);
+  });
+};
+
 describe('Dashboard View State - Golden Layout mechanics', () => {
   beforeEach(() => {
     visitAppAndAcceptEula();
     loadDashboardSessionFixture('dashboard-layout-core.microbetrace');
     assertOpenDashboardTabs(CORE_TABS);
+  });
+
+  it('waits for a deferred layout resize before completing the splitter drag', () => {
+    assertPaneRect('#cy', 200, 160);
+    readPaneRect('#cy').as('beforeDeferredResize');
+
+    cy.window().then((win) => {
+      const requestFrame = win.requestAnimationFrame.bind(win);
+      // Model a busy browser whose next paint takes longer than the old 50 ms
+      // wait. The drag helper must wait for geometry, not an elapsed delay.
+      cy.stub(win, 'requestAnimationFrame').callsFake((callback: FrameRequestCallback) => {
+        return requestFrame((time) => { win.setTimeout(() => callback(time), 200); });
+      });
+    });
+
+    dragGoldenLayoutSplitter(0, 140, 0);
+
+    cy.get<PaneRect>('@beforeDeferredResize').then((before) => {
+      // A single reading deliberately verifies the helper's completion contract.
+      readPaneRect('#cy').then((after) => {
+        expect(Math.abs(after.width - before.width), '2D width when the drag completes').to.be.greaterThan(40);
+      });
+    });
   });
 
   it('renders the core 2x2 dashboard, survives real splitter drags, and keeps sibling panes healthy across close/reopen', () => {
@@ -61,15 +98,11 @@ describe('Dashboard View State - Golden Layout mechanics', () => {
     dragGoldenLayoutSplitter(0, 140, 0);
 
     cy.get<PaneRect>('@twoDRectBeforeVertical').then((before) => {
-      readPaneRect('#cy').should((after) => {
-        expect(Math.abs(after.width - before.width), '2D width changes after vertical drag').to.be.greaterThan(40);
-      });
+      assertPaneDimensionChanged('#cy', 'width', before, '2D width changes after vertical drag');
     });
 
     cy.get<PaneRect>('@mapRectBeforeVertical').then((before) => {
-      readPaneRect('.mapStyle').should((after) => {
-        expect(Math.abs(after.width - before.width), 'Map width changes after vertical drag').to.be.greaterThan(40);
-      });
+      assertPaneDimensionChanged('.mapStyle', 'width', before, 'Map width changes after vertical drag');
     });
 
     readPaneRect('#cy').as('twoDRectBeforeHorizontal');
@@ -78,15 +111,11 @@ describe('Dashboard View State - Golden Layout mechanics', () => {
     dragGoldenLayoutSplitter(0, 0, 110);
 
     cy.get<PaneRect>('@twoDRectBeforeHorizontal').then((before) => {
-      readPaneRect('#cy').should((after) => {
-        expect(Math.abs(after.height - before.height), '2D height changes after horizontal drag').to.be.greaterThan(40);
-      });
+      assertPaneDimensionChanged('#cy', 'height', before, '2D height changes after horizontal drag');
     });
 
     cy.get<PaneRect>('@bubbleRectBeforeHorizontal').then((before) => {
-      readPaneRect(byTestId(testIds.bubbleCanvas)).should((after) => {
-        expect(Math.abs(after.height - before.height), 'Bubble height changes after horizontal drag').to.be.greaterThan(40);
-      });
+      assertPaneDimensionChanged(byTestId(testIds.bubbleCanvas), 'height', before, 'Bubble height changes after horizontal drag');
     });
 
     closeDashboardTab('Bubble');

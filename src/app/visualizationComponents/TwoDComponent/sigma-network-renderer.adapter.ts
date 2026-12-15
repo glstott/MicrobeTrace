@@ -1,5 +1,6 @@
 import Graph from 'graphology';
 import type { HullRendererGroup } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { DEFAULT_HULL_POLYGON_APPEARANCE, HullPolygonAppearance } from '@app/contactTraceCommonServices/analytical-hulls-appearance.model';
 import Sigma from 'sigma';
 import { extremityArrow, layerFill, layerPlain, pathLine, pathLoop } from 'sigma/rendering';
 import type { EdgePrimitives } from 'sigma/primitives';
@@ -190,6 +191,7 @@ export interface SigmaPocRenderSummary {
 
 export interface SigmaPocCallbacks {
   onGroupInspect?: (groupId: string) => void;
+  onGroupsInspect?: (groupIds: readonly string[]) => void;
   onNodeSelectionChange?: (
     selectedNodeIds: ReadonlySet<string>,
     changedNodeIds: ReadonlySet<string>,
@@ -249,6 +251,7 @@ interface SigmaGroupHull {
   label: string;
   color: string;
   opacity: number;
+  appearance?: HullPolygonAppearance;
   nodeIds: string[];
   points: Array<{ x: number; y: number }>;
   center: { x: number; y: number };
@@ -256,6 +259,7 @@ interface SigmaGroupHull {
 
 interface SigmaHullDragState {
   groupId?: string;
+  candidateIds?: string[];
   viewportStart?: { x: number; y: number };
   moved?: boolean;
   nodeIds: string[];
@@ -1517,7 +1521,7 @@ export class SigmaNetworkRendererAdapter {
         Number(this.displayGraph.getNodeAttribute(nodeId, 'size')),
       ));
     }, 0);
-    const padding = Math.max(14, largestNodeRadius + 8);
+    const padding = Math.max(6, largestNodeRadius) + (group.appearance?.padding ?? DEFAULT_HULL_POLYGON_APPEARANCE.padding);
 
     if (viewportPoints.length === 1) {
       const point = viewportPoints[0];
@@ -1558,12 +1562,16 @@ export class SigmaNetworkRendererAdapter {
   }
 
   private hullAtViewportPoint(point: SigmaViewportPoint): SigmaGroupHull | null {
-    const matches = this.groupHulls
+    return this.hullsAtViewportPoint(point)[0] || null;
+  }
+
+  private hullsAtViewportPoint(point: SigmaViewportPoint): SigmaGroupHull[] {
+    return this.groupHulls
       .map(group => ({ group, polygon: this.viewportHullPolygon(group) }))
       .filter(candidate => pointInPolygon(point, candidate.polygon))
       .sort((left, right) => polygonArea(left.polygon) - polygonArea(right.polygon)
-        || String(left.group.id || left.group.label).localeCompare(String(right.group.id || right.group.label)));
-    return matches[0]?.group || null;
+        || String(left.group.id || left.group.label).localeCompare(String(right.group.id || right.group.label)))
+      .map(candidate => candidate.group);
   }
 
   private updateInteractiveCursor(point?: SigmaViewportPoint): void {
@@ -1585,7 +1593,8 @@ export class SigmaNetworkRendererAdapter {
   }): void {
     if (!this.renderer || !(payload.event.original instanceof MouseEvent)) return;
     if (payload.event.original.button !== 0 || payload.event.original.shiftKey) return;
-    const group = this.hullAtViewportPoint(payload.event);
+    const candidates = this.hullsAtViewportPoint(payload.event);
+    const group = candidates[0];
     if (!group) return;
 
     // This only runs for downStage. A pointer over a node produces downNode,
@@ -1602,6 +1611,7 @@ export class SigmaNetworkRendererAdapter {
     });
     this.hullDragState = {
       groupId: group.id || group.label,
+      candidateIds: candidates.map(candidate => candidate.id || candidate.label),
       viewportStart: { x: payload.event.x, y: payload.event.y },
       moved: false,
       nodeIds: [...startPositions.keys()],
@@ -1643,7 +1653,11 @@ export class SigmaNetworkRendererAdapter {
     payload.preventSigmaDefault();
     this.moveHullDrag(payload);
     const nodeIds = this.hullDragState.nodeIds;
-    if (!this.hullDragState.moved && this.hullDragState.groupId) this.callbacks.onGroupInspect?.(this.hullDragState.groupId);
+    if (!this.hullDragState.moved && this.hullDragState.groupId) {
+      const candidates = this.hullDragState.candidateIds || [this.hullDragState.groupId];
+      if (candidates.length > 1 && this.callbacks.onGroupsInspect) this.callbacks.onGroupsInspect(candidates);
+      else this.callbacks.onGroupInspect?.(this.hullDragState.groupId);
+    }
     this.hullDragState = null;
     this.syncDraggedNodePositions(nodeIds, true);
     this.rebuildGroupHulls();
@@ -1652,7 +1666,7 @@ export class SigmaNetworkRendererAdapter {
     this.updateInteractiveCursor(payload.event);
 
     // A no-movement hull click emits clickStage after upStage. The hull gesture
-    // has already cleared selection, so suppress the redundant stage click.
+    // has already handled inspection, so suppress the redundant stage click.
     this.suppressStageClick = true;
     if (this.suppressStageClickTimer) clearTimeout(this.suppressStageClickTimer);
     this.suppressStageClickTimer = setTimeout(() => {
@@ -2004,7 +2018,7 @@ export class SigmaNetworkRendererAdapter {
           x: Number(this.graph.getNodeAttribute(id, 'x')), y: Number(this.graph.getNodeAttribute(id, 'y')),
         })));
         const center = points.reduce((p, q) => ({ x: p.x + q.x / points.length, y: p.y + q.y / points.length }), { x: 0, y: 0 });
-        return { id: group.id, label: group.label, color: group.color, opacity: group.opacity, nodeIds, points, center };
+        return { id: group.id, label: group.label, color: group.color, opacity: group.opacity, appearance: group.appearance, nodeIds, points, center };
       }).filter(g => g.points.length);
       return;
     }
@@ -2385,13 +2399,16 @@ export class SigmaNetworkRendererAdapter {
       for (let index = 1; index < expanded.length; index++) context.lineTo(expanded[index].x, expanded[index].y);
       context.closePath();
       const groupOpacity = Math.max(0, Math.min(1, Number(group.opacity)));
-      context.globalAlpha = groupOpacity * 0.18;
+      const appearance = group.appearance || DEFAULT_HULL_POLYGON_APPEARANCE;
+      context.globalAlpha = groupOpacity * appearance.fillOpacity;
       context.fillStyle = group.color;
       context.fill();
-      context.globalAlpha = groupOpacity * 0.65;
-      context.strokeStyle = group.color;
-      context.lineWidth = 1.5;
-      context.stroke();
+      if (appearance.borderWidth > 0 && appearance.borderOpacity > 0) {
+        context.globalAlpha = groupOpacity * appearance.borderOpacity;
+        context.strokeStyle = appearance.borderColor || group.color;
+        context.lineWidth = appearance.borderWidth;
+        context.stroke();
+      }
 
       if (this.showGroupLabels) {
         const xs = expanded.map(point => point.x);

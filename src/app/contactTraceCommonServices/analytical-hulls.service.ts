@@ -6,6 +6,7 @@ import { projectExplicitNetworkGroups } from './network-grouping.model';
 import type { CohortEditorDraft } from './analytical-cohorts.model';
 import { AnalyticalDraftsService } from './analytical-drafts.service';
 import { BUILT_IN_ASSESSMENT_REVISION, createHullAssessments } from './analytical-hulls-assessments.model';
+import { HullPolygonAppearance, normalizeHullPolygonAppearance } from './analytical-hulls-appearance.model';
 import {
   AnalyticalHullGroup, buildAnalyticalHullGroups, computeHullSummary, HullAnalysisContext,
   HullBaseline, HullCohort, HullCohortMembership, HullCohortDateCriteria, HullCohortSource, HullConfig, HullProvider, HullRendererGroup, HullSelectionMode, HullState, HullSummary, HullWorkspaceRequest,
@@ -49,6 +50,7 @@ export class AnalyticalHullsService implements OnDestroy {
   projectionNotes = new Map<string, string>();
   readonly changes = new Subject<void>();
   readonly inspectionRequested = new Subject<string>();
+  readonly boundaryInspectionRequested = new Subject<readonly string[]>();
   readonly configurationRequested = new Subject<string>();
   readonly workspaceRequested = new Subject<void>();
   readonly networkFocusRequested = new Subject<string>();
@@ -288,6 +290,17 @@ export class AnalyticalHullsService implements OnDestroy {
     this.sync();
     this.bridge?.redraw();
   }
+  get polygonAppearance(): HullPolygonAppearance {
+    return normalizeHullPolygonAppearance(this.common.session.style.widgets['analytical-group-appearance']);
+  }
+  get hasVisibleBoundaries(): boolean {
+    return this.groups.some(group => group.includedIds.length > 0 && !this.state.collapsed.includes(group.id)
+      && (group.source === 'cohort' ? this.state.showCohorts : this.common.session.style.widgets['polygons-show'] === true));
+  }
+  setPolygonAppearance(change: Partial<HullPolygonAppearance>): void {
+    this.common.session.style.widgets['analytical-group-appearance'] = normalizeHullPolygonAppearance({ ...this.polygonAppearance, ...change });
+    this.bridge?.redraw(); this.changes.next();
+  }
   captureBaseline(name: string): HullBaseline {
     this.sync();
     if (!this.nodes.size) throw new Error('Load original records before capturing a baseline.');
@@ -403,6 +416,12 @@ export class AnalyticalHullsService implements OnDestroy {
     if (typeof id !== 'string' || !this.byId.has(id)) return;
     this.inspectedId = id; this.changes.next();
     if (reveal) { this.inspectionRequested.next(id); this.openWorkspace({ task: 'groups' }); }
+  }
+  inspectBoundaryGroups(ids: readonly string[]): void {
+    this.initialize(); this.sync();
+    const current = [...new Set(ids)].filter(id => this.byId.has(id));
+    if (current.length === 1) this.inspectGroup(current[0], true);
+    else if (current.length > 1) this.boundaryInspectionRequested.next(current);
   }
   get inspected(): AnalyticalHullGroup | undefined { return this.byId.get(this.inspectedId); }
   get fields(): string[] { return this.common.session.data.nodeFields || []; }
@@ -558,13 +577,14 @@ export class AnalyticalHullsService implements OnDestroy {
       || (this.projectedMembers.get(id) || this.renderedMembers.get(id) || []).some(member => this.layoutLocks.has(member));
   }
   descriptors(renderedNodes: any[]): HullRendererGroup[] {
+    const appearance = this.polygonAppearance;
     const byOriginal = new Map<string, string>();
     const byRenderedId = new Map(renderedNodes.map(n => [hullNodeId(n), n]));
     this.projectionNotes.clear();
     renderedNodes.forEach(n => (n.collapsedMemberIds || [hullNodeId(n)]).forEach(id => byOriginal.set(String(id), hullNodeId(n))));
     return this.groups.filter(g => g.source === 'cohort' ? this.state.showCohorts : this.common.session.style.widgets['polygons-show'] === true)
       .filter(g => !this.state.collapsed.includes(g.id))
-      .map(g => {
+      .map((g): HullRendererGroup | null => {
         const projectedIds = [...new Set(g.includedIds.map(id => byOriginal.get(id)).filter(Boolean))];
         const included = new Set(g.includedIds);
         if (projectedIds.some(id => (byRenderedId.get(id)?.collapsedMemberIds || []).some(member => !included.has(String(member))))) {
@@ -581,7 +601,7 @@ export class AnalyticalHullsService implements OnDestroy {
             if (Number.isFinite(configured)) opacity = Math.max(0, Math.min(1, configured));
           } catch { /* New categories may not yet have a palette entry. */ }
         }
-        return { id: g.id, label: g.label, color: g.color, opacity,
+        return { id: g.id, label: g.label, color: appearance.colorMode === 'custom' ? appearance.color : g.color, opacity, appearance,
           nodeIds: projectedIds };
       }).filter((g): g is HullRendererGroup => g !== null);
   }
@@ -651,7 +671,7 @@ export class AnalyticalHullsService implements OnDestroy {
     this.cohortDrafts.clear(); this.cohortEditingId = '';
     this.disposed = true; if (this.timer) clearTimeout(this.timer);
     this.cancel(); this.subscriptions.unsubscribe(); $(document).off(this.namespace);
-    this.changes.complete(); this.inspectionRequested.complete(); this.configurationRequested.complete();
+    this.changes.complete(); this.inspectionRequested.complete(); this.boundaryInspectionRequested.complete(); this.configurationRequested.complete();
     this.workspaceRequested.complete(); this.networkFocusRequested.complete(); this.workspaceRequest = undefined;
     this.bridge = undefined; this.nodes.clear(); this.groups = []; this.byId.clear();
     this.recordCohorts.clear();

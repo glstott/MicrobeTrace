@@ -6,6 +6,11 @@ app-analytical-hull-inspector { container: analytical-workspace / inline-size; }
 .selected-header, .actions, .pages { display: flex; align-items: center; justify-content: space-between; gap: .75rem; flex-wrap: wrap; }
 .btn-icon[hullToolbarActions] { @include analytical.view-tool; }
 .btn-icon[hidden] { display: none; }
+.results-display { display: flex; align-items: center; gap: .5rem 1rem; flex-wrap: wrap; margin: 1rem 0; font-size: .875rem; }
+.results-display > span { font-weight: 600; }
+.display-options { display: flex; flex-wrap: wrap; gap: .25rem; padding: .2rem; border: 1px solid var(--p-content-border-color, #dce3eb); border-radius: var(--p-border-radius-sm, 4px); }
+.display-options .btn { display: inline-flex; align-items: center; gap: .4rem; }
+.display-options .btn:focus-visible { outline: 2px solid var(--p-primary-color, #007baf); outline-offset: 2px; }
 h2 { font-size: 1.2rem; margin: 0 0 .35rem; }
 .scope { color: var(--p-text-muted-color, #61718b); font-size: .875rem; margin: 0; }
 .filters { display: grid; grid-template-columns: minmax(180px, 2fr) minmax(140px, 1.5fr) minmax(140px, 1.5fr) minmax(110px, 1fr); align-items: end; gap: .75rem; margin: 0 0 1rem; }
@@ -47,6 +52,17 @@ td, th { min-width: 130px; vertical-align: top; overflow-wrap: anywhere; }
 .metric-details p { margin: .35rem 0 0; }
 .inspected-group { background: var(--p-highlight-background, #f1f7fb); }
 .overview-plot-heading { font-size: .95rem; font-weight: 600; margin: 1rem 0 .5rem; }
+.measure-control { max-width: 300px; margin: .75rem 0; }
+.comparison-plots { grid-template-columns: repeat(auto-fit, minmax(min(100%, 450px), 1fr)); }
+.comparison-group { min-width: 0; overflow-wrap: anywhere; }
+.comparison-heading h3 { font-size: 1rem; margin: 0; }
+.comparison-toolbar { position: sticky; top: var(--hull-header-height, 110px); z-index: 4; background: var(--p-content-background, white); padding: .5rem 0; border-bottom: 1px solid var(--p-content-border-color, #dce3eb); scroll-margin-top: calc(var(--hull-header-height, 110px) + 8px); }
+.comparison-toolbar .filters { grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr)); gap: .5rem; margin: .5rem 0 0; }
+.comparison-toolbar label { font-size: .8rem; }
+.comparison-scope { margin: .5rem 0; }
+.comparison-toolbar:focus-visible { outline: 2px solid var(--p-primary-color, #007baf); }
+@container analytical-workspace (max-width: 1000px) { .comparison-toolbar { position: static; } }
+@media (max-height: 600px) { .comparison-toolbar { position: static; } }
 @container (max-width: 450px) { .overview-table tr > th:first-child { position: static; } }
 @container analytical-workspace (max-width: 700px) { .filters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container analytical-workspace (max-width: 350px) { .filters { grid-template-columns: minmax(0, 1fr); } }

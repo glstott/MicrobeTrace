@@ -370,30 +370,17 @@ body .ui-tabview.ui-tabview-top .ui-tabview-nav li.ui-state-active, body .ui-tab
     overflow-y: hidden;
   }
 
-  #top-toolbar{
-      opacity: 0;
-    //   justify-content: space-between;
-  }
-
-  #visualwrapper {
-    opacity: 0;
-  }
-
-  #add-data-container {
-      opacity: 0;
-  }
-
+  // Keep startup actions and the application visible without reveal timers.
   #onload-container {
-    opacity: 0;
     z-index: 4;
 }
 
 #welcome-title {
-    opacity: 0;
+    margin-top: -30px;
 }
 
 #welcome-description {
-    opacity: 0;
+    margin-top: 0;
 }
 
   .recall {

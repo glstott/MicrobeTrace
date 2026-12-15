@@ -1,0 +1,71 @@
+<section data-testid="hull-extended-comparisons" aria-label="Additional group comparisons">
+  <p class="scope">Uses the groups chosen for comparison in Groups, independently of overview search and paging. Counts use included original records.</p>
+  <p role="status">{{ selectedCount }} original records selected across views.</p>
+  @if (analysis === 'reference') {
+    <div class="controls">
+      <label>Find group <input class="form-control form-control-sm" type="search" [(ngModel)]="groupSearch" (ngModelChange)="updateOptions()"></label>
+      <label>Target group <select class="form-control form-control-sm" [ngModel]="targetId" (ngModelChange)="referenceTargetId = $event; change()">
+        <option value="">Choose a comparison group</option>@for (group of targetOptions; track group.id) {<option [value]="group.id">{{ group.label }}</option>}
+      </select></label>
+      <label>Reference population <select class="form-control form-control-sm" [(ngModel)]="referenceMode" (ngModelChange)="change()"><option value="remaining">Remaining included records</option><option value="group">Another group</option></select></label>
+      @if (referenceMode === 'group') {<label>Reference group <select class="form-control form-control-sm" [(ngModel)]="referenceGroupId" (ngModelChange)="change()"><option value="">Choose a reference group</option>@for (group of referenceOptions; track group.id) {<option [value]="group.id">{{ group.label }}</option>}</select></label>}
+    </div>
+    <p class="scope">Group pickers show up to 100 search matches and retain the current choice. Remaining records exclude the target group's included originals.</p>
+    @if (reference; as result) {
+      @if (!result.available) {<p role="status">{{ result.reason }}</p>} @else {
+        <h3>{{ result.groupLabel }} versus {{ result.referenceLabel }}</h3>
+        <p>{{ result.groupIds.length }} target / {{ result.referenceIds.length }} reference originals · {{ result.overlap }} originals in both populations.</p>
+        <button class="btn btn-light btn-sm" type="button" [disabled]="exporting" (click)="csv('reference')">Reference CSV</button>
+        @if (displayMode === 'visualizations') {<div class="plots">
+          @for (plot of result.plots; track $index; let i = $index) {
+            <section><h4>{{ i ? result.referenceLabel : result.groupLabel }}</h4>
+              <app-analytical-hull-result-plot [plot]="plot" [metadata]="i ? referenceMetadata : metadata" [showTable]="false" [externalPaging]="true" [chartPage]="page" [axisMaximum]="axisMaximum" [axisMinimum]="axisMinimum" [selectionMode]="selectionMode" [exporting]="exporting" (rowAction)="plotSelection(i, $event)" (tableExport)="tableExport.emit($event)"></app-analytical-hull-result-plot>
+            </section>
+          }
+        </div>}
+        @if (displayMode === 'tables') {
+        <div class="table-wrap"><table class="table table-sm" aria-label="Group versus reference differences"><thead><tr>
+          <th scope="col">{{ result.numeric ? 'Statistic' : 'Category' }}</th><th scope="col">Target {{ result.numeric ? 'value' : 'count / total' }}</th>
+          @if (!result.numeric) {<th scope="col">Target share</th>}<th scope="col">Reference {{ result.numeric ? 'value' : 'count / total' }}</th>
+          @if (!result.numeric) {<th scope="col">Reference share</th>}<th scope="col">Difference (target − reference)</th>@if (!result.numeric) {<th scope="col">Selection</th>}
+        </tr></thead><tbody>@for (row of result.rows.slice(page * pageSize, (page + 1) * pageSize); track row.id) {<tr>
+          <th scope="row">{{ row.label }}</th><td>{{ number(row.value) }}@if (!result.numeric) { / {{ row.total }} }</td>
+          @if (!result.numeric) {<td>{{ share(row.value, row.total) }}</td>}<td>{{ number(row.referenceValue) }}@if (!result.numeric) { / {{ row.referenceTotal }} }</td>
+          @if (!result.numeric) {<td>{{ share(row.referenceValue, row.referenceTotal) }}</td>}<td>{{ delta(row) }}</td>
+          @if (!result.numeric) {<td><button type="button" class="btn btn-link btn-sm" [disabled]="!row.affectedIds?.length" (click)="select(row)" [attr.aria-label]="'Select target records for ' + row.label">Select target</button><button type="button" class="btn btn-link btn-sm" [disabled]="!row.referenceIds.length" (click)="select(row, 'reference')" [attr.aria-label]="'Select reference records for ' + row.label">Select reference</button></td>}
+        </tr>}</tbody></table></div>
+        } @else {
+          <div class="difference-cards" aria-label="Reference differences" data-testid="hull-reference-differences">
+            @for (row of result.rows.slice(page * pageSize, (page + 1) * pageSize); track row.id) {
+              <section><h4>{{ row.label }}</h4><p>Target: {{ number(row.value) }}@if (!result.numeric) { / {{ row.total }} ({{ share(row.value, row.total) }}) }<br>Reference: {{ number(row.referenceValue) }}@if (!result.numeric) { / {{ row.referenceTotal }} ({{ share(row.referenceValue, row.referenceTotal) }}) }</p>
+                <strong>Difference: {{ delta(row) }}</strong>
+                @if (!result.numeric) {<div><button type="button" class="btn btn-link btn-sm" [disabled]="!row.affectedIds?.length" (click)="select(row)" [attr.aria-label]="'Select target records for ' + row.label">Select target</button><button type="button" class="btn btn-link btn-sm" [disabled]="!row.referenceIds.length" (click)="select(row, 'reference')" [attr.aria-label]="'Select reference records for ' + row.label">Select reference</button></div>}
+              </section>
+            }
+          </div>
+        }
+        <p class="scope">{{ result.plot.note }}</p>
+      }
+    }
+  } @else {
+    <label>Overlap analysis <select class="form-control form-control-sm" [(ngModel)]="overlapView" (ngModelChange)="change()"><option value="pairs">Pairwise intersections</option><option value="combinations">Exact combinations</option></select></label>
+    @if (intersections; as result) {
+      @if (!result.available) {<p role="status">{{ result.reason }}</p>} @else {
+        <p>{{ result.population }} included originals. Pairwise counts can include membership in other groups; exact combinations exclude all other compared groups.</p>
+        <p class="scope">Group sizes: @for (group of result.groups; track group.id) {<span>{{ group.label }}: {{ group.count }} · </span>}</p>
+        <div class="controls"><button type="button" class="btn btn-light btn-sm" [disabled]="exporting" (click)="csv(overlapView)">Overlap CSV</button><button type="button" class="btn btn-light btn-sm" [disabled]="exporting" (click)="csv('unique')">Unique records CSV</button></div>
+        <details><summary>Group sizes and records unique to each group</summary><table class="table table-sm" aria-label="Unique group records"><thead><tr><th scope="col">Group</th><th scope="col">Included size</th><th scope="col">Unique records</th><th scope="col">Selection</th></tr></thead><tbody>@for (group of result.groups; track group.id; let i = $index) {<tr><th scope="row">{{ group.label }}</th><td>{{ group.count }}</td><td>{{ result.unique[i].value }}</td><td><button type="button" class="btn btn-link btn-sm" [disabled]="!result.unique[i].value" (click)="select(result.unique[i])" [attr.aria-label]="'Select records unique to ' + group.label">Select unique records</button></td></tr>}</tbody></table></details>
+        @if (displayMode === 'visualizations' && overlapView === 'pairs') {
+          <p class="scope">Matrix cells show intersection counts. Colour intensity represents shared / union (Jaccard share); the diagonal shows each group’s size. Select a cell to select its records.</p>
+          <div class="table-wrap"><table class="table table-sm matrix" aria-label="Pairwise intersection matrix"><thead><tr><th scope="col">Group (size)</th>@for (group of result.groups; track group.id) {<th scope="col">{{ group.label }} ({{ group.count }})</th>}</tr></thead><tbody>@for (left of result.groups; track left.id) {<tr><th scope="row">{{ left.label }} ({{ left.count }})</th>@for (right of result.groups; track right.id) {<td>@if (pair(left.id, right.id); as row) {<button type="button" [style.background]="heat(row)" [disabled]="!row.value" (click)="select(row)" [title]="share(row.value, row.union) + ' of union'" [attr.aria-label]="left.label + ' and ' + right.label + ': select ' + row.value + ' shared records'">{{ row.value }}</button>}</td>}</tr>}</tbody></table></div>
+        } @else if (displayMode === 'visualizations') {
+          <p class="scope">Filled dots identify the groups in each exact combination; open dots identify groups excluded from it. Group sizes remain visible above. Shares use all included originals, including records in no compared group.</p>
+          <div class="table-wrap"><table class="table table-sm combinations" aria-label="Exact membership combination chart"><thead><tr>@for (group of result.groups; track group.id) {<th scope="col">{{ group.label }}</th>}<th scope="col">Exact combination size</th></tr></thead><tbody>@for (row of intersectionRows.slice(page * pageSize, (page + 1) * pageSize); track row.id) {<tr>@for (group of result.groups; track group.id) {<td [attr.aria-label]="row.groupIds.includes(group.id) ? 'Included in ' + group.label : 'Excluded from ' + group.label"><span aria-hidden="true">{{ row.groupIds.includes(group.id) ? '●' : '○' }}</span></td>}<td><button type="button" class="combination-bar" [disabled]="!row.value" (click)="select(row)" [attr.aria-label]="'Select exact combination ' + row.label + ': ' + row.value + ' records'"><span [style.width.%]="combinationWidth(row)"></span><strong>{{ row.value }} · {{ share(row.value, row.total) }}</strong></button></td></tr>}</tbody></table></div>
+        } @else {
+          <div class="table-wrap"><table class="table table-sm" aria-label="Overlap analysis data"><thead><tr><th scope="col">{{ overlapView === 'pairs' ? 'Shared by' : 'In exactly' }}</th><th scope="col">Excluded groups</th><th scope="col">Count</th><th scope="col">Share of included originals</th>@if (overlapView === 'pairs') {<th scope="col">Union</th><th scope="col">Jaccard share</th>}<th scope="col">Selection</th></tr></thead><tbody>@for (row of intersectionRows.slice(page * pageSize, (page + 1) * pageSize); track row.id) {<tr><th scope="row">{{ row.label }}</th><td>{{ overlapView === 'pairs' ? 'Not excluded' : labels(row.excludedGroupIds) }}</td><td>{{ row.value }}</td><td>{{ share(row.value, row.total) }}</td>@if (overlapView === 'pairs') {<td>{{ row.union }}</td><td>{{ share(row.value, row.union) }}</td>}<td><button type="button" class="btn btn-link btn-sm" [disabled]="!row.value" (click)="select(row)" [attr.aria-label]="'Select ' + row.label + ' records'">Select records</button></td></tr>}</tbody></table></div>
+        }
+      }
+    }
+  }
+  @if (lastPage && (analysis === 'reference' || displayMode === 'tables' || overlapView === 'combinations')) {<nav class="controls" aria-label="Additional comparison pages"><button type="button" class="btn btn-light btn-sm" [disabled]="!page" (click)="move(-1)">Previous rows</button><span role="status">Page {{ page + 1 }} of {{ lastPage + 1 }} · {{ rows.length }} rows</span><button type="button" class="btn btn-light btn-sm" [disabled]="page >= lastPage" (click)="move(1)">Next rows</button></nav>}
+</section>

@@ -14,8 +14,8 @@ import { getTwoDNodeSnapshots } from '../../../support/twod-renderer-harness';
     });
     const openGroups = () => {
       openHullWorkspace();
-      cy.get(panel).should('be.visible').and('have.attr', 'aria-label', 'Analytical Hulls');
-      cy.get(panel).find('h2').should('have.text', 'Analytical Hulls');
+      cy.get(panel).should('be.visible').and('have.attr', 'aria-label', 'Analytical Groups');
+      cy.get(panel).find('h2').should('have.text', 'Analytical Groups');
       hullGroups();
     };
     const compareGroup = (label: string) => {

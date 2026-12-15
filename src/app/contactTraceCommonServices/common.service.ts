@@ -148,7 +148,7 @@ export class CommonService extends AppComponentBase implements OnInit {
     pendingDashboardRestore: DashboardRestoreState | null = null;
 
     private readonly restorableDashboardViews = new Set<string>([
-        'Analytical Hulls',
+        'Analytical Groups',
         '2D Network',
         'Transmission Chain Explorer',
         'Map',
@@ -182,8 +182,9 @@ export class CommonService extends AppComponentBase implements OnInit {
     ]);
 
     private readonly legacyViewNameMap: { [key: string]: string } = {
-        'analytical_hulls': 'Analytical Hulls',
-        'analytical_hulls_results': 'Analytical Hulls',
+        'analytical_groups': 'Analytical Groups',
+        'analytical_hulls': 'Analytical Groups',
+        'analytical_hulls_results': 'Analytical Groups',
         '2d_network': '2D Network',
         '2dnetwork': '2D Network',
         'network': '2D Network',
@@ -657,6 +658,7 @@ export class CommonService extends AppComponentBase implements OnInit {
             'physics-tree-tooltip': 'id',
             'physics-tree-type': 'tree',
             'polygon-color': '#bbccee',
+            'analytical-group-appearance': null,
             'polygon-color-table-name-sort': 'DESC',
             'polygon-color-table-counts-sort': 'DESC',
             'polygon-color-table-counts': true,
@@ -2448,7 +2450,7 @@ export class CommonService extends AppComponentBase implements OnInit {
         }
     }
 
-    /** Registered by Analytical Hulls; membership must be independent of visible records and drafts. */
+    /** Registered by Analytical Groups; membership must be independent of visible records and drafts. */
     cohortFilterResolver?: (groupId: string) => CohortFilterMembership | undefined;
     private cohortFilterSession: any;
     private cohortFilterRevision?: string;

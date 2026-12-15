@@ -35,6 +35,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       hullResults();
     });
     it('shows first-date windows and QC findings, and selects their original records without 2D', () => {
+      cy.get('[data-testid="hull-results-tables"]').click();
       cy.get(growth).contains('tr', 'Current window').should('contain.text', '2026-01-08–2026-01-10');
       cy.window().should((win: any) => {
         const metrics = currentSummary(win).metrics;
@@ -69,11 +70,12 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
         expect(result.affectedIds).to.deep.equal(['C', 'D']);
       });
       cy.get(surveillance).should('contain.text', 'assumes original IDs identify the same records');
+      cy.get('[data-testid="hull-results-tables"]').click();
       cy.get(surveillance).contains('tr', 'New since baseline').find('button[aria-label^="Select original records for "]').click();
       cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['C', 'D']));
       hullConfiguration('Growth and surveillance');
       cy.get('[data-testid="hull-inspector"]').contains('button', /^Download baseline JSON$/).click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-baseline.json').should((exported: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-baseline.json').should((exported: any) => {
         expect(exported.baseline.recordIds).to.deep.equal(['A', 'B']); expect(exported.baseline.id).to.equal('earlier');
       });
     });

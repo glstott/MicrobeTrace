@@ -136,6 +136,11 @@ describe('Journey Flow - Waterfall session round-trip', () => {
         .scrollIntoView()
         .click({ force: true });
 
+      // Click as soon as the restored pane is available, then verify that the
+      // dashboard's final data notification does not discard that selection.
+      cy.window().its('commonService.visuals.microbeTrace.applyingPendingDashboardRestore')
+        .should('equal', false);
+
       cy.get('#waterfall-node-table-container tbody tr.ui-selectable-row')
         .should('have.length', waterfallCase.nodeRowCount);
 

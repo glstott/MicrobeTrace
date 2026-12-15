@@ -448,7 +448,7 @@
       </div>
     </p-accordion-content>
   </p-accordion-panel>
-  @if (commonService.session.style.widgets['polygons-show']) {
+  @if (commonService.session.style.widgets['polygons-show'] || hulls.hasVisibleBoundaries) {
     <p-accordion-panel value="grouping-labels" style="color:#495057">
       <p-accordion-header>Labels</p-accordion-header>
       <p-accordion-content><div id="polygons-controls-labels">
@@ -516,6 +516,7 @@
   </p-accordion-panel>
 }
 </p-accordion>
+<app-analytical-group-appearance></app-analytical-group-appearance>
 </tab>
 </tabset>
 </p-dialog>

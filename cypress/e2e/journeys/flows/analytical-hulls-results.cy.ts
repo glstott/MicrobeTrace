@@ -5,8 +5,9 @@ import * as Papa from 'papaparse';
 import { prepareDownload } from '../../../support/download-helpers';
 
 (['sigma', 'cytoscape-canvas'] as const).forEach(renderer => {
-  describe('Analytical Hulls workspace — ' + renderer, () => {
+  describe('Analytical Groups workspace — ' + renderer, () => {
     const results = '[data-testid="analytical-hulls-results"]';
+    const display = (mode: 'tables' | 'visualizations') => cy.get('[data-testid="hull-results-' + mode + '"]').click().should('have.attr', 'aria-pressed', 'true');
     beforeEach(() => {
       cy.visit('/?renderer=' + renderer + '&skipEula=1&skipDemoSession=1');
       cy.loadFiles([
@@ -23,9 +24,14 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get('[data-testid="hull-inspector"]').contains('.group-row button', /^G\s/).click();
       hullResults(); cy.get(results).should('be.visible');
     });
-    it('shows plots and matching tables, exports data and selects original missing records', () => {
+    it('switches between visualizations and tables, exports data and retains original-record selections', () => {
+      cy.get('[data-testid="hull-results-visualizations"]').should('have.attr', 'aria-pressed', 'true');
+      cy.get(results).find('table').should('not.exist');
       ['sizes', 'dates', 'locations', 'distances', 'missingness'].forEach(id => {
         cy.get('[data-testid="hull-result-' + id + '"]').find(id === 'distances' ? 'svg[role=img]' : 'svg[role=group]').should('have.length', 1);
+      });
+      display('tables'); cy.get(results).find('app-analytical-hull-result-plot svg').should('not.exist');
+      ['sizes', 'dates', 'locations', 'distances', 'missingness'].forEach(id => {
         cy.get('[data-testid="hull-result-' + id + '"]').find('tbody tr').should('have.length.greaterThan', 0);
       });
       cy.get('[data-testid="hull-result-dates"]').should('contain.text', '2/4 records have exact dates');
@@ -34,15 +40,20 @@ import { prepareDownload } from '../../../support/download-helpers';
         .contains('button', 'Select missing').click();
       cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['C', 'D']));
       cy.get(results).should('contain.text', '2 original records missing Exposure selected across views');
-      prepareDownload('analytical-hulls-missingness.csv');
+      prepareDownload('analytical-groups-missingness.csv');
       cy.get('[data-testid="hull-result-missingness"]').contains('button', 'Table CSV').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-missingness.csv').should('contain', 'Exposure,2,4,50%');
-      prepareDownload('analytical-hulls-dates.svg');
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-missingness.csv').then(text => {
+        const rows = Papa.parse<any>(String(text), { header: true }).data;
+        expect(rows.find(row => row.label === 'Exposure')).to.include({ count: '2', total: '4', result: '50%' });
+      });
+      display('visualizations'); cy.get(results).find('table').should('not.exist');
+      cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['C', 'D']));
+      prepareDownload('analytical-groups-dates.svg');
       cy.get('[data-testid="hull-result-dates"]').contains('button', 'Plot SVG').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-dates.svg').should('contain', '<svg').and('contain', 'Date distribution');
-      prepareDownload('analytical-hulls-results.json');
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-dates.svg').should('contain', '<svg').and('contain', 'Date distribution');
+      prepareDownload('analytical-groups-results.json');
       cy.get(results).find('button[aria-label="Download displayed results (JSON)"]').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json').should((report: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-results.json').should((report: any) => {
         expect(report.summary.metrics.distance.value).to.equal(2.5);
         expect(report.plots.find((plot: any) => plot.id === 'dates').rows.reduce((sum: number, row: any) => sum + row.value, 0)).to.equal(2);
         expect(report.plots.find((plot: any) => plot.id === 'distances').rows.reduce((sum: number, row: any) => sum + row.value, 0)).to.equal(6);
@@ -62,7 +73,7 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get('[data-testid="hull-apply-configuration"]').click(); hullResults();
       cy.get('[data-testid="hull-result-dates"]').should('contain.text', '3/4 records have exact dates')
         .and('contain.text', '3 slash-formatted dates use month/day/year').find('svg').should('have.length', 1);
-      cy.get(results).contains('summary', 'Full summary table').click();
+      display('tables'); cy.get(results).contains('summary', 'Full summary table').click();
       cy.get('[data-testid="hull-results-summary"]').should('contain.text', '2021-07-12 — 2021-07-14');
     });
     it('inspects group bars and selects plot records with click and keyboard controls, including with 2D closed', () => {
@@ -108,8 +119,11 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get('#hull-result-selection-mode').select('remove');
       day('2026-01-01').focus().trigger('keydown', { key: 'Enter' }); selected(['B', 'C', 'D']);
       cy.get('#hull-result-selection-mode').select('intersect');
-      cy.get(dates + ' details').should('have.prop', 'open', true);
+      display('tables');
+      cy.get(dates).contains('summary', /^Data table ·/).parent('details').should('have.prop', 'open', true);
+      cy.get(dates + ' .coverage-details').should('have.prop', 'open', false);
       cy.get(dates).contains('tbody tr', '2026-01-10').contains('button', 'Keep matching').click(); selected(['B']);
+      display('visualizations');
       day('2026-01-01').focus().trigger('keydown', { key: ' ' }); selected([]);
       cy.get(dates + ' .feedback').should('contain.text', 'Kept 0 original records');
       cy.get('[data-testid="hull-result-selection"]').should('contain.text', '0 original records selected across views');
@@ -121,7 +135,7 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.focused().should('have.attr', 'aria-label').and('contain', 'Remove original records');
       cy.get(dates + ' .feedback').should('contain.text', 'Removed 1 original record');
     });
-    it('keeps paged charts and tables aligned, supports keyboard paging and exports the displayed SVG range', () => {
+    it('pages category charts and tables, shows the full date range and exports the displayed SVG range', () => {
       cy.window().then((win: any) => {
         const common = win.commonService, dates = ['2026-01-01', '2026-01-28', '2026-01-14', '2026-01-07'];
         common.session.data.nodes.forEach((node: any, index: number) => {
@@ -135,38 +149,76 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get(locations + ' svg [tabindex="0"]').focus().trigger('keydown', { key: 'PageDown' });
       cy.get(locations + ' [role=status]').should('contain.text', 'Rows 13–24 of 25').and('contain.text', 'Page 2 of 3');
       cy.focused().should('have.attr', 'aria-label').and('contain', 'Place 13');
-      cy.get(locations + ' tbody th').first().should('have.text', 'Place 13');
       cy.get(locations + ' svg .row-label').first().should(label => expect(label[0].lastChild.textContent).to.equal('Place 13'));
       cy.focused().trigger('keydown', { key: 'End' });
       cy.focused().should('have.attr', 'aria-label').and('contain', 'Place 24');
       cy.focused().trigger('keydown', { key: ' ' });
       cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['A', 'B', 'C', 'D']));
-      prepareDownload('analytical-hulls-locations.svg');
+      display('tables'); cy.get(locations + ' tbody th').first().should('have.text', 'Place 13');
+      display('visualizations');
+      prepareDownload('analytical-groups-locations.svg');
       cy.get(locations).contains('button', 'Plot SVG').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-locations.svg').should((text: string) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-locations.svg').should((text: string) => {
         const svg = new DOMParser().parseFromString(text, 'image/svg+xml');
         expect(svg.querySelector('desc').textContent).to.contain('Rows 13–24 of 25');
         expect([...svg.querySelectorAll('.row-label')].map(row => row.lastChild.textContent)).to.deep.equal(
           Array.from({ length: 12 }, (_, i) => 'Place ' + (i + 13)));
       });
-      prepareDownload('analytical-hulls-locations.csv');
+      prepareDownload('analytical-groups-locations.csv');
       cy.get(locations).contains('button', 'Table CSV').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-locations.csv').should((text: string) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-locations.csv').should((text: string) => {
         const rows = Papa.parse<Record<string, string>>(text, { header: true, skipEmptyLines: true }).data;
         expect(rows).to.have.length(25); expect(rows[0].label).to.equal('Place 01'); expect(rows[24].label).to.equal('Place 25');
       });
       cy.get(locations + ' svg [tabindex="0"]').focus().trigger('keydown', { key: 'PageDown' });
       cy.get(locations + ' [role=status]').should('contain.text', 'Rows 25–25 of 25');
       cy.focused().should('have.attr', 'aria-label').and('contain', 'Place 25');
-      cy.get(locations + ' tbody tr').should('have.length', 1);
-      cy.get(dates + ' svg [tabindex="0"]').focus().trigger('keydown', { key: 'PageDown' });
-      cy.get(dates + ' [role=status]').should('contain.text', 'Intervals 13–24 of 28');
-      cy.get(dates + ' tbody tr').should('have.length', 12);
-      cy.focused().should('have.attr', 'aria-label').and('contain', '2026-01-14');
-      cy.focused().trigger('keydown', { key: 'Enter' });
+      display('tables'); cy.get(locations + ' tbody tr').should('have.length', 1);
+      display('visualizations');
+      cy.get(dates + ' [role=status]').should('contain.text', 'Intervals 1–28 of 28 · Full range');
+      cy.get(dates + ' svg [data-plot-bar]').should('have.length', 28);
+      cy.get(dates + ' nav.pages').should('not.exist');
+      cy.get(dates + ' svg [role=button]').filter('[aria-label*="2026-01-14"]').focus().trigger('keydown', { key: 'Enter' });
       cy.window().should((win: any) => expect(win.commonService.visuals.microbeTrace.hulls.selectedOriginalIds()).to.deep.equal(['C']));
+      display('tables'); cy.get(dates + ' tbody tr').should('have.length', 12);
+      cy.get(dates).contains('button', 'Next').click();
+      cy.get(dates + ' [role=status]').should('contain.text', 'Intervals 13–24 of 28');
+      display('visualizations'); cy.get(dates + ' svg [data-plot-bar]').should('have.length', 28);
+      cy.get('#hull-results-date-interval').select('week');
+      cy.get(dates).should('contain.text', 'By week').find('svg [data-plot-bar]').should('have.length', 5);
+      cy.get('#hull-results-date-interval').select('month');
+      cy.get(dates).should('contain.text', 'By month').find('svg [data-plot-bar]').should('have.length', 1);
+    });
+    it('switches overview measures and compares groups using shared histogram axes and category order', () => {
+      cy.window().then((win: any) => {
+        const h = win.commonService.visuals.microbeTrace.hulls;
+        const alpha = h.createLocalCohort('Alpha', ['A', 'B']), beta = h.createLocalCohort('Beta', ['C', 'D']);
+        h.state.compared = [alpha, beta].map(id => h.localCohortGroupId(id)); h.configure();
+      });
+      cy.get('#hull-results-scope').select('comparison');
+      cy.get('#hull-overview-measure').select('qc');
+      cy.get('[data-testid="hull-result-sizes"]').should('contain.text', 'QC findings').and('contain.text', 'checks with findings');
+      cy.get('#hull-results-sort').should('have.value', 'name');
+      const comparison = '[data-testid="hull-results-comparison"]';
+      cy.get(comparison + ' .comparison-group').should('have.length', 2);
+      cy.get('#hull-comparison-analysis').select('distances');
+      cy.get(comparison + ' svg').should('have.length', 2).then(charts => {
+        const labels = (chart: Element) => [...chart.querySelectorAll('text')].map(label => label.textContent);
+        expect(labels(charts[0])).to.deep.equal(labels(charts[1]));
+      });
+      cy.get('#hull-comparison-analysis').select('locations');
+      cy.get(comparison + ' svg').should('have.length', 2).then(charts => {
+        const labels = (chart: Element) => [...chart.querySelectorAll('.row-label')].map(label => label.textContent);
+        expect(labels(charts[0])).to.deep.equal(labels(charts[1]));
+      });
+      display('tables'); cy.get(comparison).scrollIntoView().should('be.visible').find('.result-card table').should('have.length', 2);
+      cy.get(comparison).find('.result-card svg').should('not.exist');
+      display('visualizations'); cy.get(comparison + ' .comparison-group').should('have.length', 2);
+      cy.get(comparison).contains('button', 'Inspect group').first().click();
+      cy.get('.group-results[aria-label="Selected group results"] h2').should('have.text', 'Alpha');
     });
     it('sorts assessment results with coverage, preserves inspection and exports an unresolved first row', () => {
+      display('tables');
       const overview = '[data-testid="hull-results-overview"]';
       let alphaId = '';
       cy.window().then((win: any) => {
@@ -195,14 +247,14 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get(overview).contains('tbody tr', 'Beta').find('td').eq(1).should('contain.text', 'Unavailable');
       cy.get('#hull-results-order').select('asc'); expectOrder(['Alpha', 'Gamma', 'Beta', '0 Previous group']);
       cy.get(overview).contains('tbody tr', 'Alpha').contains('button', 'Inspect').click();
-      cy.get('.group-results h2').should('have.text', 'Alpha');
+      cy.get('.group-results[aria-label="Selected group results"] h2').should('have.text', 'Alpha');
       cy.get('#hull-results-sort').select('growthObserved');
-      cy.get('.group-results h2').should('have.text', 'Alpha');
+      cy.get('.group-results[aria-label="Selected group results"] h2').should('have.text', 'Alpha');
       cy.get('#hull-results-order').select('asc'); expectOrder(['Alpha', 'Gamma', 'Beta', '0 Previous group']);
       cy.get('#hull-results-sort').select('name'); expectOrder(['0 Previous group', 'Alpha', 'Beta', 'Gamma']);
-      prepareDownload('analytical-hulls-sizes.csv');
+      prepareDownload('analytical-groups-sizes.csv');
       cy.get('[data-testid="hull-result-sizes"]').contains('button', 'Table CSV').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-sizes.csv').should((text: string) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-sizes.csv').should((text: string) => {
         const rows = Papa.parse<Record<string, string>>(text, { header: true }).data;
         expect(rows.map(row => row.label)).to.deep.equal(['0 Previous group', 'Alpha', 'Beta', 'Gamma']);
         expect(rows[0].size_value).to.equal('');
@@ -212,9 +264,9 @@ import { prepareDownload } from '../../../support/download-helpers';
         expect(Number(rows[1].qc_assessed)).to.be.lessThan(Number(rows[1].qc_eligible));
         expect(JSON.parse(rows[1].context)).to.include({ sortBy: 'name', sortDirection: 'asc', groups: 'comparison' });
       });
-      prepareDownload('analytical-hulls-results.json');
+      prepareDownload('analytical-groups-results.json');
       cy.get(results).find('button[aria-label="Download displayed results (JSON)"]').click();
-      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-hulls-results.json').should((report: any) => {
+      cy.readFile(Cypress.config('downloadsFolder') + '/analytical-groups-results.json').should((report: any) => {
         expect(report.groupTable).to.include({ sortBy: 'name', sortDirection: 'asc', scope: 'comparison', totalGroups: 4 });
         expect(report.groupTable.rows[1].id).to.equal(alphaId);
         expect(report.groupTable.rows[1].overview.growthObserved.value).to.equal(0);
@@ -222,6 +274,7 @@ import { prepareDownload } from '../../../support/download-helpers';
       });
     });
     it('sorts all matching groups before paging and retains the inspected group while reversing order', () => {
+      display('tables');
       const overview = '[data-testid="hull-results-overview"]';
       cy.window().then((win: any) => {
         const h = win.commonService.visuals.microbeTrace.hulls;
@@ -266,8 +319,9 @@ import { prepareDownload } from '../../../support/download-helpers';
       cy.get('.lm_tab[title="2D Network"] .lm_title').click();
       cy.get('.lm_tab[title="2D Network"] .lm_close_tab').click();
       cy.get('.lm_tab[title="2D Network"]').should('not.exist');
-      cy.get('[data-testid="app-view-menu-button"]').click(); cy.get('[data-testid="app-view-menu-analytical-hulls-results"]').click();
+      cy.get('[data-testid="app-analysis-menu-button"]').click(); cy.get('[data-testid="app-analysis-menu-analytical-groups"]').click();
       cy.get(results).should('be.visible').and('contain.text', '4 included / 4 loaded');
+      display('tables');
       cy.get('[data-testid="hull-result-missingness"]').contains('button', 'Select missing').click();
       cy.window().should((win: any) => {
         const hulls = win.commonService.visuals.microbeTrace.hulls;
@@ -276,19 +330,19 @@ import { prepareDownload } from '../../../support/download-helpers';
     });
     it('has no Global Settings tab and retains shared settings, cohorts and drafts after closing', () => {
       cy.get('[data-testid="app-global-settings-button"]').click();
-      cy.get('#global-settings-modal').contains('.nav-link', 'Analytical Hulls').should('not.exist');
+      cy.get('#global-settings-modal').contains('.nav-link', 'Analytical Groups').should('not.exist');
       cy.closeGlobalSettings();
       cohortCreate('group'); cy.get('#cohort-new-name').type('Saved cohort');
       cy.get('[data-testid="cohort-manager"]').contains('button', 'Copy inspected group').click();
       cy.get('#cohort-name').clear().type('Retained draft');
       hullConfiguration('Dates'); hullField('hull-date-field', '');
       cy.window().then((win: any) => cy.wrap(win.commonService.visuals.microbeTrace.hulls.state.cohorts[0].id).as('cohortId'));
-      cy.get('.lm_tab[title="Analytical Hulls"] .lm_close_tab').click(); cy.get(results).should('not.exist');
+      cy.get('.lm_tab[title="Analytical Groups"] .lm_close_tab').click(); cy.get(results).should('not.exist');
       cy.window().should((win: any) => {
         const h = win.commonService.visuals.microbeTrace.hulls;
         expect(h.state.config.dateField).to.equal('Date'); expect(h.drafts.configurationDraft().config.dateField).to.equal('');
         expect(h.state.cohorts[0].name).to.equal('Saved cohort'); expect([...h.cohortDrafts.values()][0].name).to.equal('Retained draft');
-        expect(win.commonService.normalizeViewName('Analytical Hulls Results')).to.equal('Analytical Hulls');
+        expect(win.commonService.normalizeViewName('Analytical Hulls Results')).to.equal('Analytical Groups');
       });
       openHullWorkspace('configuration'); hullConfiguration('Dates'); cy.get('#hull-date-field').invoke('text').should(text => expect(text.trim()).to.equal('Not configured'));
       cy.get('[data-testid="hull-inspector"]').contains('button', 'Discard changes').click();

@@ -43,6 +43,7 @@ import { waitForProcessingDialogToClear } from '../../../support/journey-helpers
       cy.get('[data-testid="hull-scope-details"]').scrollIntoView({ offset: { top: -200, left: 0 } }).should('be.visible').and('contain.text', '13:00:00 UTC');
       hullGroups(); cy.get('#hull-group-by').select('Category');
       cy.get('[data-testid="hull-inspector"]').contains('.group-row button', /^G\s/).click(); hullResults();
+      cy.get('[data-testid="hull-results-tables"]').click();
       cy.get('[data-testid="hull-result-surveillance"]').contains('tr', 'Known at baseline').contains('button', 'Select records').click();
       cy.window().should((win: any) => {
         const hulls = win.commonService.visuals.microbeTrace.hulls;

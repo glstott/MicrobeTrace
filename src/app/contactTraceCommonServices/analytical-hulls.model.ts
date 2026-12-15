@@ -144,6 +144,7 @@ export interface HullCohortSource {
 }
 export interface HullRendererGroup {
   id: string; label: string; nodeIds: string[]; color: string; opacity: number;
+  appearance?: import('./analytical-hulls-appearance.model').HullPolygonAppearance;
 }
 
 export const hullNodeId = (node: any): string => String(
@@ -374,7 +375,7 @@ export function validateHullBaseline(value: any): HullBaseline {
 
 export function parseHullBaselineImport(value: any): HullBaseline {
   if (value?.format !== 'microbetrace-analytical-baseline' || value.version !== 1)
-    throw new Error('Choose a supported Analytical Hulls baseline JSON file (version 1).');
+    throw new Error('Choose a supported Analytical Groups baseline JSON file (version 1).');
   return validateHullBaseline(value.baseline);
 }
 

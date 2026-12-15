@@ -1,5 +1,6 @@
 import type { Core } from 'cytoscape';
 import type { HullRendererGroup } from '@app/contactTraceCommonServices/analytical-hulls.model';
+import { DEFAULT_HULL_POLYGON_APPEARANCE } from '@app/contactTraceCommonServices/analytical-hulls-appearance.model';
 import { convexHull, pointInPolygon, polygonArea } from './sigma-network-renderer.adapter';
 
 type Point = { x: number; y: number };
@@ -12,11 +13,12 @@ export class CytoscapeHullOverlayAdapter {
   private suppressClick = false;
   private clickTimer: ReturnType<typeof setTimeout> | null = null;
   private polygons: Array<{ group: HullRendererGroup; points: Point[] }> = [];
-  private drag: { group: HullRendererGroup; start: Point; positions: Map<string, Point>; moved: boolean } | null = null;
+  private drag: { group: HullRendererGroup; candidates: string[]; start: Point; positions: Map<string, Point>; moved: boolean } | null = null;
   constructor(private cy: Core, private host: HTMLElement, private groups: () => HullRendererGroup[],
     private onInspectGroup: (id: string) => void, private moved: (id: string, p: Point) => void,
     private canDrag: () => boolean,
-    private labelStyle = () => ({ show: true, size: 12, position: 'above' })) {
+    private labelStyle = () => ({ show: true, size: 12, position: 'above' }),
+    private onInspectGroups?: (ids: readonly string[]) => void) {
     this.canvas.dataset.testid = 'analytical-hull-overlay';
     Object.assign(this.canvas.style, { position: 'absolute', inset: '0', pointerEvents: 'none', zIndex: '0' });
     host.appendChild(this.canvas);
@@ -27,6 +29,7 @@ export class CytoscapeHullOverlayAdapter {
     this.schedule();
   }
   private invalidate = (): void => { this.groupsDirty = true; this.schedule(); };
+  refresh(): void { this.invalidate(); }
   private schedule = (): void => {
     if (this.frame !== null) return;
     this.frame = requestAnimationFrame(() => { this.frame = null; this.draw(); });
@@ -63,14 +66,21 @@ export class CytoscapeHullOverlayAdapter {
     if (this.groupsDirty) { this.currentGroups = this.groups(); this.groupsDirty = false; }
     this.polygons = this.currentGroups.map(group => {
       const nodes = group.nodeIds.map(id => this.cy.getElementById(id)).filter(n => n.length > 0 && n.visible());
-      const padding = nodes.reduce((r, n) => Math.max(r, n.renderedOuterWidth() / 2 + 8), 15);
+      const padding = nodes.reduce((r, n) => Math.max(r, n.renderedOuterWidth() / 2), 7)
+        + (group.appearance?.padding ?? DEFAULT_HULL_POLYGON_APPEARANCE.padding);
       return { group, points: this.shape(nodes.map(n => n.renderedPosition()), padding) };
     }).filter(p => p.points.length > 0);
     this.polygons.forEach(({ group, points }) => {
       context.beginPath(); points.forEach((p, i) => i ? context.lineTo(p.x, p.y) : context.moveTo(p.x, p.y)); context.closePath();
       context.fillStyle = group.color; context.strokeStyle = group.color;
-      context.globalAlpha = .18 * group.opacity; context.fill(); context.globalAlpha = .65 * group.opacity;
-      context.lineWidth = 1.5; context.stroke(); context.globalAlpha = 1;
+      const appearance = group.appearance || DEFAULT_HULL_POLYGON_APPEARANCE;
+      context.globalAlpha = appearance.fillOpacity * group.opacity; context.fill();
+      if (appearance.borderWidth > 0 && appearance.borderOpacity > 0) {
+        context.globalAlpha = appearance.borderOpacity * group.opacity;
+        context.strokeStyle = appearance.borderColor || group.color;
+        context.lineWidth = appearance.borderWidth; context.stroke();
+      }
+      context.globalAlpha = 1;
       const labels = this.labelStyle();
       if (labels.show) {
         const xs = points.map(p => p.x), ys = points.map(p => p.y);
@@ -88,6 +98,9 @@ export class CytoscapeHullOverlayAdapter {
     const r = this.host.getBoundingClientRect(); return { x: event.clientX - r.left, y: event.clientY - r.top };
   }
   private target(event: MouseEvent | PointerEvent): HullRendererGroup | null {
+    return this.targets(event)[0] || null;
+  }
+  private targets(event: MouseEvent | PointerEvent): HullRendererGroup[] {
     const p = this.point(event);
     const node = this.cy.nodes(':visible').filter(n => !n.isParent() && (() => {
       const b = n.renderedBoundingBox({ includeLabels: false, includeOverlays: false });
@@ -95,16 +108,16 @@ export class CytoscapeHullOverlayAdapter {
     })()).first();
     if (node.length) {
       const id = node.data('rendererGroupAggregate') ? node.data('rendererGroupId') : null;
-      return id ? { id, label: '', color: '', opacity: 1, nodeIds: [node.id()] } : null;
+      return id ? [{ id, label: '', color: '', opacity: 1, nodeIds: [node.id()] }] : [];
     }
     return this.polygons.filter(c => pointInPolygon(p, c.points))
-      .sort((a, b) => polygonArea(a.points) - polygonArea(b.points) || a.group.id.localeCompare(b.group.id))[0]?.group || null;
+      .sort((a, b) => polygonArea(a.points) - polygonArea(b.points) || a.group.id.localeCompare(b.group.id)).map(candidate => candidate.group);
   }
   private down = (event: PointerEvent): void => {
     if (event.button !== 0 || event.shiftKey || event.ctrlKey || event.metaKey) return;
-    const group = this.target(event); if (!group) return;
+    const candidates = this.targets(event), group = candidates[0]; if (!group) return;
     event.preventDefault(); event.stopImmediatePropagation();
-    this.drag = { group, start: this.point(event), moved: false, positions: new Map(
+    this.drag = { group, candidates: candidates.map(candidate => candidate.id), start: this.point(event), moved: false, positions: new Map(
       group.nodeIds.map(id => [id, { ...this.cy.getElementById(id).position() }] as [string, Point])) };
     window.addEventListener('pointermove', this.move, true); window.addEventListener('pointerup', this.up, true);
     window.addEventListener('pointercancel', this.cancel, true);
@@ -121,7 +134,10 @@ export class CytoscapeHullOverlayAdapter {
   private up = (event: PointerEvent): void => {
     if (!this.drag) return;
     this.move(event);
-    if (!this.drag.moved) this.onInspectGroup(this.drag.group.id);
+    if (!this.drag.moved) {
+      if (this.drag.candidates.length > 1 && this.onInspectGroups) this.onInspectGroups(this.drag.candidates);
+      else this.onInspectGroup(this.drag.group.id);
+    }
     else this.drag.positions.forEach((_, id) => this.moved(id, this.cy.getElementById(id).position()));
     event.preventDefault(); event.stopImmediatePropagation(); this.cancel();
     this.suppressClick = true;
