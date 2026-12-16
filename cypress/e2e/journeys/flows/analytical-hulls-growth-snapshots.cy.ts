@@ -20,6 +20,39 @@ const importSnapshot = (value: any) => cy.get(panel).find('input[type="file"]').
 }, { force: true });
 const periodValues = (name: string, values: string[]) => growth(name).find('tbody tr').should(rows =>
   expect([...rows].map(row => row.querySelector('td')?.textContent.trim())).to.deep.equal(values));
+const savedHistory = (win: any) => win.commonService.session.state.analyticalGroupSnapshots;
+const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
+const pauseNextSummary = () => {
+  const pending = { release: undefined as (() => void) | undefined, restore: undefined as (() => void) | undefined };
+  cy.window().then((win: any) => {
+    const hulls = win.commonService.visuals.microbeTrace.hulls, original = hulls.resolvedSummary.bind(hulls);
+    const stub = cy.stub(hulls, 'resolvedSummary').callsFake(original);
+    // Freeze a real summary before the interruption; later groups and retries use the real provider.
+    stub.onFirstCall().callsFake((id: string) => original(id).then((summary: any) => new win.Promise((resolve: (summary: any) => void) => {
+      pending.release = () => resolve(summary);
+    })));
+    pending.restore = () => stub.restore();
+  });
+  return pending;
+};
+const beginPausedCapture = (name: string, pending: ReturnType<typeof pauseNextSummary>) => {
+  cy.get(panel).contains('label', /^Snapshot name/).find('input').clear().type(name);
+  cy.get(panel).contains('button', /^Save comparison snapshot$/).click();
+  cy.wrap(null).should(() => expect(pending.release, 'snapshot summary is waiting').to.be.a('function'));
+  cy.get(panel).contains('button', /^Working…$/).should('be.disabled');
+  cy.get(panel).contains('label', /^Snapshot name/).find('input').should('be.disabled');
+  cy.get(panel).find('input[type="file"]').should('be.disabled');
+  cy.get(panel).contains('button', /^Cancel capture$/).should('be.visible');
+};
+const releaseSummary = (pending: ReturnType<typeof pauseNextSummary>) => cy.then(() => {
+  pending.restore!(); pending.release!();
+});
+const captureReady = () => {
+  cy.get(panel).contains('button', /^Save comparison snapshot$/).should('not.be.disabled');
+  cy.get(panel).contains('label', /^Snapshot name/).find('input').should('not.be.disabled');
+  cy.get(panel).find('input[type="file"]').should('not.be.disabled');
+  cy.get(panel).contains('button', /^Cancel capture$/).should('not.be.visible');
+};
 
 (['sigma', 'cytoscape-canvas'] as const).forEach(renderer => {
   describe('Analytical Groups growth and saved snapshots — ' + renderer, () => {
@@ -89,6 +122,113 @@ const periodValues = (name: string, values: string[]) => growth(name).find('tbod
       cy.get('.lm_tab[title="Analytical Groups"] .lm_close_tab').click(); openHullWorkspace('results');
       picker('Growth period').should('have.value', 'week'); picker('Period alignment').should('have.value', 'calendar');
       cy.get('#hull-comparison-analysis').should('have.value', 'trends');
+    });
+
+    it('cancels a pending snapshot promptly, ignores its late summary and permits a fresh capture in both results modes', () => {
+      cy.get('#hull-comparison-analysis').select('snapshots'); capture('Preserved');
+      (['tables', 'visualizations'] as const).forEach(mode => {
+        display(mode);
+        let before: any, choices: any;
+        cy.window().then((win: any) => {
+          before = copy(savedHistory(win)); choices = copy(win.commonService.session.state.analyticalGroupsView.history);
+          win.commonService.visuals.microbeTrace.hulls.selectRecords(['D']);
+        });
+        const pending = pauseNextSummary(), name = 'Cancelled ' + mode;
+        beginPausedCapture(name, pending);
+        cy.get(panel).contains('button', /^Cancel capture$/).click();
+        // Recovery must happen while the provider is still pending, not only after it finishes.
+        cy.get(panel).find('[role="alert"]').should('contain.text', 'Snapshot capture cancelled'); captureReady();
+        cy.get(panel).contains('label', /^Snapshot name/).find('input').should('have.value', name);
+        cy.window().should((win: any) => {
+          expect(savedHistory(win)).to.deep.equal(before);
+          expect(win.commonService.session.state.analyticalGroupsView.history).to.deep.equal(choices);
+        });
+        releaseSummary(pending);
+        cy.window().should((win: any) => expect(savedHistory(win)).to.deep.equal(before));
+        capture('Retry after cancellation ' + mode);
+        cy.window().should((win: any) => {
+          const snapshots = savedHistory(win).snapshots;
+          expect(snapshots.slice(0, -1)).to.deep.equal(before.snapshots);
+          expect(snapshots.map((snapshot: any) => snapshot.name)).not.to.include(name);
+          expect(snapshots).to.have.length(before.snapshots.length + 1);
+          expect(win.commonService.session.state.analyticalGroupsView.history.beforeSnapshotId).to.equal(choices.afterSnapshotId);
+        });
+        selected(['D']);
+      });
+    });
+
+    it('rejects a pending snapshot after applied configuration changes and retries with the new inputs in both results modes', () => {
+      cy.get('#hull-comparison-analysis').select('snapshots'); capture('Preserved');
+      (['tables', 'visualizations'] as const).forEach((mode, index) => {
+        display(mode);
+        let before: any, revision: string;
+        cy.window().then((win: any) => { before = copy(savedHistory(win)); revision = win.commonService.visuals.microbeTrace.hulls.context.revision; });
+        const pending = pauseNextSummary(), name = 'Superseded ' + mode, referenceDate = index ? '2026-03-29' : '2026-03-30';
+        beginPausedCapture(name, pending);
+        cy.window().then((win: any) => {
+          // Leaving Results destroys and cancels the capture. Apply shared inputs in place
+          // so this case instead exercises superseded-input detection in the mounted view.
+          const hulls = win.commonService.visuals.microbeTrace.hulls;
+          hulls.state.config.referenceDate = referenceDate; hulls.configure();
+        });
+        cy.window().should((win: any) => {
+          const hulls = win.commonService.visuals.microbeTrace.hulls;
+          expect(hulls.state.config.referenceDate).to.equal(referenceDate); expect(hulls.context.revision).not.to.equal(revision);
+        });
+        cy.get(panel).contains('button', /^Working…$/).should('be.disabled');
+        releaseSummary(pending);
+        cy.get(panel).find('[role="alert"]').should('contain.text', 'Analysis changed during capture'); captureReady();
+        cy.window().should((win: any) => expect(savedHistory(win)).to.deep.equal(before));
+        cy.get(panel).contains('label', /^Snapshot name/).find('input').should('have.value', name);
+        capture('Retry after configuration change ' + mode);
+        cy.window().should((win: any) => {
+          const snapshots = savedHistory(win).snapshots;
+          expect(snapshots).to.have.length(before.snapshots.length + 1);
+          expect(snapshots.slice(0, -1)).to.deep.equal(before.snapshots);
+          expect(snapshots[snapshots.length - 1].context.config.referenceDate).to.equal(referenceDate);
+        });
+      });
+    });
+
+    it('discards a pending capture during real session replacement without changing incoming history and permits retry in both results modes', () => {
+      cy.get('#hull-comparison-analysis').select('snapshots'); capture('Preserved');
+      (['tables', 'visualizations'] as const).forEach(mode => {
+        display(mode);
+        const path = Cypress.config('downloadsFolder') + '/pending-snapshot-session-' + renderer + '-' + mode + '-' + Date.now() + '.microbetrace';
+        let outgoingState: any, before: any, incoming: any, preferences: any;
+        cy.window().then((win: any) => {
+          outgoingState = win.commonService.session.state; before = copy(savedHistory(win));
+          const stash = copy<any>(win.commonService.visuals.microbeTrace.buildSessionStash());
+          stash.session.state.analyticalGroupSnapshots.snapshots.forEach((snapshot: any, index: number) => snapshot.name = 'Incoming ' + mode + ' ' + index);
+          incoming = copy(stash.session.state.analyticalGroupSnapshots); preferences = copy(stash.session.state.analyticalGroupsView);
+          cy.writeFile(path, stash);
+        });
+        const pending = pauseNextSummary(); beginPausedCapture('Outgoing capture ' + mode, pending);
+        cy.get('[data-testid="app-file-menu-button"]').click();
+        cy.get('.mat-menu-panel:visible, .mat-mdc-menu-panel:visible').contains('button', /^Add Data$/).click();
+        cy.get('FilesComponent').should('exist');
+        cy.get('body').then(body => cy.get(body.find('#overlay:visible #fileDropRef').length ? '#fileDropRef' : '#data-files1').selectFile(path, { force: true }));
+        cy.window().should((win: any) => expect(win.commonService.session.state).not.to.equal(outgoingState));
+        waitForProcessingDialogToClear(); openHullWorkspace('results');
+        cy.get('#hull-comparison-analysis').should('have.value', 'snapshots');
+        cy.get('[data-testid="hull-results-' + mode + '"]').should('have.attr', 'aria-pressed', 'true');
+        cy.get(panel).contains('button', /^Cancel capture$/).should('not.be.visible');
+        releaseSummary(pending);
+        cy.window().should((win: any) => {
+          expect(savedHistory(win)).to.deep.equal(incoming);
+          expect(outgoingState.analyticalGroupSnapshots).to.deep.equal(before);
+          expect(win.commonService.session.state.analyticalGroupsView).to.deep.equal(preferences);
+        });
+        cy.get(panel).contains('label', /^Snapshot name/).find('input').clear().type('Retry in incoming ' + mode); captureReady();
+        cy.get(panel).contains('button', /^Save comparison snapshot$/).click();
+        cy.get(panel).should('contain.text', 'Saved “Retry in incoming ' + mode + '”');
+        cy.window().should((win: any) => {
+          const snapshots = savedHistory(win).snapshots;
+          expect(snapshots).to.have.length(incoming.snapshots.length + 1);
+          expect(snapshots.slice(0, -1)).to.deep.equal(incoming.snapshots);
+          expect(outgoingState.analyticalGroupSnapshots).to.deep.equal(before);
+        });
+      });
     });
 
     it('rejects omitted captured fields atomically and compares reordered historical configuration by value', () => {
