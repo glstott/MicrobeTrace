@@ -1,6 +1,6 @@
 /// <reference types="cypress" />
 import * as Papa from 'papaparse';
-import { hullField, hullGroups, hullResults, openHullWorkspace } from '../../../support/analytical-hulls-helpers';
+import { hullField, hullGroups, hullResults, openHullWorkspace, waitForHullNetwork } from '../../../support/analytical-hulls-helpers';
 import { waitForProcessingDialogToClear } from '../../../support/journey-helpers';
 import { prepareDownload } from '../../../support/download-helpers';
 
@@ -17,6 +17,7 @@ const display = (mode: 'tables' | 'visualizations') => cy.get('[data-testid="hul
         { name: 'Analytical_Hull_Distances.csv', datatype: 'link', field1: 'source', field2: 'target', field3: 'distance' },
       ]);
       cy.get('#launch').should('not.be.disabled').click(); waitForProcessingDialogToClear();
+      waitForHullNetwork();
       openHullWorkspace(); hullGroups(); cy.get('#hull-group-by').select('Category');
       cy.window().then((win: any) => {
         const common = win.commonService, h = common.visuals.microbeTrace.hulls;

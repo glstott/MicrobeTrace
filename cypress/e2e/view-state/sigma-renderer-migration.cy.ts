@@ -207,7 +207,11 @@ describe('Sigma renderer migration', () => {
     cy.get('#cy').should('be.visible');
     cy.get('#cy').should('have.attr', 'aria-label', 'Network visualization');
     cy.get('[data-testid="sigma-network"]').should('not.exist');
-    cy.window().then(win => {
+    cy.window({ timeout: 20000 }).should(win => {
+      const twoD = (win as any).commonService.visuals.twoD;
+      expect(twoD.isRendererReady(), 'Canvas fallback renderer ready').to.equal(true);
+      expect(twoD.cy.nodes(), 'Canvas fallback sample nodes').to.have.length(33);
+
       const rendererResources = win.performance.getEntriesByType('resource')
         .map(entry => entry.name)
         .filter(name => /cytoscape(?:\.esm|-svg)/i.test(name));
@@ -223,9 +227,12 @@ describe('Sigma renderer migration', () => {
     cy.get('#cy', { timeout: 20000 }).should('be.visible');
     cy.get('[data-testid="sigma-network"]').should('not.exist');
     cy.get('[data-testid="network-detail-control"]').should('not.exist');
-    cy.window().then(win => {
-      expect((win as any).commonService.visuals.twoD.requestedRendererMode)
+    cy.window({ timeout: 20000 }).should(win => {
+      const twoD = (win as any).commonService.visuals.twoD;
+      expect(twoD.requestedRendererMode)
         .to.equal('cytoscape-canvas');
+      expect(twoD.isRendererReady(), 'Canvas compatibility renderer ready').to.equal(true);
+      expect(twoD.cy.nodes(), 'Canvas compatibility sample nodes').to.have.length(33);
     });
   });
 
