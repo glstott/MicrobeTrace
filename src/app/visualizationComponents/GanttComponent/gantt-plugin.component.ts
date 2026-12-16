@@ -1,8 +1,9 @@
 import {
   Injector, Component, Output, EventEmitter, OnInit, AfterViewInit,
   ViewChild, ViewContainerRef, ElementRef, ChangeDetectorRef, Inject,
-  ChangeDetectionStrategy
+  ChangeDetectionStrategy, DestroyRef, inject
 } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { EventManager } from '@angular/platform-browser';
 import { CommonService } from '@app/contactTraceCommonServices/common.service';
 import { SelectItem } from 'primeng/api';
@@ -21,6 +22,13 @@ import { ExportService } from '@app/contactTraceCommonServices/export.service';
 import { CommonStoreService } from '@app/contactTraceCommonServices/common-store.services';
 import { showColorTransparencyPicker } from '../KeyTablesComponent/color-transparency-picker';
 
+interface GanttEntry {
+  entryName: string;
+  startDate: string;
+  endDate: string;
+  color: string;
+  opacity: number;
+}
 
 @Component({
     selector: 'GanttComponent',
@@ -58,7 +66,7 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
   GanttStartVariable: string = "";
   GanttEndVariable: string = "";
   GanttEntryColor: string = "#000000";
-  ganttEntries: object[] = [];
+  ganttEntries: GanttEntry[] = [];
   ganttEntryCount = 0;
   SelectedGanttChartImageFilenameVariable = "default_gantt_chart";
 
@@ -86,13 +94,14 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
   private readonly maxGridWidthX = 200;
   private readonly gridWidthXStep = 10;
   private gridWidthXManuallyChanged = false;
+  private readonly destroyRef = inject(DestroyRef);
 
   SelectedNetworkExportFileTypeListVariable = 'png';
   GanttSettingsDialogSettings: DialogSettings = new DialogSettings('#gantt-settings-pane', false);
   isExportClosed: boolean;
 
   private markGanttRendered(): void {
-    if (this.nodeIds.length === 0) return;
+    if (this.commonService.session.data.nodes.length === 0) return;
 
     // Gantt can be the first rendered view on launch, so it must release the
     // shared processing modal without waiting for the 2D network render path.
@@ -140,7 +149,10 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
 
   ngOnInit(): void {
 
-    this.nodeIds = this.getNodeIds();
+    this.refreshGanttData();
+    this.store.clusterUpdate$.pipe(takeUntilDestroyed(this.destroyRef)).subscribe(() => {
+      this.refreshGanttData();
+    });
     this.visuals.gantt.FieldList.push(
       {
         label: "None",
@@ -159,7 +171,6 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
     });
 
     // this.createGanttEntry();
-    this.ganttChartData = [];
     this.openSettings();
     this.markGanttRendered();
     
@@ -260,29 +271,31 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
     return hasTimeZone.test(dateValue) ? dateValue.substring(4, 15) : dateValue;
   }
 
-  makeGanttEntry(dateName: string, startVariable: string, endVariable: string, entryColor: string): object {
-    const timeline = {};
+  private refreshGanttData(): void {
+    const nodes = this.commonService.getNetworkSubsetNodes();
+    this.nodeIds = nodes.map(node => node._id);
+    this.ganttChartData = this.ganttEntries.map(entry => this.makeGanttEntry(entry, nodes));
+    this.cdref.markForCheck();
+  }
 
-    this.nodeIds.forEach( (element: string) => {
-      timeline[element] = [];
-      const nodeData = this.visuals.gantt.commonService.session.data.nodes.filter(x => x._id == element)
-      if (!nodeData.length) {
-        return;
-      }
-
-      const hasTimeZone: RegExp = /GMT.\d{4}/;
-      const startDate = hasTimeZone.exec(nodeData[0][startVariable])? nodeData[0][startVariable].substring(4,15) : nodeData[0][startVariable];
-      const endDate = hasTimeZone.exec(nodeData[0][endVariable])? nodeData[0][endVariable].substring(4,15) : nodeData[0][endVariable];
+  private makeGanttEntry(entry: GanttEntry, nodes: any[]): object {
+    const timelines = Object.create(null);
+    const hasTimeZone = /GMT.\d{4}/;
+    for (const node of nodes) {
+      const startValue = node[entry.startDate];
+      const endValue = node[entry.endDate];
+      const startDate = hasTimeZone.test(startValue) ? startValue.substring(4, 15) : startValue;
+      const endDate = hasTimeZone.test(endValue) ? endValue.substring(4, 15) : endValue;
+      timelines[node._id] = [];
       if (
         this.commonService.hasValidTimelineDateValue(startDate) &&
         this.commonService.hasValidTimelineDateValue(endDate)
       ) {
-        timeline[element].push({ from: startDate, to: endDate, info: dateName });
+        timelines[node._id].push({ from: startDate, to: endDate, info: entry.entryName });
       }
-    })
+    }
 
-    const ganttEntry = {name: dateName, color: entryColor, opacity: this.currentOpacity, timelines: timeline};
-    return ganttEntry;
+    return { name: entry.entryName, color: entry.color, opacity: entry.opacity, timelines };
   }
 
   canCreateGanttEntry(): boolean {
@@ -294,25 +307,15 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
       return;
     }
 
-    if (!this.GanttEntryName) this.GanttEntryName = `Entry ${this.ganttEntryCount + 1}`
     this.ganttEntryCount += 1;
-    if (!this.GanttEndVariable) {
-      this.GanttEndVariable = this.GanttStartVariable;
-    }
-    if (this.ganttEntries.length === 0) { //} || this.ganttChartData.length === 1 && this.ganttChartData[0]["name"] === "_blank"){
-      const newEntry = this.makeGanttEntry(this.GanttEntryName, this.GanttStartVariable, this.GanttEndVariable, this.GanttEntryColor);
-      this.ganttEntries = [{entryName: this.GanttEntryName, startDate: this.GanttStartVariable, endDate: this.GanttEndVariable, color: this.GanttEntryColor, opacity: this.currentOpacity}]
-      this.ganttChartData = [newEntry];
-
-    }
-    else {
-      const newEntry = this.makeGanttEntry(this.GanttEntryName, this.GanttStartVariable, this.GanttEndVariable, this.GanttEntryColor);
-      this.ganttEntries.push({entryName: this.GanttEntryName, startDate: this.GanttStartVariable, endDate: this.GanttEndVariable, color: this.GanttEntryColor, opacity: this.currentOpacity});
-      const existingData = cloneDeep(this.ganttChartData);
-      existingData.push(newEntry);
-      this.ganttChartData = existingData;
-    }
-    this.cdref.markForCheck();
+    this.ganttEntries = [...this.ganttEntries, {
+      entryName: this.GanttEntryName || `Entry ${this.ganttEntryCount}`,
+      startDate: this.GanttStartVariable,
+      endDate: this.GanttEndVariable || this.GanttStartVariable,
+      color: this.GanttEntryColor,
+      opacity: this.currentOpacity
+    }];
+    this.refreshGanttData();
     this.resetEntryForm();
     this.visuals.gantt.GanttSettingsDialogSettings.setVisibility(false);
 
@@ -361,12 +364,8 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
 
   openOpacityBar(e, entryName = '') {
     e.stopPropagation();
-    let startingOpacity;
-    if (entryName) {
-      startingOpacity = this.ganttChartData.find(entry => entry["name"] === entryName)["opacity"]
-    } else {
-      startingOpacity = this.currentOpacity;
-    }
+    const startingOpacity = this.ganttEntries.find(entry => entry.entryName === entryName)?.opacity
+      ?? this.currentOpacity;
 
     let removeTransparencyWrapper = setTimeout(() => {
       $("#color-transparency-wrapper").fadeOut();
@@ -383,17 +382,8 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
         this.currentOpacity = Number(f.target['value'])
         
         if (entryName) {
-          const startingData = cloneDeep(this.ganttChartData);
-          for (let i=0; i<startingData.length; i++){
-            if (startingData[i]["name"] === entryName){
-              startingData[i]["opacity"] = this.currentOpacity;
-            }
-          }
-          this.ganttChartData = startingData;
-          let entry = this.ganttEntries.find(entry => entry['entryName'] == entryName)
-          entry["opacity"] = this.currentOpacity;
+          this.setEntryOpacity(entryName, this.currentOpacity);
           this.currentOpacity = 0.9;
-          this.ganttChartElement.ngOnChanges();
         }
 
         this.cdref.detectChanges();
@@ -403,7 +393,13 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
   }
 
   updateEntryOpacity(entryName: string, event: Event): void {
-    const opacity = (event.target as HTMLInputElement).value;
+    this.setEntryOpacity(entryName, Number((event.target as HTMLInputElement).value));
+  }
+
+  private setEntryOpacity(entryName: string, opacity: number): void {
+    this.ganttEntries = this.ganttEntries.map(entry =>
+      entry.entryName === entryName ? { ...entry, opacity } : entry
+    );
     const startingData = cloneDeep(this.ganttChartData);
     for (let i=0; i<startingData.length; i++){
       if (startingData[i]["name"] === entryName){
@@ -432,11 +428,6 @@ export class GanttComponent extends BaseComponentDirective implements OnInit, Af
 
   changeFontSize() {
     this.ganttChartElement.updateFontSize(this.fontSize);
-  }
-
-  getNodeIds(): string[] {
-    const idSet: string[] = this.visuals.gantt.commonService.session.data.nodes.map(x=>x._id);
-    return idSet;
   }
 
   listGanttEntries(): object[] {

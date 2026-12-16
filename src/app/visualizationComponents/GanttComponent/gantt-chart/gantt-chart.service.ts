@@ -204,7 +204,10 @@ export class GanttChartService {
     }
 
     this.gridPrecisionX = 7 * qts;
-    this.maxX = this.closestMultipleMoreThanEqualTo(this.gridPrecisionX, this.ganttDateRange);
+    this.maxX = Math.max(
+      this.gridPrecisionX,
+      this.closestMultipleMoreThanEqualTo(this.gridPrecisionX, this.ganttDateRange)
+    );
     this.ganttMaxDate = this.addDays(this.ganttMinDate, this.maxX);
     this.gridColumnCount = Math.max(1, Math.round(this.maxX / this.gridPrecisionX));
     this.hasRenderableDateRange = true;

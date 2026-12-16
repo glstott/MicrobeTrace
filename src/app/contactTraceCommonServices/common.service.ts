@@ -2952,6 +2952,11 @@ export class CommonService extends AppComponentBase implements OnInit {
         return nodes.filter(node => this.nodePassesNetworkSubset(node, resolvedFilter));
     }
 
+    /** Returns the loaded nodes in the active subset, independent of other visibility controls. */
+    getNetworkSubsetNodes(): any[] {
+        return this.getNetworkSubsetBaseNodes(this.session.data.nodes || []);
+    }
+
     private isDistanceBackedOrigin(originName: string, distanceOrigins: string[]): boolean {
         return distanceOrigins.some(distanceOrigin => {
             return Boolean(originName) && Boolean(distanceOrigin) && originName.includes(distanceOrigin);

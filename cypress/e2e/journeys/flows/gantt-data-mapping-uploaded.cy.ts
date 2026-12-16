@@ -4,9 +4,11 @@ import { getProfile } from '../datasets/profile';
 import {
   assertAfterLaunchCounts,
   createGanttEntry,
+  expandAccordionTabByHeader,
   goToGanttView,
   launchProfileToTwoD,
   openGanttSettingsDialog,
+  openGlobalFilteringTab,
 } from '../../../support/journey-helpers';
 
 type WinWithGantt = Window & {
@@ -50,6 +52,50 @@ describe('Journey Flow - Gantt uploaded data-mapping edge cases', () => {
       .contains('tr', 'Sparse Window')
       .should('contain.text', 'Sparse start date')
       .and('contain.text', 'Sparse end date');
+  });
+
+  it('renders the active subset and refreshes an existing entry when the subset changes', () => {
+    const applySubset = (dateValues: string): void => {
+      openGlobalFilteringTab();
+      expandAccordionTabByHeader('#network-subset-filtering', 'Subset Nodes');
+      cy.get('#network-subset-node-field').select('Sparse end date');
+      cy.get('#network-subset-node-operator').select('in');
+      cy.get('#network-subset-node-value').clear().type(dateValues);
+      cy.get('#network-subset-apply').click({ force: true });
+      cy.get('#network-subset-active').should('contain.text', dateValues);
+      cy.closeGlobalSettings();
+    };
+
+    const assertRows = (expectedIds: string[], barCount: number): void => {
+      cy.get('ganttcomponent #gantt').should(($chart) => {
+        const rowIds = $chart.find('.y-axis-text').toArray().map(label => label.textContent?.trim());
+        const bars = $chart.find('.gantt-entry').toArray();
+        expect(rowIds, 'Gantt row IDs').to.have.members(expectedIds);
+        expect(bars, 'Gantt bars').to.have.length(barCount);
+        for (const bar of bars) {
+          expect(bar.getAttribute('x'), 'bar x position').to.match(/^\d+(?:\.\d+)?$/);
+        }
+      });
+    };
+
+    launchProfileToTwoD(profile);
+    applySubset('2024-07-05,2024-07-07');
+    goToGanttView();
+    createGanttEntry({
+      name: 'Sparse Window',
+      startField: 'Sparse start date',
+      endField: 'Sparse end date',
+    });
+    assertRows(['A', 'C'], 1);
+
+    applySubset('2024-07-04,2024-07-07');
+    assertRows(['C', 'D'], 1);
+
+    applySubset('2099-01-01');
+    assertRows([], 0);
+
+    cy.get('[data-testid="network-subset-filter-clear"]').click({ force: true });
+    assertRows(['A', 'B', 'C', 'D'], 2);
   });
 
   it('normalizes GMT-stamped dates before rendering Gantt bars', () => {
