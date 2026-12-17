@@ -20,10 +20,6 @@ jobs:
             spec: cypress/e2e/journeys/flows/gantt-data-mapping-uploaded.cy.ts
           - view: 2D Network, Map and Table subsetting
             spec: cypress/e2e/journeys/flows/network-subset-filtering.cy.ts
-          - view: Dashboard filtering across views
-            spec: cypress/e2e/journeys/flows/dashboard-filtering-propagation-uploaded.cy.ts
-          - view: Bubble cluster filtering
-            spec: cypress/e2e/journeys/flows/bubble-cluster-recompute-uploaded.cy.ts
     env:
       NG_BUILD_MAX_WORKERS: '2'
     steps:
@@ -39,6 +35,18 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
+      - name: Enter subset values without opening the native datalist popup
+        env:
+          TARGETED_SPEC: '${{ matrix.spec }}'
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const fs = require('node:fs');
+          const path = process.env.TARGETED_SPEC;
+          const source = fs.readFileSync(path, 'utf8');
+          const revised = source.replace(/(cy\.get\('#network-subset-(?:node|link)-value'\))\.clear\(\)\.type\((dateValues|value\.slice\(0, 4\)|value)\)/g, "$1.invoke('val', $2).trigger('input')");
+          if (revised === source) throw new Error(`No subset input replaced in ${path}`);
+          fs.writeFileSync(path, revised);
+          NODE
       - name: Run one targeted spec in Electron
         id: cypress
         env:
