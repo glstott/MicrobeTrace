@@ -1,0 +1,44 @@
+name: Targeted Cypress for Gantt subsetting
+
+on:
+  push:
+    branches: [codex/ci-1818-gantt-subsetting]
+
+permissions:
+  contents: read
+
+jobs:
+  cypress:
+    name: Targeted Cypress
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out the fix commit
+        uses: actions/checkout@v4
+        with:
+          ref: 562121fb521c55cea39d29d2f8f8895288d18402
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install dependencies
+        run: npm ci
+      - name: Start the Cypress application server
+        id: server
+        run: |
+          npm run start:local-cypress > "$RUNNER_TEMP/cypress-server.log" 2>&1 &
+          server_pid=$!
+          for attempt in {1..120}; do
+            if curl --silent --fail http://127.0.0.1:4210/ > /dev/null; then exit 0; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          cat "$RUNNER_TEMP/cypress-server.log"
+          exit 1
+      - name: Gantt chart regression and existing Gantt specs
+        run: npx --no-install cypress run --headless --browser chrome --config baseUrl=http://127.0.0.1:4210 --spec 'cypress/e2e/journeys/flows/gantt-*-uploaded.cy.ts'
+      - name: Shared subset and filtering view regressions
+        if: ${{ !cancelled() && steps.server.outcome == 'success' }}
+        run: npx --no-install cypress run --headless --browser chrome --config baseUrl=http://127.0.0.1:4210 --spec 'cypress/e2e/journeys/flows/network-subset-filtering.cy.ts,cypress/e2e/journeys/flows/dashboard-filtering-propagation-uploaded.cy.ts,cypress/e2e/journeys/flows/bubble-cluster-recompute-uploaded.cy.ts'
