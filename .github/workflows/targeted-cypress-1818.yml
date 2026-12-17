@@ -39,23 +39,25 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      - name: Start the Cypress application server
-        id: server
-        run: |
-          npm run start:local-cypress > "$RUNNER_TEMP/cypress-server.log" 2>&1 &
-          server_pid=$!
-          for attempt in {1..120}; do
-            if curl --silent --fail http://127.0.0.1:4210/ > /dev/null; then exit 0; fi
-            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
-            sleep 2
-          done
-          cat "$RUNNER_TEMP/cypress-server.log"
-          exit 1
       - name: Run one targeted spec in Electron
         id: cypress
         env:
           TARGETED_SPEC: '${{ matrix.spec }}'
         run: |
+          npm run start:local-cypress > "$RUNNER_TEMP/cypress-server.log" 2>&1 &
+          server_pid=$!
+          trap 'kill "$server_pid" 2>/dev/null || true' EXIT
+          ready=0
+          for attempt in {1..120}; do
+            if curl --silent --fail http://127.0.0.1:4210/ > /dev/null; then ready=1; break; fi
+            if ! kill -0 "$server_pid" 2>/dev/null; then break; fi
+            sleep 2
+          done
+          if [[ "$ready" == 0 ]]; then
+            tail -80 "$RUNNER_TEMP/cypress-server.log"
+            echo "startup=Angular server did not become ready" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
           set +e
           timeout -k 10s 7m npm run e2e:journeys:spec:local -- --spec "$TARGETED_SPEC" --config retries=0,video=false 2>&1 | tee "$RUNNER_TEMP/targeted-cypress.log"
           test_exit=${PIPESTATUS[0]}
@@ -74,6 +76,7 @@ jobs:
                   value = ' | '.join(values)
                   print(f'{key}={value[:350]}', file=output)
           PYTHON
+          if [[ "$test_exit" != 0 ]]; then tail -40 "$RUNNER_TEMP/cypress-server.log"; fi
           exit "$test_exit"
       - name: 'Cypress exit_code - ${{ steps.cypress.outputs.exit_code }}'
         if: ${{ !cancelled() && steps.cypress.outputs.exit_code != '' }}
@@ -89,4 +92,7 @@ jobs:
         run: ':'
       - name: 'Cypress last - ${{ steps.cypress.outputs.last }}'
         if: ${{ !cancelled() && steps.cypress.outputs.last != '' }}
+        run: ':'
+      - name: 'Cypress server - ${{ steps.cypress.outputs.startup }}'
+        if: ${{ !cancelled() && steps.cypress.outputs.startup != '' }}
         run: ':'
