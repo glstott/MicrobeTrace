@@ -38,7 +38,105 @@ jobs:
           cat "$RUNNER_TEMP/cypress-server.log"
           exit 1
       - name: Gantt chart regression and existing Gantt specs
-        run: npx --no-install cypress run --headless --browser chrome --config baseUrl=http://127.0.0.1:4210 --spec 'cypress/e2e/journeys/flows/gantt-*-uploaded.cy.ts'
+        id: gantt
+        env:
+          TARGETED_SPECS: 'cypress/e2e/journeys/flows/gantt-*-uploaded.cy.ts'
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const cypress = require('cypress');
+          const fs = require('node:fs');
+          const clean = (value, size) => String(value ?? '').replace(/\s+/g, ' ').replace(/[\x00-\x1f\x7f]/g, '').slice(0, size);
+          const output = (key, value) => fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+          const reportError = error => {
+            output('summary', `Cypress could not run: ${clean(error?.message ?? error, 220)}`);
+            console.error(error);
+            process.exitCode = 1;
+          };
+          async function run() {
+            const result = await cypress.run({
+              browser: 'chrome', headless: true, spec: process.env.TARGETED_SPECS,
+              config: { baseUrl: 'http://127.0.0.1:4210' },
+            });
+            if (result.status === 'failed') {
+              reportError(result.message);
+              return;
+            }
+            output('summary', `Cypress: ${result.totalPassed} passed, ${result.totalFailed} failed, ${result.totalPending + result.totalSkipped} skipped across ${result.runs.length} specs`);
+            const failed = result.runs.flatMap(spec => {
+              const errors = spec.tests?.filter(test => test.state === 'failed').map(test => {
+                const reason = test.displayError?.split('\n').filter(line => !/^\s*at\s/.test(line)).slice(0, 3).join(' ');
+                return `${spec.spec.name} | ${test.title.at(-1)} | ${reason ?? 'No error detail returned'}`;
+              }) ?? [];
+              return errors.length ? errors : spec.error ? [`${spec.spec.name} | ${spec.error}`] : [];
+            });
+            for (const [index, detail] of failed.slice(0, 3).entries()) {
+              output(`detail${index + 1}`, clean(detail, 240));
+            }
+            process.exitCode = result.totalFailed ? 1 : 0;
+          }
+          run().catch(reportError);
+          NODE
+      - name: 'Gantt - ${{ steps.gantt.outputs.summary }}'
+        if: ${{ !cancelled() && steps.gantt.outputs.summary != '' }}
+        run: ':'
+      - name: 'Gantt - ${{ steps.gantt.outputs.detail1 }}'
+        if: ${{ !cancelled() && steps.gantt.outputs.detail1 != '' }}
+        run: ':'
+      - name: 'Gantt - ${{ steps.gantt.outputs.detail2 }}'
+        if: ${{ !cancelled() && steps.gantt.outputs.detail2 != '' }}
+        run: ':'
+      - name: 'Gantt - ${{ steps.gantt.outputs.detail3 }}'
+        if: ${{ !cancelled() && steps.gantt.outputs.detail3 != '' }}
+        run: ':'
       - name: Shared subset and filtering view regressions
+        id: shared
         if: ${{ !cancelled() && steps.server.outcome == 'success' }}
-        run: npx --no-install cypress run --headless --browser chrome --config baseUrl=http://127.0.0.1:4210 --spec 'cypress/e2e/journeys/flows/network-subset-filtering.cy.ts,cypress/e2e/journeys/flows/dashboard-filtering-propagation-uploaded.cy.ts,cypress/e2e/journeys/flows/bubble-cluster-recompute-uploaded.cy.ts'
+        env:
+          TARGETED_SPECS: 'cypress/e2e/journeys/flows/network-subset-filtering.cy.ts,cypress/e2e/journeys/flows/dashboard-filtering-propagation-uploaded.cy.ts,cypress/e2e/journeys/flows/bubble-cluster-recompute-uploaded.cy.ts'
+        run: |
+          node --input-type=commonjs <<'NODE'
+          const cypress = require('cypress');
+          const fs = require('node:fs');
+          const clean = (value, size) => String(value ?? '').replace(/\s+/g, ' ').replace(/[\x00-\x1f\x7f]/g, '').slice(0, size);
+          const output = (key, value) => fs.appendFileSync(process.env.GITHUB_OUTPUT, `${key}=${value}\n`);
+          const reportError = error => {
+            output('summary', `Cypress could not run: ${clean(error?.message ?? error, 220)}`);
+            console.error(error);
+            process.exitCode = 1;
+          };
+          async function run() {
+            const result = await cypress.run({
+              browser: 'chrome', headless: true, spec: process.env.TARGETED_SPECS,
+              config: { baseUrl: 'http://127.0.0.1:4210' },
+            });
+            if (result.status === 'failed') {
+              reportError(result.message);
+              return;
+            }
+            output('summary', `Cypress: ${result.totalPassed} passed, ${result.totalFailed} failed, ${result.totalPending + result.totalSkipped} skipped across ${result.runs.length} specs`);
+            const failed = result.runs.flatMap(spec => {
+              const errors = spec.tests?.filter(test => test.state === 'failed').map(test => {
+                const reason = test.displayError?.split('\n').filter(line => !/^\s*at\s/.test(line)).slice(0, 3).join(' ');
+                return `${spec.spec.name} | ${test.title.at(-1)} | ${reason ?? 'No error detail returned'}`;
+              }) ?? [];
+              return errors.length ? errors : spec.error ? [`${spec.spec.name} | ${spec.error}`] : [];
+            });
+            for (const [index, detail] of failed.slice(0, 3).entries()) {
+              output(`detail${index + 1}`, clean(detail, 240));
+            }
+            process.exitCode = result.totalFailed ? 1 : 0;
+          }
+          run().catch(reportError);
+          NODE
+      - name: 'Shared views - ${{ steps.shared.outputs.summary }}'
+        if: ${{ !cancelled() && steps.shared.outputs.summary != '' }}
+        run: ':'
+      - name: 'Shared views - ${{ steps.shared.outputs.detail1 }}'
+        if: ${{ !cancelled() && steps.shared.outputs.detail1 != '' }}
+        run: ':'
+      - name: 'Shared views - ${{ steps.shared.outputs.detail2 }}'
+        if: ${{ !cancelled() && steps.shared.outputs.detail2 != '' }}
+        run: ':'
+      - name: 'Shared views - ${{ steps.shared.outputs.detail3 }}'
+        if: ${{ !cancelled() && steps.shared.outputs.detail3 != '' }}
+        run: ':'
